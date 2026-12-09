@@ -1,0 +1,8 @@
+# 비밀번호
+.env
+# 데이터 파일은 GitHub에 올리지 않음 (코드만 올림)
+data/
+output/
+*.csv
+*.xlsx
+__pycache__/
