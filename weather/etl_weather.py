@@ -115,14 +115,14 @@ COL = {
     'max_daily_rain_date': ('date', '일 최다 강수량이 나타난 날'),
     'max_hourly_rain_mm': ('numeric(6,1)', '1시간 최다 강수량 (mm)'),
     # 바람·습도·일조
-    'avg_wind_ms': ('numeric(5,1)', '평균 풍속 (m/s)'),
+    'avg_wind_ms': ('numeric(5,1)', '평균 풍속 (m/s). 일 평균 0.0은 관측 오류로 보고 빈칸 처리'),
     'max_wind_ms': ('numeric(5,1)', '최대 풍속 (m/s)'),
     'max_gust_ms': ('numeric(5,1)', '최대 순간풍속 (m/s)'),
     'avg_humidity_pct': ('numeric(5,1)', '평균 상대습도 (%)'),
-    'min_humidity_pct': ('numeric(5,1)', '최저 상대습도 (%)'),
+    'min_humidity_pct': ('numeric(5,1)', '최저 상대습도 (%). 5% 미만은 센서 오류로 보고 빈칸 처리'),
     'sunshine_hr': ('numeric(6,1)', '일조시간 합계 (시간)'),
     'sunshine_pct': ('numeric(5,1)', '일조율 (%)'),
-    'solar_mj_m2': ('numeric(7,2)', '일사량 합계 (MJ/m²)'),
+    'solar_mj_m2': ('numeric(7,2)', '일사량 합계 (MJ/m²). 성산·서귀포는 대부분 관측값 없음, 분석에 쓰지 말 것'),
     # 일수 (기상청 기후통계)
     'rain_days': ('smallint', '강수일수: 일 강수량 0.1mm 이상인 날 수 (기상청 기후통계)'),
     'heatwave_days': ('smallint', '폭염일수: 일 최고기온 33℃ 이상인 날 수 (기상청 기후통계)'),
@@ -337,6 +337,30 @@ def health(d, month):
     return o
 
 
+# ───────────────────────── 이상값 규칙 ─────────────────────────
+# (컬럼, 조건, 이유) — 조건에 걸린 값은 빈칸(NULL)으로 바꾼다. 추정해서 채우지 않는다.
+OUTLIER_RULES = [
+    ('min_humidity_pct', lambda v, r: v < 5, '최저습도 5% 미만: 제주에서 비현실적, 센서 오류로 판단'),
+    ('avg_wind_ms', lambda v, r: v == 0, '일 평균풍속 0.0: 같은 날 순간풍속은 있어 관측 오류로 판단'),
+]
+
+
+def clean(daily, monthly):
+    """이상값을 빈칸으로 바꾸고, 바꾼 내역을 돌려준다"""
+    out = []
+    for col, bad, why in OUTLIER_RULES:
+        for label, table in (('일', daily), ('월', monthly)):
+            if col == 'avg_wind_ms' and label == '월':
+                continue   # 월평균 풍속 0은 나오지 않음
+            hits = [(sid, k) for (sid, k), r in table.items() if r.get(col) is not None and bad(r[col], r)]
+            for key in hits:
+                table[key][col] = None
+            if hits:
+                where = ', '.join(f'{STATIONS[s][0]} {k}' for s, k in sorted(hits)[:6])
+                out.append(f'이상값→빈칸 {col}({label}) {len(hits)}건: {where}{" …" if len(hits) > 6 else ""}  ({why})')
+    return out
+
+
 # ───────────────────────── 정제 ─────────────────────────
 def build(src):
     files = sorted(glob.glob(os.path.join(src, '*.csv')))
@@ -395,6 +419,10 @@ def build(src):
                                         monsoon_rain_days=int(r[5]), monsoon_rain_mm=num(r[6])))
             used.append(f'장마 {len(monsoon)}행 ← {name}')
 
+    # 이상값 → 결측 처리 (보건 지표 계산 전에)
+    for msg in clean(daily, monthly):
+        used.append(msg)
+
     # 일 자료 → 보건 지표
     for (sid, d), r in daily.items():
         r.update(health(r, d.month))
@@ -416,6 +444,10 @@ def build(src):
             for col, days in counts.items():
                 r[col] = sum(1 for s, x in days if s == sid and x.year == m.year and x.month == m.month)
             rs = by_month.get((sid, ym(m)), [])
+            # 월 최저습도를 이상값으로 비웠으면, 정상인 일 자료의 최솟값으로 다시 채움
+            if r.get('min_humidity_pct') is None:
+                v = [x['min_humidity_pct'] for x in rs if x.get('min_humidity_pct') is not None]
+                r['min_humidity_pct'] = min(v) if v else None
             for k in HEALTH_DAILY:
                 v = [x[k] for x in rs if x.get(k) is not None]
                 r[k] = sum(v) / len(v) if v else None
