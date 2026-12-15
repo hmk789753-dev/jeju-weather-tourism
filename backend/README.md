@@ -28,9 +28,11 @@ backend/
 │  ├─ common.py        # 공통 파라미터 규칙 (year_month, region_name, 기본 기간)
 │  └─ routers/
 │     ├─ spending.py   # 소비 (김경철)
-│     └─ weather.py    # 날씨 (최글라라)
+│     ├─ weather.py    # 날씨 (최글라라)
+│     └─ analysis.py   # 날씨 × 관광 결합 분석 (최글라라)
 └─ tests/
-   └─ test_weather.py  # 날씨 API 테스트
+   ├─ test_weather.py   # 날씨 API 테스트
+   └─ test_analysis.py  # 결합 분석 API 테스트
 ```
 
 ## 테스트

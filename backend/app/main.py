@@ -9,7 +9,7 @@ import psycopg
 from fastapi import Depends, FastAPI
 
 from app.db import get_conn
-from app.routers import spending, weather
+from app.routers import analysis, spending, weather
 
 app = FastAPI(
     title="제주 날씨·관광 API",
@@ -20,6 +20,7 @@ app = FastAPI(
 # 기능별 라우터: 각자 routers/ 에 파일을 만들고 여기에 한 줄씩 추가합니다.
 app.include_router(spending.router)
 app.include_router(weather.router)
+app.include_router(analysis.router)
 
 
 @app.get("/health", tags=["공통"], summary="서버·DB 연결 확인")

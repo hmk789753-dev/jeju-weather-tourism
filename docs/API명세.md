@@ -137,3 +137,82 @@
 | 연월 형식이 `YYYY-MM`이 아님, `start`가 `end`보다 늦음, 일 조회 기간이 366일 초과 | `422` |
 | 없는 읍면동 이름 | `404` |
 | DB 서버(choi PC)가 꺼져 있음 | `503` |
+
+## 분석: 날씨 × 관광 (최글라라)
+
+> 다른 API 결과를 이어 붙이지 않고 DB에서 테이블끼리 바로 JOIN 합니다. 코드: `backend/app/routers/analysis.py`
+> **비교 방법 "같은 월 평균 대비":** 관광객·매출은 계절 영향이 커서, 각 값을 조회 기간 안 같은 월(예: 모든 8월) 평균과 비교한 차이로 바꾼 뒤 날씨와 비교합니다. 일 단위는 같은 연월·같은 요일의 다른 날 평균과 비교합니다(주말 효과 제거).
+> **주의:** 2021~2022년 코로나 회복세 같은 연도별 수준 차이와 공휴일 효과는 빠지지 않습니다.
+
+### 월별 입도객과 제주 날씨
+| 항목 | 내용 |
+|---|---|
+| 담당 | 최글라라 |
+| Method / URL | `GET /api/analysis/visitors/monthly` |
+| 설명 | 입도객과 제주 전체 날씨(관측소 4곳 평균)를 `year_month`로 합침. `visitors_vs_month_avg_pct`: 일평균 입도객이 같은 월 평균보다 몇 % 많은지/적은지, `rain_vs_month_avg_mm`: 강수량이 같은 월 평균보다 몇 mm 많은지 |
+| 요청 파라미터 | `start`, `end` |
+| 사용 테이블 | `visitor_island_monthly`, `weather_station_monthly` |
+
+```json
+[
+  { "year_month": "2025-08", "avg_temp_c": 28.8, "rain_mm": 101.5, "rain_days": 13.8, "heatwave_days": 9.0, "max_gust_ms": 17.2,
+    "total_visitors": 1329111, "domestic_visitors": 1083603, "foreign_visitors": 245508, "daily_avg_visitors": 42874.5,
+    "visitors_vs_month_avg_pct": 9.6, "rain_vs_month_avg_mm": -70.0 }
+]
+```
+
+### 읍면동별 월 카드 매출과 날씨
+| 항목 | 내용 |
+|---|---|
+| 담당 | 최글라라 |
+| Method / URL | `GET /api/analysis/region/spending/monthly` |
+| 설명 | 카드 매출(업종 합계)과 읍면동 날씨를 `year_month` + `region_name`으로 합침. `sales_vs_month_avg_pct`: 같은 읍면동의 같은 월 평균 대비 % |
+| 요청 파라미터 | `start`, `end`, `region_name`(선택), `consumer_type`(선택: `도민`, `내국인 관광객`) |
+| 사용 테이블 | `card_region_industry_sales`, `weather_region_monthly` |
+
+```json
+[
+  { "year_month": "2025-08", "region_name": "노형동", "sigungu": "제주시", "avg_temp_c": 29.6, "rain_mm": 72.1,
+    "rain_days": 11, "heatwave_days": 15, "sales_krw": 30112855210, "sales_vs_month_avg_pct": -11.78 }
+]
+```
+
+### 날씨와 관광 지표의 상관계수
+| 항목 | 내용 |
+|---|---|
+| 담당 | 최글라라 |
+| Method / URL | `GET /api/analysis/correlation` |
+| 설명 | `r_raw`: 그대로 비교한 상관계수(계절 효과 섞임), `r_seasonal_adjusted`: 같은 월 평균 대비 편차끼리의 상관계수(날씨 영향 판단에 사용), `interpretation`: 한 줄 해석. 기간 24개월 이상 필요 |
+| 요청 파라미터 | `weather`(`rain_mm`, `rain_days`, `avg_temp_c`, `heatwave_days`, `tropical_night_days`, `max_gust_ms`, `discomfort_index`), `target`(`visitors`, `domestic_visitors`, `foreign_visitors`, `card_sales`), `start`, `end`, `region_name`(`card_sales`일 때만) |
+| 사용 테이블 | `visitor_island_monthly`, `weather_station_monthly` / `card_region_industry_sales`, `weather_region_monthly` |
+
+```json
+{ "weather": "rain_mm", "target": "visitors", "region_name": null, "start": "2021-01", "end": "2025-12",
+  "n": 60, "r_raw": 0.038, "r_seasonal_adjusted": -0.323,
+  "interpretation": "계절 효과를 빼고 보면, 강수량이 평소보다 많을수록 입도객이 어느 정도 줄어드는 경향입니다 (r=-0.32). 함께 움직인다는 뜻이지 원인이라는 뜻은 아닙니다." }
+```
+
+### 날씨 조건별 일 입도객 비교
+| 항목 | 내용 |
+|---|---|
+| 담당 | 최글라라 |
+| Method / URL | `GET /api/analysis/visitors/daily-condition` |
+| 설명 | 그날 입도객을 같은 연월·같은 요일의 다른 날 평균(기대값)과 비교해, 조건에 해당하는 날과 아닌 날의 차이(%)를 보여 줌. 원본을 채운 날(`is_interpolated`)은 제외. 기간 28일 이상 |
+| 요청 파라미터 | `condition`(`rain` 1mm 이상, `heavy_rain` 30mm 이상, `strong_wind` 순간풍속 20m/s 이상, `heat` 최고 33℃ 이상), `start_date`(기본 2021-01-01), `end_date`(기본 2025-12-31), `station_id`(기본 184 제주시) |
+| 사용 테이블 | `visitor_island_daily`, `weather_station_daily` |
+
+```json
+{ "condition": "strong_wind", "description": "강풍 (최대 순간풍속 20m/s 이상)", "station_id": 184,
+  "start_date": "2021-01-01", "end_date": "2025-12-31",
+  "groups": [
+    { "group": "해당", "day_count": 64, "avg_visitors": 28086, "vs_expected_pct": -16.51 },
+    { "group": "해당 안 됨", "day_count": 1762, "avg_visitors": 36899, "vs_expected_pct": 1.18 }
+  ],
+  "difference_pct": -17.69 }
+```
+
+### 분석 오류 응답
+| 상황 | 코드 |
+|---|---|
+| 상관계수 기간이 24개월 미만, 일 비교 기간이 28일 미만, `region_name`을 `card_sales` 외에 사용 | `422` |
+| 없는 읍면동 | `404` |
