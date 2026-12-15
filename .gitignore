@@ -1,0 +1,19 @@
+# 비밀번호
+.env
+
+# 데이터 파일은 GitHub에 올리지 않음 (코드와 문서만 올림)
+data/*
+!data/README.md
+*.csv
+*.xlsx
+*.xls
+*.zip
+*.geojson
+output/
+
+# 파이썬
+__pycache__/
+*.pyc
+.venv/
+venv/
+.ipynb_checkpoints/
