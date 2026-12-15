@@ -22,18 +22,44 @@ uvicorn app.main:app --reload --app-dir backend
 ```
 backend/
 ├─ requirements.txt
+├─ logs/               # 서버 로그 app.log (자동 생성, GitHub에 안 올림)
 ├─ app/
-│  ├─ main.py          # 서버 시작, 라우터 등록, /health
+│  ├─ main.py          # 서버 시작, 라우터 등록, CORS, /health
 │  ├─ db.py            # DB 연결 (.env 읽기)
 │  ├─ common.py        # 공통 파라미터 규칙 (year_month, region_name, 기본 기간)
+│  ├─ logging_setup.py # 공통: 요청 로그, 오류 처리 (422·500)
+│  ├─ ai_client.py     # 교육용 AI 서버 호출, 응답 JSON 정리
 │  └─ routers/
 │     ├─ spending.py   # 소비 (김경철)
 │     ├─ weather.py    # 날씨 (최글라라)
-│     └─ analysis.py   # 날씨 × 관광 결합 분석 (최글라라)
+│     ├─ analysis.py   # 날씨 × 관광 결합 분석 (최글라라)
+│     ├─ visitors.py   # 입도객 (데이터 홍미경)
+│     ├─ region.py     # 읍면동·해수욕장·장소·연안 (데이터 홍미경)
+│     ├─ rentcar.py    # 렌터카 (데이터 강경식)
+│     └─ insights.py   # AI 인사이트 (최글라라)
 └─ tests/
-   ├─ test_weather.py   # 날씨 API 테스트
-   └─ test_analysis.py  # 결합 분석 API 테스트
+   ├─ test_weather.py    # 날씨 API
+   ├─ test_analysis.py   # 결합 분석 API
+   ├─ test_data_apis.py  # 입도객·지역·렌터카·인사이트 API
+   └─ test_ai_client.py  # AI 호출·응답 정리 (DB·AI 서버 없이 실행)
 ```
+
+## AI 인사이트 설정
+레포 루트 `.env`에 아래를 추가합니다 (`.env.example` 참고).
+```
+AI_TEAM_TOKEN=team?                      # 강사님이 준 팀 토큰
+AI_BASE_URL=http://172.18.31.50:8001     # 생략하면 이 값
+```
+- AI 서버는 강의실 유선망(172.18.31.x)에서만 닿습니다. 확인: http://127.0.0.1:8000/api/insights/ai-health
+- AI 서버가 꺼져 있어도 `?preview=true`를 붙이면 AI에게 보낼 집계값과 프롬프트를 볼 수 있습니다.
+
+## 점검 방법
+| 확인 | 방법 | 정상 |
+|---|---|---|
+| 서버·DB | http://127.0.0.1:8000/health | `{"status": "ok"}` (DB가 꺼져 있으면 `503`) |
+| AI 서버 | http://127.0.0.1:8000/api/insights/ai-health | `reachable: true`, `token_set: true` |
+| 전체 기능 | `python -m pytest tests -q` (backend/에서) | 모두 passed |
+| 오류 원인 | `backend/logs/app.log` | 상태 코드 400 이상은 WARNING, 500은 traceback |
 
 ## 테스트
 ```bash

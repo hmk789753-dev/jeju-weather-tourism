@@ -7,20 +7,32 @@ from typing import Annotated
 
 import psycopg
 from fastapi import Depends, FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
+from app import logging_setup
 from app.db import get_conn
-from app.routers import analysis, spending, weather
+from app.routers import analysis, insights, region, rentcar, spending, visitors, weather
 
 app = FastAPI(
     title="제주 날씨·관광 API",
     description="날씨에 따라 제주 관광(입도객·관광지·소비)이 어떻게 달라지는지 조회합니다.",
-    version="0.1.0",
+    version="0.2.0",
 )
+
+# 공통: 요청 로그(backend/logs/app.log), 처리 못 한 오류 → 500 + 로그
+logging_setup.install(app)
+
+# 대시보드(다른 포트의 프론트엔드)에서 API를 부를 수 있게 허용. 조회(GET)만 있으므로 읽기 전용
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET"], allow_headers=["*"])
 
 # 기능별 라우터: 각자 routers/ 에 파일을 만들고 여기에 한 줄씩 추가합니다.
 app.include_router(spending.router)
 app.include_router(weather.router)
 app.include_router(analysis.router)
+app.include_router(visitors.router)
+app.include_router(region.router)
+app.include_router(rentcar.router)
+app.include_router(insights.router)
 
 
 @app.get("/health", tags=["공통"], summary="서버·DB 연결 확인")
