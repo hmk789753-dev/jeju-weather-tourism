@@ -1,141 +1,345 @@
 # ERD
 
-> 초안 (2026-12-10, choi). 2026-12-10 기준 `jeju_db`에 실제로 올라온 테이블로 그렸습니다. 회의에서 관계를 확정해 주세요.
+> 팀 ERD (2026-12-15, 최글라라). `jeju_db`에 있던 테이블 28개를 기준으로 설계하고, 키와 연결 값을 DB에서 직접 점검했습니다.
+> **2026-12-15 팀 DB에 적용 완료:** 기준표 2개(`dim_month`, `dim_region`) 생성, 자료형 통일, 기본키 12개·외래키 25개 추가 → 테이블 30개 모두 기본키 있음.
+> 적용 전 백업: DB 관리자 PC `C:\Users\ICT01\jeju_db_backup\jeju_db_before_fk_20261215.dump` (pg_dump). 이력은 `data_update_log`에 기록.
 
-## 연결 원칙
-- 모든 테이블은 **`year_month`(연월)** 와 **`region_name`(읍면동)** 으로 연결한다.
-- 제주 전체 단위 테이블(입도객 등)은 `year_month`로만 연결한다.
-- 연 단위 테이블(해수욕장)은 `year`로 연결한다.
-- 기간 집계 테이블(`year_month_start ~ year_month_end`)은 월별 연결 대상에서 제외하고 순위 참고용으로 쓴다.
+## 1. 설계 방향
+- 가운데에 **기준표(dimension) 4개**를 두고, 나머지 데이터 테이블(fact)을 기준표에 연결한다.
+- 기준표는 "여러 테이블이 같이 쓰는 값"을 한 번만 적어 두는 표다. 외래키(FK)는 기준표를 가리킨다.
+- 팀 공통 키는 그대로 쓴다: **`year_month`**(`YYYY-MM`), **`region_name`**(읍면동 43곳).
 
-## 관계도
+| 기준표 | 한 행 | 기본키 | 지금 DB | 연결 컬럼 |
+|---|---|---|---|---|
+| `dim_month` | 연월 1개 | `year_month` | **없음 → 새로 만듦** (2016-01 ~ 2026-12, 132행) | `year_month` |
+| `dim_region` | 읍면동 1곳 | `adm_cd` (`region_name`도 고유) | `region_weather_station` + `marine_region_coastal_type`을 합쳐 새로 만듦 | `region_name`, `adm_cd` |
+| `weather_station` | 관측소 1곳 | `station_id` | 있음 (4곳) | `station_id` |
+| `beach_info` | 해수욕장 1곳 | `beach_name` | 있음 (12곳) | `beach_name` |
+
+## 2. 관계도
+
+키 컬럼만 적었습니다. 전체 컬럼은 [API 명세](04_API_명세.md)와 Swagger(`/docs`)에서 볼 수 있습니다.
 
 ```mermaid
 erDiagram
-    weather_station ||--o{ region_weather_station : "가장 가까운 관측소"
-    weather_station ||--o{ weather_station_monthly : ""
-    weather_station ||--o{ weather_station_daily : ""
-    weather_station ||--o{ weather_monsoon : ""
-    region_weather_station ||--o{ weather_region_monthly : "adm_cd"
+    dim_month ||--o{ weather_region_monthly : "year_month"
+    dim_month ||--o{ weather_station_monthly : "year_month"
+    dim_month ||--o{ weather_station_daily : "year_month"
+    dim_month ||--|| visitor_island_monthly : "year_month"
+    dim_month ||--o{ visitor_island_daily : "year_month"
+    dim_month ||--o{ card_region_industry_sales : "year_month"
+    dim_month ||--o{ bccard_industry_spending_monthly : "year_month"
+    dim_month ||--o{ datalab_tour_spending_monthly : "year_month"
+    dim_month ||--o{ datalab_tour_spending_industry_monthly : "year_month"
+    dim_month ||--o{ datalab_night_visitor_monthly : "year_month"
+    dim_month ||--o{ datalab_night_spending_ratio_monthly : "year_month"
+    dim_month ||--o{ marine_visitor_monthly : "year_month"
+    dim_month ||--o| rentcar_operation_monthly : "year_month"
 
-    weather_region_monthly }o--o{ card_region_industry_sales : "year_month + region_name"
-    weather_region_monthly }o--o{ datalab_night_visitor_region : "region_name (기간 집계)"
-    weather_region_monthly }o--o{ datalab_night_spending_region : "region_name (기간 집계)"
-    weather_region_monthly }o--o{ beach_info : "region_name"
-    weather_region_monthly }o--o{ visitjeju_place : "region_name"
+    dim_region ||--o{ weather_region_monthly : "adm_cd"
+    dim_region ||--o{ card_region_industry_sales : "region_name"
+    dim_region ||--o{ marine_visitor_region_yearly : "region_name"
+    dim_region ||--o{ datalab_night_visitor_region : "region_name"
+    dim_region ||--o{ datalab_night_spending_region : "region_name"
+    dim_region ||--o{ beach_info : "region_name"
+    dim_region |o--o{ visitjeju_place : "region_name"
 
-    weather_station_monthly }o--o{ visitor_island_monthly : "year_month"
-    weather_station_daily }o--o{ visitor_island_daily : "obs_date = visit_date"
-    weather_station_monthly }o--o{ bccard_industry_spending_monthly : "year_month"
-    weather_station_monthly }o--o{ datalab_night_visitor_monthly : "year_month"
-    weather_station_monthly }o--o{ datalab_night_spending_ratio_monthly : "year_month"
-    weather_station_monthly }o--o{ datalab_tour_spending_monthly : "year_month"
+    weather_station ||--o{ dim_region : "가장 가까운 관측소"
+    weather_station ||--o{ weather_station_monthly : "station_id"
+    weather_station ||--o{ weather_station_daily : "station_id"
+    weather_station ||--o{ weather_monsoon : "station_id"
+
     beach_info ||--o{ beach_visitor_yearly : "beach_name"
 
+    dim_month {
+        char7 year_month PK
+        smallint year
+        smallint month
+        text season
+        smallint days_in_month
+    }
+    dim_region {
+        varchar adm_cd PK
+        text region_name UK
+        text sigungu
+        text region_type
+        int station_id FK
+        text coastal_type
+    }
     weather_station {
         int station_id PK
         text station_name
     }
-    region_weather_station {
-        varchar adm_cd PK
-        text region_name
-        int station_id FK
+    beach_info {
+        text beach_name PK
+        text region_name FK
     }
     weather_region_monthly {
-        text year_month PK
+        char7 year_month PK
         varchar adm_cd PK
-        text region_name
-        int station_id
-        numeric avg_temp_c
-        numeric rain_mm
-        smallint heatwave_days
-        numeric discomfort_index
+        int station_id FK
     }
     weather_station_monthly {
         int station_id PK
-        text year_month PK
+        char7 year_month PK
     }
     weather_station_daily {
         int station_id PK
         date obs_date PK
-        text year_month
+        char7 year_month FK
     }
     weather_monsoon {
         int station_id PK
         smallint year PK
     }
-    card_region_industry_sales {
-        int id PK
-        text year_month
-        text consumer_type
-        text region_name
-        text industry_name
-        bigint sales_krw
-    }
     visitor_island_monthly {
-        text year_month PK
-        int total_visitors
+        char7 year_month PK
     }
     visitor_island_daily {
         date visit_date PK
-        text year_month
-        int total_visitors
+        char7 year_month FK
     }
-    bccard_industry_spending_monthly {
-        text year_month
+    card_region_industry_sales {
+        bigint id PK
+        char7 year_month FK
         text consumer_type
+        text region_name FK
         text industry_name
     }
-    datalab_night_visitor_monthly {
-        text year_month
-        text visitor_type
-    }
-    datalab_night_spending_ratio_monthly {
-        text year_month
-        text visitor_type
+    bccard_industry_spending_monthly {
+        char7 year_month PK
+        text consumer_type PK
+        text industry_name PK
     }
     datalab_tour_spending_monthly {
-        text year_month
-        text visitor_type
+        char7 year_month PK
+        text visitor_type PK
+        text category PK
+    }
+    datalab_tour_spending_industry_monthly {
+        char7 year_month PK
+        text visitor_type PK
+        text industry_large PK
+        text industry_mid PK
+    }
+    datalab_night_visitor_monthly {
+        char7 year_month PK
+        text visitor_type PK
+    }
+    datalab_night_spending_ratio_monthly {
+        char7 year_month PK
+        text visitor_type PK
+    }
+    marine_visitor_monthly {
+        char7 year_month PK
+        text visitor_group PK
+    }
+    rentcar_operation_monthly {
+        char7 year_month PK
+    }
+    marine_visitor_region_yearly {
+        int base_year PK
+        text region_name PK
     }
     datalab_night_visitor_region {
-        text year_month_start
-        text year_month_end
-        text region_name
+        char7 year_month_start PK
+        char7 year_month_end PK
+        text visitor_type PK
+        text region_name PK
     }
     datalab_night_spending_region {
-        text year_month_start
-        text year_month_end
-        text region_name
-    }
-    beach_info {
-        text beach_name PK
-        text region_name
+        char7 year_month_start PK
+        char7 year_month_end PK
+        text visitor_type PK
+        text region_name PK
     }
     beach_visitor_yearly {
-        smallint year
-        text beach_name
-        int visitors
+        int year PK
+        text beach_name PK
     }
     visitjeju_place {
-        text place_name
-        text region_name
-        float lat
-        float lon
+        text place_name PK
+        text region_name FK
     }
 ```
 
-> `PK` 표시는 현재 DB에 실제로 걸린 기본키 기준이 아니라 "이 조합이 한 행을 구분한다"는 설계 의도입니다. 팀원 테이블은 컬럼 일부만 적었습니다.
+**그림에서 뺀 테이블**
+- `datalab_night_poi_rank`, `datalab_night_poi_category_rank`: 읍면동·연월 키가 없고 시군만 있음. 순위 참고용
+- `datalab_tour_spending_industry_share`, `datalab_tour_spending_sigungu_share`: 기간 집계(비중 %). 월 기준표와 연결하지 않음
+- `data_update_log`: 업로드 이력 (관리용)
 
-## 키 점검 결과 (2026-12-10)
+**FK가 아닌 연결 (조인 조건으로만 씀)**
+- 일 단위 날씨 ↔ 입도객: `weather_station_daily.obs_date = visitor_island_daily.visit_date` (관측소 184 제주시 기준)
+- 제주 전체 월 데이터 ↔ 날씨: `weather_station_monthly` 4곳 평균을 `year_month`로 연결 (`/api/analysis`가 이 방식)
+
+## 3. 테이블 분류
+
+| 단위 | 테이블 | 한 행은 | 기본키 (설계) | 담당 |
+|---|---|---|---|---|
+| **월 × 읍면동** | `weather_region_monthly` | 읍면동 한 곳의 한 달 날씨 | `year_month, adm_cd` | 최글라라 |
+| | `card_region_industry_sales` | 읍면동·구분·업종의 한 달 카드 매출 (원본 행 그대로) | `id` | 김경철 |
+| **월 × 관측소** | `weather_station_monthly` | 관측소 한 곳의 한 달 날씨 | `station_id, year_month` | 최글라라 |
+| **월 (제주 전체)** | `visitor_island_monthly` | 한 달 입도객 | `year_month` | 홍미경 |
+| | `bccard_industry_spending_monthly` | 한 달·소비자 구분·업종 소비 | `year_month, consumer_type, industry_name` | 김경철 |
+| | `datalab_tour_spending_monthly` | 한 달·방문자 구분·항목 관광 소비 | `year_month, visitor_type, category` | 김경철 |
+| | `datalab_tour_spending_industry_monthly` | 한 달·방문자 구분·업종(대·중분류) 소비 | `year_month, visitor_type, industry_large, industry_mid` | 김경철 |
+| | `datalab_night_visitor_monthly` | 한 달·방문자 구분 야간 방문자 | `year_month, visitor_type` | 김경철 |
+| | `datalab_night_spending_ratio_monthly` | 한 달·방문자 구분 야간 소비 비율 | `year_month, visitor_type` | 김경철 |
+| | `marine_visitor_monthly` | 한 달·연안 구분 방문자 | `year_month, visitor_group` | 홍미경 |
+| | `rentcar_operation_monthly` | 한 달 렌터카 운영 | `year_month` | 강경식 |
+| **일** | `weather_station_daily` | 관측소 한 곳의 하루 날씨 | `station_id, obs_date` | 최글라라 |
+| | `visitor_island_daily` | 하루 입도객 | `visit_date` | 홍미경 |
+| **연** | `weather_monsoon` | 관측소 한 곳의 한 해 장마 | `station_id, year` | 최글라라 |
+| | `beach_visitor_yearly` | 해수욕장 한 곳의 한 해 이용객 (1~12월) | `year, beach_name` | 홍미경 |
+| | `marine_visitor_region_yearly` | 읍면동 한 곳의 1년 방문자 (**전년 12월 ~ 그해 11월**) | `base_year, region_name` | 홍미경 |
+| **기간 집계** | `datalab_night_visitor_region` | 기간·방문자 구분별 읍면동 야간 방문 비율·순위 | `year_month_start, year_month_end, visitor_type, region_name` | 김경철 |
+| | `datalab_night_spending_region` | 기간·방문자 구분별 읍면동 야간 소비 비율·순위 | 위와 같음 | 김경철 |
+| | `datalab_tour_spending_industry_share` | 기간·방문자 구분별 업종 비중 | `year_month_start, year_month_end, visitor_type, industry_large, industry_mid` | 김경철 |
+| | `datalab_tour_spending_sigungu_share` | 기간·방문자 구분별 시군 비중 | `year_month_start, year_month_end, visitor_type, sigungu_name` | 김경철 |
+| | `datalab_night_poi_rank` | 기간별 야간 인기 관광지 순위 | 자연키 없음 → `id` 추가 | 김경철 |
+| | `datalab_night_poi_category_rank` | 기간·카테고리별 야간 인기 관광지 순위 | 자연키 없음 → `id` 추가 | 김경철 |
+| **장소·기준** | `visitjeju_place` | 장소 하나 (언급 수, 좌표) | `place_name` | 홍미경 |
+| | `region_weather_station` | 읍면동 → 가장 가까운 관측소 | `adm_cd` | 최글라라 |
+| | `marine_region_coastal_type` | 읍면동 → 연안 유형 | `region_name` | 홍미경 |
+| | `weather_station`, `beach_info` | 기준표 | `station_id`, `beach_name` | 최글라라, 홍미경 |
+
+## 4. 점검 결과 (2026-12-15, DB를 읽기만 해서 확인)
+
 | 항목 | 결과 |
 |---|---|
-| `year_month` 형식 | 모든 테이블 `YYYY-MM` ✅ |
-| `region_name` | 카드 매출·야간관광·해수욕장 모두 날씨 43개 읍면동과 일치 ✅ |
-| `visitjeju_place.region_name` | 3,255건 중 25건 빈칸 ⚠️ |
-| `card_region_industry_sales` | 같은 연월·구분·읍면동·업종에 여러 행 (원본 그대로) ⚠️ 집계 후 연결 필요 |
+| 기본키가 이미 걸린 테이블 | 16개 ✅ (`weather_*`, `visitor_island_*`, `beach_*`, `marine_*`, `region_weather_station`, `visitjeju_place`, `card_region_industry_sales(id)`) |
+| 기본키가 없는 테이블 | 11개 (`bccard_*`, `datalab_*`, `rentcar_*`) → 3장의 기본키 후보가 **모두 중복·빈칸 없음** ✅ (야간 관광지 순위 2개만 제외) |
+| `datalab_night_poi_rank`, `..._category_rank` | 같은 기간·순위에 여러 행 (공동 순위) ⚠️ → 자연키 대신 `id` |
+| `region_name` | 읍면동이 있는 9개 테이블 모두 43곳 안에 있음 ✅ (`visitjeju_place` 3행은 빈칸) |
+| `region_weather_station.station_id` → `weather_station` | 모두 연결됨 ✅ |
+| `beach_visitor_yearly.beach_name` → `beach_info` | 모두 연결됨 ✅ |
+| `year_month` 범위 | 2016-01 ~ 2026-11 → `dim_month`(2016-01 ~ 2026-12) 안에 모두 들어감 ✅ |
+| `year_month` 자료형 | `text` 7개 테이블, `char(7)` 6개 테이블로 섞임 ⚠️ |
+| `adm_cd` 자료형 | `varchar(10)` 3개, `char(10)` 3개로 섞임 ⚠️ |
+| `card_region_industry_sales` | 68만 8,901행인데 연월·구분·읍면동·업종 조합은 3만 4,646개 (한 조합에 평균 약 20행) ⚠️ 분석할 때 항상 `SUM` |
+| 구분값 | 카드: `도민`·`내국인 관광객`(·`외국인 관광객`), 데이터랩: `내국인`·`외국인`·`외지인`·`현지인` → 이름이 서로 다름 ⚠️ |
 
-## 정할 것
-- [ ] 기준표 `dim_region`(43개 읍면동), `dim_month`(연월)를 만들어 외래키로 묶을지
-- [ ] 기간 집계 테이블(datalab_*_region, *_rank)을 분석에 쓸지
-- [ ] 관광지 입장객, 읍면동 방문객 테이블 추가 여부
+## 5. 연결 예시 (분석 API에서 실제로 쓰는 방식)
+
+```sql
+-- 읍면동별 월 카드 매출 × 그 읍면동 날씨 (/api/analysis/region/spending/monthly)
+WITH s AS (
+    SELECT year_month, region_name, SUM(sales_krw) AS sales_krw
+    FROM card_region_industry_sales
+    GROUP BY year_month, region_name
+)
+SELECT s.year_month, s.region_name, w.rain_mm, w.rain_days, s.sales_krw
+FROM s
+JOIN weather_region_monthly w USING (year_month, region_name);
+```
+
+## 6. 이 설계로 얻는 것
+- **모든 테이블이 같은 연월·읍면동 목록을 가리킴:** 오타나 없는 읍면동이 들어오면 적재할 때 바로 오류가 나서 잘못된 데이터가 섞이지 않음
+- **pgAdmin·ERD 도구에서 선이 자동으로 그려짐:** 지금은 FK가 0개라 테이블만 보이고 선이 없음
+- **대시보드 필터 목록을 한 곳에서:** 연월 목록은 `dim_month`, 읍면동 목록은 `dim_region`에서 가져오면 됨
+
+## 7. 결정 사항 (2026-12-15 적용, 회의에서 공유)
+
+| # | 안건 | 결정 |
+|---|---|---|
+| 1 | FK를 실제 DB에 걸지, 문서로만 둘지 | **걸었음.** 키 점검이 모두 통과해서 지금 데이터 그대로 걸림 |
+| 2 | `year_month`·`adm_cd` 자료형 통일 | `year_month` → `char(7)`, `adm_cd` → `varchar(10)`. FK는 같은 자료형끼리 거는 게 안전 |
+| 3 | `region_weather_station` + `marine_region_coastal_type` → `dim_region` 하나로 합칠지 | **합친다.** 기존 두 테이블은 지우지 않고 그대로 둠 (API가 쓰고 있음) |
+| 4 | 기본키 없는 11개 테이블에 기본키 추가 | 3장 후보 그대로 추가, 야간 관광지 순위 2개는 `id` |
+| 5 | 카드 매출 원본 행을 그대로 둘지 | **그대로 둔다** (원본 보존). 분석은 `SUM` |
+| 6 | 구분값(`consumer_type`, `visitor_type`) 기준표를 만들지 | **이번에는 안 만든다.** 출처마다 뜻이 달라 억지로 합치면 오해 생김. 문서에 뜻만 적음 |
+| 7 | 연 단위 기준 차이 (해양 12~11월, 해수욕장 1~12월) | 그대로 두고 대시보드에 표시 |
+| 8 | 누가, 언제 적용할지 | DB 관리자(최글라라)가 2026-12-15 적용, 적용 전 백업. 적용 뒤 API 테스트 39개 통과 |
+
+## 8. 적용 SQL (2026-12-15 실행함)
+
+> 한 번에 실행해서 중간에 실패하면 전체가 취소되게 `BEGIN ... COMMIT`으로 묶었습니다.
+> **시험 실행 (2026-12-15):** 팀 DB에서 52개 문장을 모두 실행해 보고 바로 취소(ROLLBACK)했습니다. 오류 없이 FK 25개, 기본키 있는 테이블 30개(기준표 2개 포함)가 만들어지는 것을 확인했고, DB에는 아무것도 남지 않았습니다.
+
+```sql
+BEGIN;
+
+-- 1) 연월 기준표
+CREATE TABLE dim_month AS
+SELECT to_char(d, 'YYYY-MM')::char(7)              AS year_month,
+       extract(year  FROM d)::smallint             AS year,
+       extract(month FROM d)::smallint             AS month,
+       CASE WHEN extract(month FROM d) IN (3,4,5)  THEN '봄'
+            WHEN extract(month FROM d) IN (6,7,8)  THEN '여름'
+            WHEN extract(month FROM d) IN (9,10,11) THEN '가을'
+            ELSE '겨울' END                        AS season,
+       extract(day FROM (d + interval '1 month - 1 day'))::smallint AS days_in_month
+FROM generate_series('2016-01-01'::date, '2026-12-01', interval '1 month') AS d;
+ALTER TABLE dim_month ADD PRIMARY KEY (year_month);
+
+-- 2) 읍면동 기준표 (기존 두 테이블은 그대로 둠)
+CREATE TABLE dim_region AS
+SELECT r.adm_cd::varchar(10) AS adm_cd, r.region_name, r.sigungu, r.region_type, r.station_id, m.coastal_type
+FROM region_weather_station r
+LEFT JOIN marine_region_coastal_type m USING (region_name);
+ALTER TABLE dim_region ADD PRIMARY KEY (adm_cd);
+ALTER TABLE dim_region ADD CONSTRAINT dim_region_name_uk UNIQUE (region_name);
+ALTER TABLE dim_region ADD FOREIGN KEY (station_id) REFERENCES weather_station (station_id);
+
+-- 3) 자료형 통일 (text → char(7), char(10) → varchar(10))
+ALTER TABLE weather_region_monthly    ALTER COLUMN year_month TYPE char(7);
+ALTER TABLE weather_station_monthly   ALTER COLUMN year_month TYPE char(7);
+ALTER TABLE weather_station_daily     ALTER COLUMN year_month TYPE char(7);
+ALTER TABLE visitor_island_monthly    ALTER COLUMN year_month TYPE char(7);
+ALTER TABLE visitor_island_daily      ALTER COLUMN year_month TYPE char(7);
+ALTER TABLE marine_visitor_monthly    ALTER COLUMN year_month TYPE char(7);
+ALTER TABLE rentcar_operation_monthly ALTER COLUMN year_month TYPE char(7);
+ALTER TABLE card_region_industry_sales    ALTER COLUMN adm_cd TYPE varchar(10);
+ALTER TABLE datalab_night_visitor_region  ALTER COLUMN adm_cd TYPE varchar(10);
+ALTER TABLE datalab_night_spending_region ALTER COLUMN adm_cd TYPE varchar(10);
+
+-- 4) 기본키 없는 테이블에 기본키
+ALTER TABLE bccard_industry_spending_monthly       ADD PRIMARY KEY (year_month, consumer_type, industry_name);
+ALTER TABLE datalab_tour_spending_monthly          ADD PRIMARY KEY (year_month, visitor_type, category);
+ALTER TABLE datalab_tour_spending_industry_monthly ADD PRIMARY KEY (year_month, visitor_type, industry_large, industry_mid);
+ALTER TABLE datalab_night_visitor_monthly          ADD PRIMARY KEY (year_month, visitor_type);
+ALTER TABLE datalab_night_spending_ratio_monthly   ADD PRIMARY KEY (year_month, visitor_type);
+ALTER TABLE rentcar_operation_monthly              ADD PRIMARY KEY (year_month);
+ALTER TABLE datalab_night_visitor_region           ADD PRIMARY KEY (year_month_start, year_month_end, visitor_type, region_name);
+ALTER TABLE datalab_night_spending_region          ADD PRIMARY KEY (year_month_start, year_month_end, visitor_type, region_name);
+ALTER TABLE datalab_tour_spending_industry_share   ADD PRIMARY KEY (year_month_start, year_month_end, visitor_type, industry_large, industry_mid);
+ALTER TABLE datalab_tour_spending_sigungu_share    ADD PRIMARY KEY (year_month_start, year_month_end, visitor_type, sigungu_name);
+ALTER TABLE datalab_night_poi_rank                 ADD COLUMN id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY;
+ALTER TABLE datalab_night_poi_category_rank        ADD COLUMN id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY;
+
+-- 5) 외래키: 연월
+ALTER TABLE weather_region_monthly                 ADD FOREIGN KEY (year_month) REFERENCES dim_month;
+ALTER TABLE weather_station_monthly                ADD FOREIGN KEY (year_month) REFERENCES dim_month;
+ALTER TABLE weather_station_daily                  ADD FOREIGN KEY (year_month) REFERENCES dim_month;
+ALTER TABLE visitor_island_monthly                 ADD FOREIGN KEY (year_month) REFERENCES dim_month;
+ALTER TABLE visitor_island_daily                   ADD FOREIGN KEY (year_month) REFERENCES dim_month;
+ALTER TABLE card_region_industry_sales             ADD FOREIGN KEY (year_month) REFERENCES dim_month;
+ALTER TABLE bccard_industry_spending_monthly       ADD FOREIGN KEY (year_month) REFERENCES dim_month;
+ALTER TABLE datalab_tour_spending_monthly          ADD FOREIGN KEY (year_month) REFERENCES dim_month;
+ALTER TABLE datalab_tour_spending_industry_monthly ADD FOREIGN KEY (year_month) REFERENCES dim_month;
+ALTER TABLE datalab_night_visitor_monthly          ADD FOREIGN KEY (year_month) REFERENCES dim_month;
+ALTER TABLE datalab_night_spending_ratio_monthly   ADD FOREIGN KEY (year_month) REFERENCES dim_month;
+ALTER TABLE marine_visitor_monthly                 ADD FOREIGN KEY (year_month) REFERENCES dim_month;
+ALTER TABLE rentcar_operation_monthly              ADD FOREIGN KEY (year_month) REFERENCES dim_month;
+
+-- 6) 외래키: 읍면동·관측소·해수욕장
+ALTER TABLE weather_region_monthly        ADD FOREIGN KEY (adm_cd)      REFERENCES dim_region (adm_cd);
+ALTER TABLE card_region_industry_sales    ADD FOREIGN KEY (region_name) REFERENCES dim_region (region_name);
+ALTER TABLE marine_visitor_region_yearly  ADD FOREIGN KEY (region_name) REFERENCES dim_region (region_name);
+ALTER TABLE datalab_night_visitor_region  ADD FOREIGN KEY (region_name) REFERENCES dim_region (region_name);
+ALTER TABLE datalab_night_spending_region ADD FOREIGN KEY (region_name) REFERENCES dim_region (region_name);
+ALTER TABLE beach_info                    ADD FOREIGN KEY (region_name) REFERENCES dim_region (region_name);
+ALTER TABLE visitjeju_place               ADD FOREIGN KEY (region_name) REFERENCES dim_region (region_name);
+ALTER TABLE weather_station_monthly       ADD FOREIGN KEY (station_id)  REFERENCES weather_station;
+ALTER TABLE weather_station_daily         ADD FOREIGN KEY (station_id)  REFERENCES weather_station;
+ALTER TABLE weather_monsoon               ADD FOREIGN KEY (station_id)  REFERENCES weather_station;
+ALTER TABLE beach_visitor_yearly          ADD FOREIGN KEY (beach_name)  REFERENCES beach_info;
+
+COMMIT;
+```
+
+**적용 뒤 팀원이 지킬 것**
+- 확인: 없는 값을 넣으면 막힙니다. 예) `beach_info`에 `region_name = '노형 동'`(띄어쓰기 오타) → `ForeignKeyViolation` 오류
+- 되돌리기가 필요하면 DB 관리자에게 말해 주세요. 외래키만 지우면 되고 데이터는 사라지지 않습니다.
+- 데이터를 다시 올릴 때는 **기준표(`dim_month`, `dim_region`)를 먼저** 올리고 데이터 테이블을 올립니다. 순서가 바뀌면 FK 오류가 납니다.
+- 테이블을 통째로 지우고 다시 만드는 스크립트(`DROP TABLE`)는 그 테이블을 가리키는 FK 때문에 막힐 수 있습니다. 담당자는 `TRUNCATE` 후 `INSERT` 방식으로 바꿉니다.
