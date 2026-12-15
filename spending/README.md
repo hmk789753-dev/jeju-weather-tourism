@@ -10,7 +10,7 @@
 ## 파일
 | 파일 | 하는 일 |
 |---|---|
-| (코드를 올리면 적어 주세요) | |
+| `backend/app/routers/spending.py` | 소비 API (`/api/spending/...`), 명세는 [API 명세](../docs/04_API_명세.md) |
 
 ## 실행 방법
 (정해지면 적어 주세요)
