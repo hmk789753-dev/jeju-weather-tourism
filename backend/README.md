@@ -22,12 +22,24 @@ uvicorn app.main:app --reload --app-dir backend
 ```
 backend/
 ├─ requirements.txt
-└─ app/
-   ├─ main.py          # 서버 시작, 라우터 등록, /health
-   ├─ db.py            # DB 연결 (.env 읽기)
-   ├─ common.py        # 공통 파라미터 규칙 (year_month, region_name, 기본 기간)
-   └─ routers/
-      └─ spending.py   # 소비 (김경철)
+├─ app/
+│  ├─ main.py          # 서버 시작, 라우터 등록, /health
+│  ├─ db.py            # DB 연결 (.env 읽기)
+│  ├─ common.py        # 공통 파라미터 규칙 (year_month, region_name, 기본 기간)
+│  └─ routers/
+│     ├─ spending.py   # 소비 (김경철)
+│     ├─ weather.py    # 날씨 (최글라라)
+│     └─ analysis.py   # 날씨 × 관광 결합 분석 (최글라라)
+└─ tests/
+   ├─ test_weather.py   # 날씨 API 테스트
+   └─ test_analysis.py  # 결합 분석 API 테스트
+```
+
+## 테스트
+```bash
+# backend/ 폴더에서. 팀 DB를 읽기만 하고, DB에 연결이 안 되면 건너뜁니다.
+pip install pytest httpx   # 처음 한 번
+python -m pytest tests -q
 ```
 
 ## 내 API 추가하는 법
