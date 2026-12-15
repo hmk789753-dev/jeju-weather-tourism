@@ -15,6 +15,16 @@
 { "status": "ok", "db": "jeju_db", "server_time": "2026-12-15T10:00:00+09:00" }
 ```
 
+### 공통 오류 응답과 로그
+| 상황 | 코드 |
+|---|---|
+| 파라미터 형식 오류 (예: `year_month`가 `YYYY-MM`이 아님), 기간 순서가 거꾸로 | `422` |
+| DB 서버(choi PC)가 꺼져 있음 | `503` |
+| SQL 오류 등 처리하지 못한 오류 | `500` (사용자에게는 짧은 메시지, 자세한 내용은 로그) |
+
+- 모든 요청을 `backend/logs/app.log`에 한 줄씩 남깁니다: 시각, 메서드, 주소, 상태 코드, 걸린 시간. 400 이상은 WARNING, 500은 traceback 포함 (`app/logging_setup.py`)
+- 로그 파일은 1MB씩 5개까지 돌려 쓰고, GitHub에는 올리지 않습니다 (`.gitignore`)
+
 ## 소비 (김경철)
 
 ### 읍면동별 월간 카드 매출 합계
@@ -368,6 +378,156 @@
 |---|---|
 | 상관계수 기간이 24개월 미만, 일 비교 기간이 28일 미만, `region_name`을 `card_sales` 외에 사용 | `422` |
 | 없는 읍면동 | `404` |
+
+## 입도객 (데이터: 홍미경, API: 최글라라)
+
+> 코드: `backend/app/routers/visitors.py`
+
+### 월별 입도객
+| 항목 | 내용 |
+|---|---|
+| Method / URL | `GET /api/visitors/monthly` |
+| 설명 | 내국인·외국인·합계, 일평균, 외국인 비율(%), 전년 같은 달 대비(%) |
+| 요청 파라미터 | `start`, `end` |
+| 사용 테이블 | `visitor_island_monthly` (2016-01 ~ 2026-10) |
+
+```json
+[
+  { "year_month": "2025-07", "season": "여름", "domestic_visitors": 1052976, "foreign_visitors": 259183,
+    "total_visitors": 1312159, "daily_avg_visitors": 42327.7, "foreign_ratio_pct": 19.75, "yoy_change_pct": 7.82 }
+]
+```
+
+### 일별 입도객
+| 항목 | 내용 |
+|---|---|
+| Method / URL | `GET /api/visitors/daily` |
+| 설명 | 하루 단위 입도객. `is_interpolated=true`는 원본이 비어 앞뒤 값으로 채운 날. 한 번에 최대 366일 (넘으면 `422`) |
+| 요청 파라미터 | `start_date`, `end_date` (`YYYY-MM-DD`, 기본 2025-01-01 ~ 2025-12-31) |
+| 사용 테이블 | `visitor_island_daily` |
+
+```json
+[
+  { "visit_date": "2025-08-01", "weekday": "금", "domestic_visitors": 40214, "foreign_visitors": 6582,
+    "total_visitors": 46796, "is_interpolated": false }
+]
+```
+
+### 달(1~12월)별 계절 패턴
+| 항목 | 내용 |
+|---|---|
+| Method / URL | `GET /api/visitors/by-month` |
+| 설명 | 기간 안 같은 달끼리 평균한 일평균 입도객과 외국인 비율. 대시보드 계절 그래프용 |
+| 요청 파라미터 | `start`, `end` |
+| 사용 테이블 | `visitor_island_monthly` |
+
+```json
+[ { "month": 1, "years": 5, "avg_daily_visitors": 30392.2, "avg_foreign_ratio_pct": 4.85 } ]
+```
+
+## 지역: 읍면동·해수욕장·장소·연안 (데이터: 홍미경, API: 최글라라)
+
+> 코드: `backend/app/routers/region.py`. 없는 읍면동·해수욕장 이름은 `404`
+
+### 읍면동 43곳
+| 항목 | 내용 |
+|---|---|
+| Method / URL | `GET /api/region/list` |
+| 설명 | 읍면동 기준표: 행정코드, 시군, 동/읍면, 연안 유형(연안 도시·연안 어촌·비연안), 날씨 관측소 |
+| 요청 파라미터 | `sigungu`(선택: `제주시`, `서귀포시`) |
+| 사용 테이블 | `region_weather_station`, `marine_region_coastal_type` |
+
+```json
+[ { "adm_cd": "5013025000", "sigungu": "서귀포시", "region_name": "대정읍", "region_type": "읍면", "coastal_type": "연안 어촌", "station_id": 185 } ]
+```
+
+### 해수욕장 시설 / 연간 이용객
+| 항목 | 내용 |
+|---|---|
+| Method / URL | `GET /api/region/beaches`, `GET /api/region/beaches/yearly` |
+| 설명 | 해수욕장 12곳 시설(모래 면적, 화장실, 주차 등). 연간 이용객은 `is_missing`(자료 없음), `is_approx`(추정치) 표시 포함 |
+| 요청 파라미터 | yearly: `start_year`, `end_year`(기본 2021~2025), `beach_name`(선택, 예: `협재`) |
+| 사용 테이블 | `beach_info`, `beach_visitor_yearly` |
+
+```json
+[ { "year": 2021, "beach_name": "협재", "region_name": "한림읍", "visitors": 105252, "is_missing": false, "is_approx": false } ]
+```
+
+### 비짓제주 장소
+| 항목 | 내용 |
+|---|---|
+| Method / URL | `GET /api/region/places` |
+| 설명 | 언급 많은 장소 순, 좌표 포함 (지도용). 공항·항구·여객터미널은 언급 수가 너무 커서 기본으로 뺌 |
+| 요청 파라미터 | `region_name`(선택), `limit`(기본 20, 최대 500), `exclude_transport`(기본 `true`) |
+| 사용 테이블 | `visitjeju_place` |
+
+```json
+[ { "place_name": "성산일출봉", "mention_count": 59, "sigungu": "서귀포시", "region_name": "성산읍", "lat": 33.4568699, "lon": 126.9399352, "road_address": null } ]
+```
+
+### 연안(해양관광) 방문자
+| 항목 | 내용 |
+|---|---|
+| Method / URL | `GET /api/region/marine/monthly`, `GET /api/region/marine/yearly` |
+| 설명 | monthly: 연안 유형별 월 방문자 (`visitor_group`: 제주 전체·연안 전체·연안 도시·연안 어촌·비연안·전국 연안). yearly: 읍면동별 연간 방문자, 기준연도는 **전년 12월 ~ 그해 11월** |
+| 요청 파라미터 | monthly: `start`, `end`, `visitor_group`(선택) / yearly: `base_year`, `region_name`, `coastal_type` (모두 선택) |
+| 사용 테이블 | `marine_visitor_monthly` (2018-12 ~ 2026-11), `marine_visitor_region_yearly` |
+
+```json
+[ { "year_month": "2025-08", "visitor_group": "제주 전체", "region_count": 43, "avg_visitors": 462635.0, "total_visitors": 19893305 } ]
+```
+
+## 렌터카 (데이터: 강경식, API: 최글라라)
+
+### 월별 렌터카 운영
+| 항목 | 내용 |
+|---|---|
+| Method / URL | `GET /api/rentcar/monthly` |
+| 설명 | 등록 대수, 대여 시간(승용·승합), 가동률(%). 현재 데이터는 2023-01 ~ 2025-10 |
+| 요청 파라미터 | `start`, `end` |
+| 사용 테이블 | `rentcar_operation_monthly` |
+
+```json
+[ { "year_month": "2025-08", "registered_cars": 24703, "total_rental_hours": 147739, "car_rental_hours": 138858, "van_rental_hours": 8881, "utilization_rate_pct": 79.6 } ]
+```
+
+## AI 인사이트 (최글라라)
+
+> 코드: `backend/app/routers/insights.py`, `backend/app/ai_client.py`
+> **흐름:** DB 조회 → 분석 API가 계산한 **집계값만** 골라 프롬프트 작성 → 교육용 AI 서버(`POST /ai/generate`, 헤더 `X-Team-Token`) → JSON 정리 → 응답
+> **프롬프트 규칙(팀 공통):** 첫 줄에 역할 / 원본 행 대신 집계값 / `{"summary", "risks", "actions"}` JSON 한 개로만 답하게 / JSON이 아니면 원문을 `summary`에 넣고 `parsed: false`
+> **`preview=true`:** AI를 부르지 않고 집계값(`data`)과 프롬프트만 돌려줍니다. 프롬프트 점검, AI 서버가 꺼져 있을 때 사용
+> **설정:** 레포 루트 `.env`에 `AI_TEAM_TOKEN=team?` (필수), `AI_BASE_URL`(기본 `http://172.18.31.50:8001`). 토큰은 브라우저 코드에 넣지 않습니다.
+
+| API | 설명 | 요청 파라미터 |
+|---|---|---|
+| `GET /api/insights/weather-visitors` | 기간 전체: 비·폭우·강풍·폭염인 날 입도객 차이 + 날씨 지표 5개와 입도객의 상관계수(계절 효과 제거) 해설 | `start`, `end`, `preview` |
+| `GET /api/insights/month` | 한 달: 그달 입도객·카드 매출·날씨가 같은 월 평균과 얼마나 달랐는지 해설 | `year_month`(필수), `preview` |
+| `GET /api/insights/region` | 읍면동: 날씨에 따른 그 지역 카드 매출 변화, 매출이 가장 적었던·많았던 달 해설 | `region_name`(필수), `start`, `end`, `preview` |
+| `GET /api/insights/ai-health` | AI 서버에 닿는지, 토큰이 설정됐는지 확인 | 없음 |
+
+```json
+{
+  "topic": "month",
+  "params": { "year_month": "2025-08" },
+  "data": {
+    "year_month": "2025-08", "compared_years": 5,
+    "visitors": { "daily_avg": 42874.5, "vs_month_avg_pct": 9.6 },
+    "weather": { "rain_mm": { "value": 101.5, "month_avg": 171.4 }, "heatwave_days": { "value": 9.0, "month_avg": 6.3 } },
+    "card_sales_vs_month_avg_pct": -4.9
+  },
+  "prompt": "너는 제주 관광 데이터 분석가야. ...",
+  "result": { "summary": "...", "risks": ["..."], "actions": ["..."], "parsed": true },
+  "is_mock": false
+}
+```
+(`data.weather`는 일부만 적음. `is_mock`: AI 서버가 아직 목업 응답(`[MOCK] ...`)을 주는지)
+
+| 상황 | 코드 |
+|---|---|
+| `.env`에 `AI_TEAM_TOKEN`이 없음 | `503` |
+| AI 서버 연결 실패, 토큰 틀림(401), AI 서버 오류 | `502` |
+| 없는 연월·읍면동 | `404` |
 
 ## 양식
 
