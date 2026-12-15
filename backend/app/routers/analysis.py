@@ -168,7 +168,32 @@ def region_spending_monthly(
 WeatherMetric = Literal[
     "rain_mm", "rain_days", "avg_temp_c", "heatwave_days", "tropical_night_days", "max_gust_ms", "discomfort_index"
 ]
-TargetMetric = Literal["visitors", "domestic_visitors", "foreign_visitors", "card_sales"]
+TargetMetric = Literal[
+    "visitors", "domestic_visitors", "foreign_visitors", "card_sales",
+    "night_spending_ratio", "bccard_leisure", "bccard_lodging", "bccard_food", "bccard_resident",
+]
+
+# 소비 지표 (제주 전체, 월별, 담당: 김경철) → 서브쿼리 t(year_month, y)
+# 금액은 달마다 날짜 수가 달라(2월 윤년 등) 하루 평균으로 바꿔 비교합니다. 비율은 그대로 씁니다.
+_PER_DAY = "/ EXTRACT(DAY FROM (to_date(year_month, 'YYYY-MM') + INTERVAL '1 month - 1 day'))"
+_BCCARD = (
+    "SELECT year_month, SUM(spending_krw)::numeric {per_day} AS y "
+    "FROM bccard_industry_spending_monthly WHERE consumer_type = '{consumer}' {industry} "
+    "GROUP BY year_month"
+)
+SPENDING_TARGET_SQL = {
+    "night_spending_ratio": (
+        "SELECT year_month, night_spending_ratio::numeric AS y "
+        "FROM datalab_night_spending_ratio_monthly WHERE visitor_type = '내국인'"
+    ),
+    "bccard_leisure": _BCCARD.format(per_day=_PER_DAY, consumer="내국인 관광객",
+                                     industry="AND industry_name = '예술스포츠여가업'"),
+    "bccard_lodging": _BCCARD.format(per_day=_PER_DAY, consumer="내국인 관광객",
+                                     industry="AND industry_name = '숙박업'"),
+    "bccard_food": _BCCARD.format(per_day=_PER_DAY, consumer="내국인 관광객",
+                                  industry="AND industry_name = '음식점업'"),
+    "bccard_resident": _BCCARD.format(per_day=_PER_DAY, consumer="도민", industry=""),
+}
 
 # 날씨 지표: (이름, "평소보다 ___수록")
 WEATHER_LABEL = {
@@ -179,6 +204,11 @@ WEATHER_LABEL = {
 TARGET_LABEL = {
     "visitors": "입도객", "domestic_visitors": "내국인 입도객", "foreign_visitors": "외국인 입도객",
     "card_sales": "카드 매출",
+    "night_spending_ratio": "내국인 야간 소비 비율",
+    "bccard_leisure": "내국인 관광객 여가업(예술·스포츠) 소비",
+    "bccard_lodging": "내국인 관광객 숙박업 소비",
+    "bccard_food": "내국인 관광객 음식점업 소비",
+    "bccard_resident": "도민 소비",
 }
 
 
@@ -226,7 +256,9 @@ def describe(r: float | None, weather: str, target: str) -> str:
         "`r_seasonal_adjusted`: 둘 다 '같은 월 평균 대비 편차'로 바꾼 뒤의 상관계수 (날씨 영향 판단에 이 값을 씀). "
         "-1~1이고 0에 가까울수록 관계가 약합니다. 기간은 24개월 이상이어야 합니다. "
         "연도별 수준 차이(예: 2021~2022 코로나 회복세)는 빠지지 않으니, 그 시기와 겹치는 지표(폭염 등)는 해석에 주의하세요. "
-        "`target=card_sales`일 때 `region_name`을 주면 그 읍면동, 안 주면 43곳 전체(읍면동×월)로 계산합니다."
+        "`target=card_sales`일 때 `region_name`을 주면 그 읍면동, 안 주면 43곳 전체(읍면동×월)로 계산합니다. "
+        "소비 지표(`night_spending_ratio`: 내국인 야간 소비 비율, `bccard_leisure`·`bccard_lodging`·`bccard_food`: "
+        "내국인 관광객 BC카드 여가·숙박·음식점업 소비, `bccard_resident`: 도민 BC카드 소비)는 제주 전체 날씨와 비교합니다."
     ),
 )
 def correlation(
@@ -265,6 +297,22 @@ def correlation(
                    y / NULLIF(AVG(y) OVER g, 0) - 1 AS y_dev,
                    x - AVG(x) OVER g AS x_dev
             FROM j WINDOW g AS (PARTITION BY region_name, month)
+        )
+        SELECT COUNT(*)::int AS n, corr(x, y) AS r_raw, corr(x_dev, y_dev) AS r_adj FROM a
+        """
+    elif target in SPENDING_TARGET_SQL:
+        sql = f"""
+        WITH {JEJU_WEATHER_CTE},
+        t AS ({SPENDING_TARGET_SQL[target]}),
+        j AS (
+            SELECT t.y, w.{weather}::numeric AS x, right(t.year_month, 2) AS month
+            FROM t JOIN jeju_weather w USING (year_month)
+        ),
+        a AS (
+            SELECT x, y,
+                   y / NULLIF(AVG(y) OVER g, 0) - 1 AS y_dev,
+                   x - AVG(x) OVER g AS x_dev
+            FROM j WINDOW g AS (PARTITION BY month)
         )
         SELECT COUNT(*)::int AS n, corr(x, y) AS r_raw, corr(x_dev, y_dev) AS r_adj FROM a
         """

@@ -342,11 +342,21 @@
 ### 날씨와 관광 지표의 상관계수
 | 항목 | 내용 |
 |---|---|
-| 담당 | 최글라라 |
+| 담당 | 최글라라 (소비 지표 추가: 김경철) |
 | Method / URL | `GET /api/analysis/correlation` |
 | 설명 | `r_raw`: 그대로 비교한 상관계수(계절 효과 섞임), `r_seasonal_adjusted`: 같은 월 평균 대비 편차끼리의 상관계수(날씨 영향 판단에 사용), `interpretation`: 한 줄 해석. 기간 24개월 이상 필요 |
-| 요청 파라미터 | `weather`(`rain_mm`, `rain_days`, `avg_temp_c`, `heatwave_days`, `tropical_night_days`, `max_gust_ms`, `discomfort_index`), `target`(`visitors`, `domestic_visitors`, `foreign_visitors`, `card_sales`), `start`, `end`, `region_name`(`card_sales`일 때만) |
-| 사용 테이블 | `visitor_island_monthly`, `weather_station_monthly` / `card_region_industry_sales`, `weather_region_monthly` |
+| 요청 파라미터 | `weather`(`rain_mm`, `rain_days`, `avg_temp_c`, `heatwave_days`, `tropical_night_days`, `max_gust_ms`, `discomfort_index`), `target`(아래 표), `start`, `end`, `region_name`(`card_sales`일 때만) |
+| 사용 테이블 | `visitor_island_monthly`, `weather_station_monthly` / `card_region_industry_sales`, `weather_region_monthly` / `datalab_night_spending_ratio_monthly`, `bccard_industry_spending_monthly` |
+
+| `target` | 지표 | 날씨 기준 |
+|---|---|---|
+| `visitors`, `domestic_visitors`, `foreign_visitors` | 입도객 (하루 평균) | 제주 전체 (관측소 4곳 평균) |
+| `card_sales` | 카드 매출 (읍면동별) | 읍면동 날씨 |
+| `night_spending_ratio` | 내국인 야간 소비 비율 (%) | 제주 전체 |
+| `bccard_leisure` / `bccard_lodging` / `bccard_food` | 내국인 관광객 BC카드 예술스포츠여가업 / 숙박업 / 음식점업 소비 (하루 평균) | 제주 전체 |
+| `bccard_resident` | 도민 BC카드 소비 (5개 업종 합계, 하루 평균) | 제주 전체 |
+
+> 소비 지표 결과 예시 (2021-01 ~ 2025-12, 계절 효과 뺀 값): 강수일수 × 여가업 −0.39, × 숙박업 −0.32, × 음식점업 −0.28, × 도민 소비 0.04 / 폭염일수 × 야간 소비 비율 0.28
 
 ```json
 { "weather": "rain_mm", "target": "visitors", "region_name": null, "start": "2021-01", "end": "2025-12",

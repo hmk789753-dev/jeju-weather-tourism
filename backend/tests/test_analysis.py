@@ -57,6 +57,21 @@ def test_correlation_card_region():
     assert r["n"] == 60
 
 
+@pytest.mark.parametrize(
+    "target", ["night_spending_ratio", "bccard_leisure", "bccard_lodging", "bccard_food", "bccard_resident"]
+)
+def test_correlation_spending_targets(target):
+    r = get("/api/analysis/correlation", weather="rain_days", target=target)
+    assert r["n"] == 60
+    assert -1 <= r["r_seasonal_adjusted"] <= 1
+    assert r["interpretation"]
+
+
+def test_correlation_spending_no_region():
+    r = client.get("/api/analysis/correlation", params={"target": "bccard_food", "region_name": "노형동"})
+    assert r.status_code == 422
+
+
 def test_correlation_needs_24_months():
     r = client.get("/api/analysis/correlation", params={"start": "2025-01", "end": "2025-12"})
     assert r.status_code == 422
