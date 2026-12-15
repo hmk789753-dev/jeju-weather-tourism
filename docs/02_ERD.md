@@ -2,6 +2,7 @@
 
 > 팀 ERD (2026-12-15, 최글라라). `jeju_db`에 있던 테이블 28개를 기준으로 설계하고, 키와 연결 값을 DB에서 직접 점검했습니다.
 > **2026-12-15 팀 DB에 적용 완료:** 기준표 2개(`dim_month`, `dim_region`) 생성, 자료형 통일, 기본키 12개·외래키 25개 추가 → 테이블 30개 모두 기본키 있음.
+> 같은 날 정리: 옛 읍면동 테이블 2개(`region_weather_station`, `marine_region_coastal_type`)도 `dim_region`에 연결 → **외래키 총 27개**.
 > 적용 전 백업: DB 관리자 PC `C:\Users\ICT01\jeju_db_backup\jeju_db_before_fk_20261215.dump` (pg_dump). 이력은 `data_update_log`에 기록.
 
 ## 1. 설계 방향
@@ -50,6 +51,9 @@ erDiagram
     weather_station ||--o{ weather_monsoon : "station_id"
 
     beach_info ||--o{ beach_visitor_yearly : "beach_name"
+
+    dim_region ||--|| region_weather_station : "adm_cd (원래 테이블)"
+    dim_region ||--|| marine_region_coastal_type : "region_name (원래 테이블)"
 
     dim_month {
         char7 year_month PK
@@ -157,16 +161,33 @@ erDiagram
         int year PK
         text beach_name PK
     }
+    region_weather_station {
+        varchar adm_cd PK
+        int station_id
+    }
+    marine_region_coastal_type {
+        text region_name PK
+        text coastal_type
+    }
     visitjeju_place {
         text place_name PK
         text region_name FK
     }
 ```
 
-**그림에서 뺀 테이블**
-- `datalab_night_poi_rank`, `datalab_night_poi_category_rank`: 읍면동·연월 키가 없고 시군만 있음. 순위 참고용
-- `datalab_tour_spending_industry_share`, `datalab_tour_spending_sigungu_share`: 기간 집계(비중 %). 월 기준표와 연결하지 않음
-- `data_update_log`: 업로드 이력 (관리용)
+**연결하지 않은 테이블 5개 (pgAdmin ERD에서 선 없이 떠 있는 것)**
+
+일부러 외래키를 걸지 않았습니다. 연결할 키(연월 하나, 읍면동)가 없거나 분석 데이터가 아니기 때문입니다.
+
+| 테이블 | 무엇인가 | 연결 안 한 이유 |
+|---|---|---|
+| `datalab_night_poi_rank` | 야간 인기 관광지 순위 | 기간(시작~끝) 집계이고 지역이 시군(제주시·서귀포시)뿐 |
+| `datalab_night_poi_category_rank` | 카테고리별 야간 인기 관광지 순위 | 위와 같음 |
+| `datalab_tour_spending_industry_share` | 업종별 관광 소비 비중(%) | 기간 집계라 월 기준표와 맞지 않음 |
+| `datalab_tour_spending_sigungu_share` | 시군별 관광 소비 비중(%) | 기간 집계, 지역이 시군 |
+| `data_update_log` | 업로드 이력 (누가, 언제, 어떤 테이블) | 분석 데이터가 아닌 관리용 기록 |
+
+**`dim_region`의 원래 테이블 2개:** `region_weather_station`(읍면동 → 관측소), `marine_region_coastal_type`(읍면동 → 연안 유형)은 `dim_region`을 만들 때 합친 테이블입니다. API와 업로드 스크립트가 쓰고 있어서 지우지 않고, `dim_region`을 가리키는 외래키로 연결했습니다 (1:1).
 
 **FK가 아닌 연결 (조인 조건으로만 씀)**
 - 일 단위 날씨 ↔ 입도객: `weather_station_daily.obs_date = visitor_island_daily.visit_date` (관측소 184 제주시 기준)
@@ -244,7 +265,7 @@ JOIN weather_region_monthly w USING (year_month, region_name);
 |---|---|---|
 | 1 | FK를 실제 DB에 걸지, 문서로만 둘지 | **걸었음.** 키 점검이 모두 통과해서 지금 데이터 그대로 걸림 |
 | 2 | `year_month`·`adm_cd` 자료형 통일 | `year_month` → `char(7)`, `adm_cd` → `varchar(10)`. FK는 같은 자료형끼리 거는 게 안전 |
-| 3 | `region_weather_station` + `marine_region_coastal_type` → `dim_region` 하나로 합칠지 | **합친다.** 기존 두 테이블은 지우지 않고 그대로 둠 (API가 쓰고 있음) |
+| 3 | `region_weather_station` + `marine_region_coastal_type` → `dim_region` 하나로 합칠지 | **합쳤음.** 기존 두 테이블은 지우지 않고 `dim_region`을 가리키는 외래키로 연결 (API가 쓰고 있음) |
 | 4 | 기본키 없는 11개 테이블에 기본키 추가 | 3장 후보 그대로 추가, 야간 관광지 순위 2개는 `id` |
 | 5 | 카드 매출 원본 행을 그대로 둘지 | **그대로 둔다** (원본 보존). 분석은 `SUM` |
 | 6 | 구분값(`consumer_type`, `visitor_type`) 기준표를 만들지 | **이번에는 안 만든다.** 출처마다 뜻이 달라 억지로 합치면 오해 생김. 문서에 뜻만 적음 |
@@ -334,6 +355,10 @@ ALTER TABLE weather_station_monthly       ADD FOREIGN KEY (station_id)  REFERENC
 ALTER TABLE weather_station_daily         ADD FOREIGN KEY (station_id)  REFERENCES weather_station;
 ALTER TABLE weather_monsoon               ADD FOREIGN KEY (station_id)  REFERENCES weather_station;
 ALTER TABLE beach_visitor_yearly          ADD FOREIGN KEY (beach_name)  REFERENCES beach_info;
+
+-- 7) (같은 날 추가) dim_region의 원래 테이블 2개 연결
+ALTER TABLE region_weather_station     ADD FOREIGN KEY (adm_cd)      REFERENCES dim_region (adm_cd);
+ALTER TABLE marine_region_coastal_type ADD FOREIGN KEY (region_name) REFERENCES dim_region (region_name);
 
 COMMIT;
 ```
