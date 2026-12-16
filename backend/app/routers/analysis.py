@@ -171,6 +171,7 @@ WeatherMetric = Literal[
 TargetMetric = Literal[
     "visitors", "domestic_visitors", "foreign_visitors", "card_sales",
     "night_spending_ratio", "bccard_leisure", "bccard_lodging", "bccard_food", "bccard_resident",
+    "tour_spending_domestic", "tour_spending_foreign",
 ]
 
 # 소비 지표 (제주 전체, 월별, 담당: 김경철) → 서브쿼리 t(year_month, y)
@@ -193,6 +194,15 @@ SPENDING_TARGET_SQL = {
     "bccard_food": _BCCARD.format(per_day=_PER_DAY, consumer="내국인 관광객",
                                   industry="AND industry_name = '음식점업'"),
     "bccard_resident": _BCCARD.format(per_day=_PER_DAY, consumer="도민", industry=""),
+    # 데이터랩 관광 총소비 (신용카드 기반, 하루 평균)
+    "tour_spending_domestic": (
+        f"SELECT year_month, spending_krw::numeric {_PER_DAY} AS y FROM datalab_tour_spending_monthly "
+        "WHERE visitor_type = '내국인' AND category = '관광총소비'"
+    ),
+    "tour_spending_foreign": (
+        f"SELECT year_month, spending_krw::numeric {_PER_DAY} AS y FROM datalab_tour_spending_monthly "
+        "WHERE visitor_type = '외국인' AND category = '관광총소비'"
+    ),
 }
 
 # 날씨 지표: (이름, "평소보다 ___수록")
@@ -209,6 +219,8 @@ TARGET_LABEL = {
     "bccard_lodging": "내국인 관광객 숙박업 소비",
     "bccard_food": "내국인 관광객 음식점업 소비",
     "bccard_resident": "도민 소비",
+    "tour_spending_domestic": "내국인 관광 소비",
+    "tour_spending_foreign": "외국인 관광 소비",
 }
 
 
@@ -258,7 +270,8 @@ def describe(r: float | None, weather: str, target: str) -> str:
         "연도별 수준 차이(예: 2021~2022 코로나 회복세)는 빠지지 않으니, 그 시기와 겹치는 지표(폭염 등)는 해석에 주의하세요. "
         "`target=card_sales`일 때 `region_name`을 주면 그 읍면동, 안 주면 43곳 전체(읍면동×월)로 계산합니다. "
         "소비 지표(`night_spending_ratio`: 내국인 야간 소비 비율, `bccard_leisure`·`bccard_lodging`·`bccard_food`: "
-        "내국인 관광객 BC카드 여가·숙박·음식점업 소비, `bccard_resident`: 도민 BC카드 소비)는 제주 전체 날씨와 비교합니다."
+        "내국인 관광객 BC카드 여가·숙박·음식점업 소비, `bccard_resident`: 도민 BC카드 소비, "
+        "`tour_spending_domestic`·`tour_spending_foreign`: 데이터랩 내국인·외국인 관광 총소비)는 제주 전체 날씨와 비교합니다."
     ),
 )
 def correlation(
@@ -358,6 +371,48 @@ CONDITIONS = {
 }
 
 
+def compare_condition(conn: psycopg.Connection, day_sql: str, params: dict) -> list[dict]:
+    """day_sql: (year_month, dow, y, hit) 를 하루 한 행씩 돌려주는 SELECT.
+
+    그날 값(y)을 '같은 연월·같은 요일의 다른 날 평균'(기대값)과 비교하고,
+    조건에 해당하는 날(hit)과 아닌 날로 나눠 평균 차이(%)를 냅니다.
+    """
+    return conn.execute(
+        f"""
+        WITH d AS ({day_sql}),
+        b AS (
+            SELECT *, (SUM(y) OVER x - y) / NULLIF(COUNT(*) OVER x - 1, 0) AS expected
+            FROM d WINDOW x AS (PARTITION BY year_month, dow)
+        )
+        SELECT CASE WHEN hit THEN '해당' ELSE '해당 안 됨' END AS "group",
+               COUNT(*)::int AS day_count,
+               ROUND(AVG(y))::bigint AS avg_value,
+               {pct("AVG(y / NULLIF(expected, 0) - 1)")} AS vs_expected_pct
+        FROM b
+        WHERE expected IS NOT NULL AND expected > 0
+        GROUP BY hit
+        ORDER BY hit DESC
+        """,
+        params,
+    ).fetchall()
+
+
+def difference(rows: list[dict]) -> float | None:
+    by = {r["group"]: r["vs_expected_pct"] for r in rows}
+    return round(by["해당"] - by["해당 안 됨"], 2) if len(by) == 2 else None
+
+
+def check_period(start_date: date, end_date: date) -> None:
+    if start_date > end_date:
+        raise HTTPException(status_code=422, detail="start_date 가 end_date 보다 늦습니다.")
+    if end_date - start_date < timedelta(days=27):
+        raise HTTPException(status_code=422, detail="기간은 28일 이상이어야 합니다.")
+
+
+ConditionName = Annotated[Literal["rain", "heavy_rain", "strong_wind", "heat"], Query(description="날씨 조건")]
+StationId = Annotated[int, Query(description="날씨 관측소 (184 제주시 / 185 고산 / 188 성산 / 189 서귀포)")]
+
+
 class ConditionGroup(BaseModel):
     group: Literal["해당", "해당 안 됨"]
     day_count: int
@@ -387,45 +442,172 @@ class ConditionEffect(BaseModel):
 )
 def visitors_daily_condition(
     conn: Conn,
-    condition: Annotated[Literal["rain", "heavy_rain", "strong_wind", "heat"], Query(description="날씨 조건")] = "rain",
+    condition: ConditionName = "rain",
     start_date: Annotated[date, Query(description="시작 날짜")] = date(2021, 1, 1),
     end_date: Annotated[date, Query(description="끝 날짜")] = date(2025, 12, 31),
-    station_id: Annotated[int, Query(description="날씨 관측소 (184 제주시 / 185 고산 / 188 성산 / 189 서귀포)")] = 184,
+    station_id: StationId = 184,
+):
+    check_period(start_date, end_date)
+    desc, cond_sql = CONDITIONS[condition]
+    rows = compare_condition(
+        conn,
+        f"""
+        SELECT v.year_month, v.weekday AS dow, v.total_visitors::numeric AS y,
+               COALESCE({cond_sql}, false) AS hit
+        FROM visitor_island_daily v
+        JOIN weather_station_daily w ON w.obs_date = v.visit_date AND w.station_id = %(station)s
+        WHERE v.visit_date BETWEEN %(s)s AND %(e)s AND NOT v.is_interpolated
+        """,
+        {"station": station_id, "s": start_date, "e": end_date},
+    )
+    if not rows:
+        raise HTTPException(status_code=404, detail="해당 기간·관측소의 데이터가 없습니다.")
+    groups = [{**r, "avg_visitors": r["avg_value"]} for r in rows]
+    return {
+        "condition": condition, "description": desc, "station_id": station_id,
+        "start_date": start_date, "end_date": end_date, "groups": groups, "difference_pct": difference(rows),
+    }
+
+
+# ---------------------------------------------------------------------------
+# 5·6. 일별 관광 소비 (데이터랩, 2018-01-01 ~ 2026-10-31) × 날씨 × 입도객
+# ---------------------------------------------------------------------------
+# 원본이 기간별로 두 테이블에 나뉘어 있어 읽을 때만 이어 붙입니다 (테이블은 합치지 않음).
+#   2018~2023: datalab_tour_spending_industry_daily (김경철, 빈 날을 0으로 채운 행 is_filled 는 뺌)
+#   2024~2026: datalab_tour_spending_daily_2024_2026 (최글라라)
+DAILY_SPENDING_SQL = """
+SELECT base_date AS d, spending_krw::numeric AS y
+FROM datalab_tour_spending_industry_daily
+WHERE visitor_type = %(visitor)s AND industry_mid = %(category)s AND NOT is_filled
+  AND base_date < DATE '2024-01-01' AND base_date BETWEEN %(s)s AND %(e)s
+UNION ALL
+SELECT spend_date, spending_krw::numeric
+FROM datalab_tour_spending_daily_2024_2026
+WHERE visitor_type = %(visitor)s AND category = %(category)s AND spend_date BETWEEN %(s)s AND %(e)s
+"""
+WEEKDAY_SQL = "(ARRAY['월','화','수','목','금','토','일'])[EXTRACT(ISODOW FROM {col})::int]"
+
+VisitorType = Annotated[Literal["내국인", "외국인"], Query(description="방문자 구분")]
+Category = Annotated[
+    str,
+    Query(description="'관광총소비'(하루 합계) 또는 업종 중분류 (예: 일반외식업, 호텔, 렌터카, 면세점, 골프장)"),
+]
+
+
+class SpendingDaily(BaseModel):
+    date: date
+    weekday: str
+    spending_krw: int
+    spending_vs_expected_pct: float | None
+    total_visitors: int | None
+    avg_temp_c: float | None
+    max_temp_c: float | None
+    rain_mm: float | None
+    max_gust_ms: float | None
+
+
+@router.get(
+    "/spending/daily",
+    response_model=list[SpendingDaily],
+    summary="일별 관광 소비와 날씨·입도객",
+    description=(
+        "데이터랩 일별 관광 소비(2018-01-01 ~ 2026-10-31)에 그날 날씨(`station_id` 관측소)와 입도객을 날짜로 붙입니다. "
+        "`spending_vs_expected_pct`: 같은 연월·같은 요일의 다른 날 평균보다 소비가 몇 % 많은지/적은지 "
+        "(주말·계절 효과를 뺀 값, 공휴일 효과는 남음). 한 번에 최대 366일."
+    ),
+)
+def spending_daily(
+    conn: Conn,
+    start_date: Annotated[date, Query(description="시작 날짜")] = date(2025, 1, 1),
+    end_date: Annotated[date, Query(description="끝 날짜")] = date(2025, 12, 31),
+    visitor_type: VisitorType = "외국인",
+    category: Category = "관광총소비",
+    station_id: StationId = 184,
 ):
     if start_date > end_date:
         raise HTTPException(status_code=422, detail="start_date 가 end_date 보다 늦습니다.")
-    if end_date - start_date < timedelta(days=27):
-        raise HTTPException(status_code=422, detail="기간은 28일 이상이어야 합니다.")
-    desc, cond_sql = CONDITIONS[condition]
+    if end_date - start_date > timedelta(days=365):
+        raise HTTPException(status_code=422, detail="기간은 366일 이하여야 합니다.")
     rows = conn.execute(
         f"""
-        WITH d AS (
-            SELECT v.year_month, v.weekday, v.total_visitors::numeric AS tv,
-                   COALESCE({cond_sql}, false) AS hit
-            FROM visitor_island_daily v
-            JOIN weather_station_daily w ON w.obs_date = v.visit_date AND w.station_id = %(station)s
-            WHERE v.visit_date BETWEEN %(s)s AND %(e)s AND NOT v.is_interpolated
-        ),
+        WITH sp AS ({DAILY_SPENDING_SQL}),
         b AS (
-            SELECT *, (SUM(tv) OVER x - tv) / NULLIF(COUNT(*) OVER x - 1, 0) AS expected
-            FROM d WINDOW x AS (PARTITION BY year_month, weekday)
+            SELECT d, y, to_char(d, 'YYYY-MM') AS ym, EXTRACT(ISODOW FROM d) AS dow,
+                   (SUM(y) OVER x - y) / NULLIF(COUNT(*) OVER x - 1, 0) AS expected
+            FROM sp WINDOW x AS (PARTITION BY to_char(d, 'YYYY-MM'), EXTRACT(ISODOW FROM d))
         )
-        SELECT CASE WHEN hit THEN '해당' ELSE '해당 안 됨' END AS "group",
-               COUNT(*)::int AS day_count,
-               ROUND(AVG(tv))::int AS avg_visitors,
-               {pct("AVG(tv / expected - 1)")} AS vs_expected_pct
+        SELECT b.d AS date, {WEEKDAY_SQL.format(col="b.d")} AS weekday, b.y::bigint AS spending_krw,
+               {pct("b.y / NULLIF(b.expected, 0) - 1")} AS spending_vs_expected_pct,
+               v.total_visitors,
+               w.avg_temp_c::float AS avg_temp_c, w.max_temp_c::float AS max_temp_c,
+               w.rain_mm::float AS rain_mm, w.max_gust_ms::float AS max_gust_ms
         FROM b
-        WHERE expected IS NOT NULL
-        GROUP BY hit
-        ORDER BY hit DESC
+        LEFT JOIN visitor_island_daily v ON v.visit_date = b.d
+        LEFT JOIN weather_station_daily w ON w.obs_date = b.d AND w.station_id = %(station)s
+        ORDER BY b.d
         """,
-        {"station": station_id, "s": start_date, "e": end_date},
+        {"visitor": visitor_type, "category": category, "s": start_date, "e": end_date, "station": station_id},
     ).fetchall()
     if not rows:
-        raise HTTPException(status_code=404, detail="해당 기간·관측소의 데이터가 없습니다.")
-    by = {r["group"]: r["vs_expected_pct"] for r in rows}
-    diff = round(by["해당"] - by["해당 안 됨"], 2) if len(by) == 2 else None
+        raise HTTPException(status_code=404, detail=f"'{visitor_type} / {category}' 의 해당 기간 소비 데이터가 없습니다.")
+    return rows
+
+
+class SpendingConditionGroup(BaseModel):
+    group: Literal["해당", "해당 안 됨"]
+    day_count: int
+    avg_spending_krw: int
+    vs_expected_pct: float
+
+
+class SpendingConditionEffect(BaseModel):
+    condition: str
+    description: str
+    visitor_type: str
+    category: str
+    station_id: int
+    start_date: date
+    end_date: date
+    groups: list[SpendingConditionGroup]
+    difference_pct: float | None
+
+
+@router.get(
+    "/spending/daily-condition",
+    response_model=SpendingConditionEffect,
+    summary="날씨 조건별 일 관광 소비 비교 (비·폭우·강풍·폭염)",
+    description=(
+        "그날 관광 소비를 '같은 연월·같은 요일의 다른 날 평균'(기대값)과 비교해서, 조건에 해당하는 날과 아닌 날의 "
+        "평균 차이(%)를 보여 줍니다. 입도객 비교(`/visitors/daily-condition`)와 같은 방법입니다. "
+        "업종(`category`)별로 보면 '비 오는 날 외국인 면세점 소비' 같은 질문에 답할 수 있습니다."
+    ),
+)
+def spending_daily_condition(
+    conn: Conn,
+    condition: ConditionName = "rain",
+    visitor_type: VisitorType = "외국인",
+    category: Category = "관광총소비",
+    start_date: Annotated[date, Query(description="시작 날짜")] = date(2021, 1, 1),
+    end_date: Annotated[date, Query(description="끝 날짜")] = date(2025, 12, 31),
+    station_id: StationId = 184,
+):
+    check_period(start_date, end_date)
+    desc, cond_sql = CONDITIONS[condition]
+    rows = compare_condition(
+        conn,
+        f"""
+        SELECT to_char(sp.d, 'YYYY-MM') AS year_month, EXTRACT(ISODOW FROM sp.d) AS dow, sp.y,
+               COALESCE({cond_sql}, false) AS hit
+        FROM ({DAILY_SPENDING_SQL}) sp
+        JOIN weather_station_daily w ON w.obs_date = sp.d AND w.station_id = %(station)s
+        """,
+        {"visitor": visitor_type, "category": category, "s": start_date, "e": end_date, "station": station_id},
+    )
+    if not rows:
+        raise HTTPException(status_code=404, detail=f"'{visitor_type} / {category}' 의 해당 기간 소비 데이터가 없습니다.")
+    groups = [{**r, "avg_spending_krw": r["avg_value"]} for r in rows]
     return {
-        "condition": condition, "description": desc, "station_id": station_id,
-        "start_date": start_date, "end_date": end_date, "groups": rows, "difference_pct": diff,
+        "condition": condition, "description": desc, "visitor_type": visitor_type, "category": category,
+        "station_id": station_id, "start_date": start_date, "end_date": end_date,
+        "groups": groups, "difference_pct": difference(rows),
     }

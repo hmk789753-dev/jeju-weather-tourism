@@ -3,6 +3,7 @@
 > 팀 ERD (2026-12-15, 최글라라). `jeju_db`에 있던 테이블 28개를 기준으로 설계하고, 키와 연결 값을 DB에서 직접 점검했습니다.
 > **2026-12-15 팀 DB에 적용 완료:** 기준표 2개(`dim_month`, `dim_region`) 생성, 자료형 통일, 기본키 12개·외래키 25개 추가 → 테이블 30개 모두 기본키 있음.
 > 같은 날 정리: 옛 읍면동 테이블 2개(`region_weather_station`, `marine_region_coastal_type`)도 `dim_region`에 연결 → **외래키 총 27개**.
+> **2026-12-16 추가:** 데이터랩 일별 관광 소비 테이블 6개(2018~2023 김경철 3개, 2024~2026 최글라라 3개) 반영 → 테이블 36개 모두 기본키 있음, **외래키 총 33개**.
 > 적용 전 백업: DB 관리자 PC `C:\Users\ICT01\jeju_db_backup\jeju_db_before_fk_20261215.dump` (pg_dump). 이력은 `data_update_log`에 기록.
 
 ## 1. 설계 방향
@@ -32,6 +33,12 @@ erDiagram
     dim_month ||--o{ bccard_industry_spending_monthly : "year_month"
     dim_month ||--o{ datalab_tour_spending_monthly : "year_month"
     dim_month ||--o{ datalab_tour_spending_industry_monthly : "year_month"
+    dim_month ||--o{ datalab_tour_spending_industry_daily : "year_month"
+    dim_month ||--o{ datalab_tour_spending_industry_share_monthly : "year_month"
+    dim_month ||--o{ datalab_tour_spending_sigungu_share_monthly : "year_month"
+    dim_month ||--o{ datalab_tour_spending_daily_2024_2026 : "year_month"
+    dim_month ||--o{ datalab_tour_spending_industry_share_2024_2026 : "year_month"
+    dim_month ||--o{ datalab_tour_spending_sigungu_share_2024_2026 : "year_month"
     dim_month ||--o{ datalab_night_visitor_monthly : "year_month"
     dim_month ||--o{ datalab_night_spending_ratio_monthly : "year_month"
     dim_month ||--o{ marine_visitor_monthly : "year_month"
@@ -126,6 +133,41 @@ erDiagram
         text industry_large PK
         text industry_mid PK
     }
+    datalab_tour_spending_industry_daily {
+        date base_date PK
+        text visitor_type PK
+        text industry_large PK
+        text industry_mid PK
+        char7 year_month FK
+    }
+    datalab_tour_spending_industry_share_monthly {
+        char7 year_month PK
+        text visitor_type PK
+        text industry_large PK
+        text industry_mid PK
+    }
+    datalab_tour_spending_sigungu_share_monthly {
+        char7 year_month PK
+        text visitor_type PK
+        text sigungu_name PK
+    }
+    datalab_tour_spending_daily_2024_2026 {
+        date spend_date PK
+        text visitor_type PK
+        text category PK
+        char7 year_month FK
+    }
+    datalab_tour_spending_industry_share_2024_2026 {
+        char7 year_month PK
+        text visitor_type PK
+        text industry_large PK
+        text industry_mid PK
+    }
+    datalab_tour_spending_sigungu_share_2024_2026 {
+        char7 year_month PK
+        text visitor_type PK
+        text sigungu_name PK
+    }
     datalab_night_visitor_monthly {
         char7 year_month PK
         text visitor_type PK
@@ -189,8 +231,16 @@ erDiagram
 
 **`dim_region`의 원래 테이블 2개:** `region_weather_station`(읍면동 → 관측소), `marine_region_coastal_type`(읍면동 → 연안 유형)은 `dim_region`을 만들 때 합친 테이블입니다. API와 업로드 스크립트가 쓰고 있어서 지우지 않고, `dim_region`을 가리키는 외래키로 연결했습니다 (1:1).
 
+**같은 데이터가 기간별로 나뉜 테이블**
+- 데이터랩 일별 관광 소비: 2018~2023은 `datalab_tour_spending_industry_daily`, 2024~2026은 `datalab_tour_spending_daily_2024_2026`. 비중도 `..._share_monthly`(2018~2023)와 `..._share_2024_2026`(2024~2026)으로 나뉨
+- 담당자가 달라 테이블은 그대로 두고, `/api/analysis/spending/*`가 읽을 때만 이어 붙임 (2023-12-31까지는 `..._industry_daily`, 2024-01-01부터는 `..._daily_2024_2026`). 컬럼 이름이 다름: `base_date`↔`spend_date`, `industry_mid`↔`category` (`'관광총소비'`가 하루 합계)
+- **2026-12-16 09:36 변경:** 2024~2026 일별 소비 45,468행이 `datalab_tour_spending_industry_daily`에도 같은 형식으로 합쳐짐 (`data_update_log` id 73, 원본 테이블은 남김) → 이 테이블은 이제 2018-01-01 ~ 2026-10-31. API는 2024년 이후를 두 번 세지 않도록 이 테이블에서 2023-12-31까지만 읽음. 합친 상태를 유지할지 되돌릴지는 팀 확인 필요
+
+**`beach_visitor_yearly.region_name`에 FK가 없는 이유:** 해수욕장 이름(`beach_name` → `beach_info`)으로 이미 연결되고, `region_name`은 `beach_info`에서 옮겨 적은 값입니다. 값은 모두 `dim_region` 안에 있음 (2026-12-16 확인).
+
 **FK가 아닌 연결 (조인 조건으로만 씀)**
 - 일 단위 날씨 ↔ 입도객: `weather_station_daily.obs_date = visitor_island_daily.visit_date` (관측소 184 제주시 기준)
+- 일 단위 관광 소비 ↔ 날씨·입도객: `datalab_tour_spending_daily_2024_2026.spend_date = weather_station_daily.obs_date = visitor_island_daily.visit_date` (`category = '관광총소비'`가 하루 합계)
 - 제주 전체 월 데이터 ↔ 날씨: `weather_station_monthly` 4곳 평균을 `year_month`로 연결 (`/api/analysis`가 이 방식)
 
 ## 3. 테이블 분류
@@ -208,8 +258,14 @@ erDiagram
 | | `datalab_night_spending_ratio_monthly` | 한 달·방문자 구분 야간 소비 비율 | `year_month, visitor_type` | 김경철 |
 | | `marine_visitor_monthly` | 한 달·연안 구분 방문자 | `year_month, visitor_group` | 홍미경 |
 | | `rentcar_operation_monthly` | 한 달 렌터카 운영 | `year_month` | 강경식 |
+| | `datalab_tour_spending_industry_share_monthly` | 한 달·방문자 구분·업종(대·중분류) 지출 비율(%) (2018-01 ~ 2023-12) | `year_month, visitor_type, industry_large, industry_mid` | 김경철 (확인 필요) |
+| | `datalab_tour_spending_sigungu_share_monthly` | 한 달·방문자 구분 제주시/서귀포시 지출 비율(%) (2018-01 ~ 2023-12) | `year_month, visitor_type, sigungu_name` | 김경철 (확인 필요) |
+| | `datalab_tour_spending_industry_share_2024_2026` | 한 달·방문자 구분·업종(대·중분류) 지출 비율(%) (2024-01 ~ 2026-10) | `year_month, visitor_type, industry_large, industry_mid` | 최글라라 |
+| | `datalab_tour_spending_sigungu_share_2024_2026` | 한 달·방문자 구분 제주시/서귀포시 지출 비율(%) (2024-01 ~ 2026-10) | `year_month, visitor_type, sigungu_name` | 최글라라 |
 | **일** | `weather_station_daily` | 관측소 한 곳의 하루 날씨 | `station_id, obs_date` | 최글라라 |
 | | `visitor_island_daily` | 하루 입도객 | `visit_date` | 홍미경 |
+| | `datalab_tour_spending_industry_daily` | 하루·방문자 구분·업종(대·중분류) 관광 소비액, 원 단위 (2018-01-01 ~ 2026-10-31, 2024년 이후는 12-16에 합친 행). 원본에 없던 날은 0원으로 채우고 `is_filled = true` | `base_date, visitor_type, industry_large, industry_mid` | 김경철 (확인 필요) |
+| | `datalab_tour_spending_daily_2024_2026` | 하루·방문자 구분(내국인/외국인)·항목(관광총소비 또는 업종 중분류) 관광 소비액, 원 단위 (2024-01-01 ~ 2026-10-31) | `spend_date, visitor_type, category` | 최글라라 |
 | **연** | `weather_monsoon` | 관측소 한 곳의 한 해 장마 | `station_id, year` | 최글라라 |
 | | `beach_visitor_yearly` | 해수욕장 한 곳의 한 해 이용객 (1~12월) | `year, beach_name` | 홍미경 |
 | | `marine_visitor_region_yearly` | 읍면동 한 곳의 1년 방문자 (**전년 12월 ~ 그해 11월**) | `base_year, region_name` | 홍미경 |
@@ -235,10 +291,20 @@ erDiagram
 | `region_weather_station.station_id` → `weather_station` | 모두 연결됨 ✅ |
 | `beach_visitor_yearly.beach_name` → `beach_info` | 모두 연결됨 ✅ |
 | `year_month` 범위 | 2016-01 ~ 2026-11 → `dim_month`(2016-01 ~ 2026-12) 안에 모두 들어감 ✅ |
-| `year_month` 자료형 | `text` 7개 테이블, `char(7)` 6개 테이블로 섞임 ⚠️ |
-| `adm_cd` 자료형 | `varchar(10)` 3개, `char(10)` 3개로 섞임 ⚠️ |
+| `year_month` 자료형 | `text` 7개 테이블, `char(7)` 6개 테이블로 섞임 ⚠️ → **12-15 `char(7)`로 통일 ✅** |
+| `adm_cd` 자료형 | `varchar(10)` 3개, `char(10)` 3개로 섞임 ⚠️ → **12-15 `varchar(10)`으로 통일 ✅** |
 | `card_region_industry_sales` | 68만 8,901행인데 연월·구분·읍면동·업종 조합은 3만 4,646개 (한 조합에 평균 약 20행) ⚠️ 분석할 때 항상 `SUM` |
 | 구분값 | 카드: `도민`·`내국인 관광객`(·`외국인 관광객`), 데이터랩: `내국인`·`외국인`·`외지인`·`현지인` → 이름이 서로 다름 ⚠️ |
+
+**2026-12-16 다시 점검 (테이블 36개)**
+
+| 항목 | 결과 |
+|---|---|
+| 기본키 | 36개 테이블 모두 있음 ✅ (일별 소비 2018~2023 테이블 3개에 새로 추가) |
+| `year_month` | 컬럼이 있는 20개 테이블 모두 `char(7)`이고 `dim_month` 외래키 있음 ✅ |
+| `region_name`·`adm_cd` | `beach_visitor_yearly`만 FK 없음 (위 이유) |
+| 데이터 기간 | 날씨·입도객 2016-01 ~ 2026-10, 카드·데이터랩 월별 2020-01 ~ 2026-10, 데이터랩 일별 소비 2018-01 ~ 2026-10 → 분석 기간(2021-01 ~ 2025-12) 모두 포함 ✅ |
+| 렌터카 `rentcar_operation_monthly` | **2023-01 ~ 2025-10만 있음** ⚠️ 분석 기간 중 2021~2022년, 2025-11·12 없음 → 대시보드에 "렌터카는 2023년부터" 표시 (추가 수집은 강경식 확인) |
 
 ## 5. 연결 예시 (분석 API에서 실제로 쓰는 방식)
 
@@ -368,3 +434,19 @@ COMMIT;
 - 되돌리기가 필요하면 DB 관리자에게 말해 주세요. 외래키만 지우면 되고 데이터는 사라지지 않습니다.
 - 데이터를 다시 올릴 때는 **기준표(`dim_month`, `dim_region`)를 먼저** 올리고 데이터 테이블을 올립니다. 순서가 바뀌면 FK 오류가 납니다.
 - 테이블을 통째로 지우고 다시 만드는 스크립트(`DROP TABLE`)는 그 테이블을 가리키는 FK 때문에 막힐 수 있습니다. 담당자는 `TRUNCATE` 후 `INSERT` 방식으로 바꿉니다.
+
+## 9. 추가 적용 SQL (2026-12-16 실행함)
+
+> 데이터를 바꾸지 않고 키만 추가. 키 후보의 중복·빈칸, `year_month`가 `dim_month` 안에 있는지 먼저 확인함. 이력은 `data_update_log`에 기록.
+
+```sql
+BEGIN;
+ALTER TABLE datalab_tour_spending_industry_daily         ADD PRIMARY KEY (base_date, visitor_type, industry_large, industry_mid);
+ALTER TABLE datalab_tour_spending_industry_daily         ADD FOREIGN KEY (year_month) REFERENCES dim_month;
+ALTER TABLE datalab_tour_spending_industry_share_monthly ADD PRIMARY KEY (year_month, visitor_type, industry_large, industry_mid);
+ALTER TABLE datalab_tour_spending_industry_share_monthly ADD FOREIGN KEY (year_month) REFERENCES dim_month;
+ALTER TABLE datalab_tour_spending_sigungu_share_monthly  ADD PRIMARY KEY (year_month, visitor_type, sigungu_name);
+ALTER TABLE datalab_tour_spending_sigungu_share_monthly  ADD FOREIGN KEY (year_month) REFERENCES dim_month;
+COMMIT;
+-- 2024~2026 테이블 3개(datalab_tour_spending_*_2024_2026)는 만들 때부터 기본키와 dim_month 외래키를 넣음 (적재 스크립트는 DB 관리자 PC에만 있음, GitHub 미반영)
+```

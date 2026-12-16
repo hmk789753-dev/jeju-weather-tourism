@@ -355,6 +355,7 @@
 | `night_spending_ratio` | 내국인 야간 소비 비율 (%) | 제주 전체 |
 | `bccard_leisure` / `bccard_lodging` / `bccard_food` | 내국인 관광객 BC카드 예술스포츠여가업 / 숙박업 / 음식점업 소비 (하루 평균) | 제주 전체 |
 | `bccard_resident` | 도민 BC카드 소비 (5개 업종 합계, 하루 평균) | 제주 전체 |
+| `tour_spending_domestic` / `tour_spending_foreign` | 데이터랩 내국인 / 외국인 관광 총소비 (하루 평균, `datalab_tour_spending_monthly`) | 제주 전체 |
 
 > 소비 지표 결과 예시 (2021-01 ~ 2025-12, 계절 효과 뺀 값): 강수일수 × 여가업 −0.39, × 숙박업 −0.32, × 음식점업 −0.28, × 도민 소비 0.04 / 폭염일수 × 야간 소비 비율 0.28
 
@@ -383,11 +384,43 @@
   "difference_pct": -17.69 }
 ```
 
+### 일별 관광 소비와 날씨·입도객
+| 항목 | 내용 |
+|---|---|
+| 담당 | 최글라라 |
+| Method / URL | `GET /api/analysis/spending/daily` |
+| 설명 | 데이터랩 일별 관광 소비에 그날 날씨와 입도객을 날짜로 붙임. `spending_vs_expected_pct`: 같은 연월·같은 요일의 다른 날 평균 대비 몇 % 많은지/적은지 (주말·계절 효과 제거, 공휴일 효과는 남음). 한 번에 366일 이하 |
+| 요청 파라미터 | `start_date`(기본 2025-01-01), `end_date`(기본 2025-12-31), `visitor_type`(`내국인`/`외국인`, 기본 외국인), `category`(기본 `관광총소비`, 또는 업종 중분류: `일반외식업`, `호텔`, `렌터카`, `면세점`, `골프장` 등), `station_id`(기본 184) |
+| 사용 테이블 | `datalab_tour_spending_industry_daily`(2023-12-31까지만 읽음, `is_filled` 행 제외) + `datalab_tour_spending_daily_2024_2026`(2024-01 ~ 2026-10)를 읽을 때만 이어 붙임, `visitor_island_daily`, `weather_station_daily` |
+
+```json
+[{ "date": "2025-01-01", "weekday": "수", "spending_krw": 603019000, "spending_vs_expected_pct": 49.69, "total_visitors": 29373, "avg_temp_c": 7.3, "max_temp_c": 11.3, "rain_mm": 0.0, "max_gust_ms": 6.9 }]
+```
+
+### 날씨 조건별 일 관광 소비 비교
+| 항목 | 내용 |
+|---|---|
+| 담당 | 최글라라 |
+| Method / URL | `GET /api/analysis/spending/daily-condition` |
+| 설명 | 입도객 비교(`/visitors/daily-condition`)와 같은 방법을 일별 관광 소비에 적용. 조건에 해당하는 날과 아닌 날의 기대값 대비 차이(%) |
+| 요청 파라미터 | `condition`(`rain`, `heavy_rain`, `strong_wind`, `heat`), `visitor_type`, `category`, `start_date`(기본 2021-01-01), `end_date`(기본 2025-12-31), `station_id` |
+| 사용 테이블 | 위 일별 소비 테이블 2개, `weather_station_daily` |
+
+> 결과 예시 (2018-01-01 ~ 2026-10-31, `difference_pct`): 내국인 관광총소비 비 −5.6 / 폭우 −10.3 / 강풍 −11.5 / 폭염 +4.3, 내국인 골프장 비 −29.6 / 강풍 −52.9, 외국인 렌터카 비 −17.2 / 폭우 −27.6, 외국인 면세점 강풍 +8.7. 외국인 골프장처럼 하루 금액이 작고 들쭉날쭉한 업종은 값이 크게 튀니 해석에 주의.
+
+```json
+{ "condition": "strong_wind", "description": "강풍 (최대 순간풍속 20m/s 이상)", "visitor_type": "내국인",
+  "category": "관광총소비", "station_id": 184, "start_date": "2018-01-01", "end_date": "2026-10-31",
+  "groups": [ { "group": "해당", "day_count": 105, "avg_spending_krw": 6831089352, "vs_expected_pct": -10.69 },
+              { "group": "해당 안 됨", "day_count": 3121, "avg_spending_krw": 8169999592, "vs_expected_pct": 0.82 } ],
+  "difference_pct": -11.51 }
+```
+
 ### 분석 오류 응답
 | 상황 | 코드 |
 |---|---|
-| 상관계수 기간이 24개월 미만, 일 비교 기간이 28일 미만, `region_name`을 `card_sales` 외에 사용 | `422` |
-| 없는 읍면동 | `404` |
+| 상관계수 기간이 24개월 미만, 일 비교 기간이 28일 미만, 일별 소비 조회가 366일 초과, `region_name`을 `card_sales` 외에 사용 | `422` |
+| 없는 읍면동, 데이터가 없는 `visitor_type`·`category` 조합 | `404` |
 
 ## 입도객 (데이터: 홍미경, API: 최글라라)
 
