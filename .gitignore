@@ -17,3 +17,7 @@ __pycache__/
 .venv/
 venv/
 .ipynb_checkpoints/
+
+# 서버 로그
+logs/
+*.log
