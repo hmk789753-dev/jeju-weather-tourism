@@ -7,6 +7,7 @@
   - data/raw/jeju_visitors_monthly_raw.csv : 제주 월간 입도 관광객 (2016-01~2026-10)
   - data/jeju_visitors_daily.csv  : 제주 일별 입도 관광객 (2016-01-01~2026-10-31)
   - data/raw/datalab_marine/*.zip : 한국관광 데이터랩 '연안' 화면 다운로드 (1년 단위 zip)
+  - data/raw/jeju_popular_spots_monthly_raw.csv : 제주 인기관광지 월별 검색 순위 (2018-01~2026-10, 연령대별 30위)
 
 출력 (data/)
   - jeju_beaches_info.csv    : 해변별 시설 정보 (해변당 1행)
@@ -18,12 +19,14 @@
   - jeju_marine_visitors_monthly.csv       : 연안/비연안 월별 외지인 방문자
   - jeju_marine_visitors_region_yearly.csv : 읍면동별 1년(12월~11월) 방문자
   - jeju_region_coastal_type.csv           : 43개 읍면동 연안 도시/연안 어촌/비연안 구분
+  - jeju_popular_spots_monthly.csv         : 월별·연령대별 인기관광지 30위 (표준명·분류·시군구 통일, 읍면동)
 """
 import os
 
 import pandas as pd
 
-from geo_region import assign_region
+from geo_region import assign_region, load_regions
+from spot_region import SPOT_REGION
 
 # 저장소 최상위 폴더 기준 경로 (어느 폴더에서 실행해도 같은 data/ 를 씀)
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -385,9 +388,95 @@ def clean_marine():
         print(f"  - {x}")
 
 
+# ---------------------------------------------------------------- 인기관광지 월별 검색 순위
+# 같은 곳이 다른 이름으로 올라온 경우 → 표준명. 원래 이름은 '관광지명_원본'에 남긴다.
+# 행을 합치지는 않는다 (코난비치·코난해변은 2025-08에 같은 달·연령대에 둘 다 있어 합치면 순위가 바뀜).
+SPOT_ALIAS = {
+    "제주공룡랜드휴업(2024년03월재개장예정)": "제주공룡랜드",  # 이름 칸에 안내 문구가 붙어 있음
+    "엘리시안CC": "엘리시안제주CC",                         # 2026-03부터 이름이 바뀜, 같은 달에 겹치지 않음
+    "코난해변": "코난비치",                                 # 구좌읍 김녕 코난해변
+}
+POPULAR_AGES = ["전체", "20대", "30대", "40대", "50대", "60대이상"]
+
+
+def clean_popular_spots():
+    df = pd.read_csv(f"{RAW}/jeju_popular_spots_monthly_raw.csv", encoding="utf-8-sig")
+    log = []
+
+    # 1) 형태 확인: 달마다 연령대 6개 × 30행, 빠진 달 없음, 같은 달·연령대에 같은 관광지 중복 없음
+    assert set(df["연령대"]) == set(POPULAR_AGES), f"연령대 값이 다름: {set(df['연령대'])}"
+    assert (df.groupby(["기준연월", "연령대"]).size() == 30).all(), "30행이 아닌 달·연령대가 있음"
+    months = pd.period_range(df["기준연월"].min(), df["기준연월"].max(), freq="M").strftime("%Y-%m")
+    assert sorted(df["기준연월"].unique()) == list(months), "빠지거나 이상한 달이 있음"
+    assert not df.duplicated(["기준연월", "연령대", "관광지명"]).any(), "같은 달·연령대에 중복 관광지"
+    assert (df["검색건수"] <= df["전체검색건수"]).all() and (df["검색건수"] > 0).all()
+    # 순위는 동점이면 같은 순위(1,2,2,4…). 검색건수 내림차순과 맞는지만 확인
+    df = df.sort_values(["기준연월", "연령대", "순위", "관광지명"]).reset_index(drop=True)
+    assert (df.groupby(["기준연월", "연령대"])["검색건수"].diff().fillna(0) <= 0).all(), "순위와 검색건수 순서가 다름"
+    ties = df.duplicated(["기준연월", "연령대", "순위"], keep=False).sum()
+    log.append(f"동순위 {ties}행 (원본 그대로 둠)")
+
+    # 2) 관광지 이름 표준화
+    df["관광지명_원본"] = df["관광지명"]
+    df["관광지명"] = df["관광지명"].replace(SPOT_ALIAS)
+    overlap = df[df.duplicated(["기준연월", "연령대", "관광지명"], keep=False)]
+    if len(overlap):
+        log.append("표준명이 같은 달·연령대에 2번 나옴 (행 유지): "
+                   + ", ".join(f"{r.기준연월} {r.연령대} {r.관광지명}" for r in overlap.drop_duplicates(["기준연월", "연령대"]).itertuples()))
+    for a, b in SPOT_ALIAS.items():
+        log.append(f"이름 통일: {a} → {b} ({(df['관광지명_원본'] == a).sum()}행)")
+
+    # 3) 관광지마다 분류·시군구가 하나가 되도록 가장 많이 나온 값으로 통일
+    #    (비밀의숲: 레저/스포츠·여행/레저기타 혼재, 사려니숲길: 제주시·서귀포시 혼재)
+    for col in ["분류", "시군구"]:
+        mode = df.groupby("관광지명")[col].agg(lambda s: s.value_counts().index[0])
+        changed = df[col] != df["관광지명"].map(mode)
+        for name, n in df[changed].groupby("관광지명").size().items():
+            log.append(f"{col} 통일: {name} {n}행 → {mode[name]}")
+        df[col] = df["관광지명"].map(mode)
+    code = df.groupby("시군구")["시군구코드"].agg(lambda s: s.value_counts().index[0])
+    df["시군구코드"] = df["시군구"].map(code)
+
+    # 3-1) 읍면동: 직접 만든 대응표(spot_region.py). 표에 없는 관광지가 새로 생기면 멈춘다.
+    missing = sorted(set(df["관광지명"]) - set(SPOT_REGION))
+    assert not missing, f"spot_region.py 에 없는 관광지: {missing}"
+    city_of = {n: c for c, names in REGIONS.items() for n in names}
+    code_of = {n: cd for _, n, cd, _ in load_regions()}
+    for name, city in df.groupby("관광지명")["시군구"].first().items():
+        r = SPOT_REGION[name]
+        assert r is None or city_of.get(r) == city, f"{name}: 시군구 {city} 인데 읍면동 {r}"
+    df["읍면동"] = df["관광지명"].map(SPOT_REGION)
+    df["행정동코드"] = df["읍면동"].map(code_of).astype("Int64")
+    no_region = df[df["읍면동"].isna()]
+    log.append(f"읍면동 빈칸: {no_region['관광지명'].nunique()}곳 {len(no_region)}행 "
+               f"(검색건수 {no_region['검색건수'].sum() / df['검색건수'].sum():.2%}) "
+               f"{sorted(no_region['관광지명'].unique())}")
+
+    # 4) 검색비율: 원본은 소수 첫째 자리 반올림이라 2행이 계산값과 0.1 차이 → 다시 계산 (소수 넷째 자리)
+    df["검색비율"] = (df["검색건수"] / df["전체검색건수"]).round(4)
+
+    # 5) 연월 열과 계절, 연령대 순서
+    df["연월"] = df["기준연월"]
+    df["연도"] = df["연월"].str[:4].astype(int)
+    df["월"] = df["연월"].str[5:].astype(int)
+    df["계절"] = df["월"].map(SEASONS)
+    df["연령대"] = pd.Categorical(df["연령대"], categories=POPULAR_AGES, ordered=True)
+    df = df.sort_values(["연월", "연령대", "순위", "관광지명"]).reset_index(drop=True)
+
+    df = df[["연월", "연도", "월", "계절", "연령대", "순위", "관광지명", "관광지명_원본",
+             "분류", "시군구코드", "시군구", "읍면동", "행정동코드", "검색건수", "전체검색건수", "검색비율"]]
+    df.to_csv(f"{OUT}/jeju_popular_spots_monthly.csv", index=False, encoding="utf-8-sig")
+
+    print(f"[인기관광지] {months[0]} ~ {months[-1]}, {len(months)}개월 × 연령대 6개 × 30위 = {len(df)}행, "
+          f"관광지 {df['관광지명'].nunique()}곳")
+    for x in log:
+        print(f"  - {x}")
+
+
 if __name__ == "__main__":
     clean_beaches()
     clean_places()
     clean_monthly_visitors()
     clean_daily_visitors()
     clean_marine()
+    clean_popular_spots()
