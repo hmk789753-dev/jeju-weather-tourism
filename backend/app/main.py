@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app import logging_setup
 from app.db import get_conn
-from app.routers import analysis, insights, region, rentcar, spending, visitors, weather
+from app.routers import analysis, analysis_spending, insights, region, rentcar, season, spending, visitors, weather
 
 app = FastAPI(
     title="제주 날씨·관광 API",
@@ -29,6 +29,8 @@ app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET"], a
 app.include_router(spending.router)
 app.include_router(weather.router)
 app.include_router(analysis.router)
+app.include_router(analysis_spending.router)
+app.include_router(season.router)
 app.include_router(visitors.router)
 app.include_router(region.router)
 app.include_router(rentcar.router)

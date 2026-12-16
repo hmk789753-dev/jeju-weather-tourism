@@ -1,17 +1,19 @@
 # 김경철 진행 상황
 
 - **담당:** 소비 관련 데이터 모음 관리
-- **브랜치 / 코드 폴더:** `kkc` / `spending/`, API는 `backend/app/routers/spending.py`
+- **브랜치 / 코드 폴더:** `kkc` / `spending/`, API는 `backend/app/routers/spending.py`, `analysis_spending.py`, `season.py`
 - **DB 테이블:**
   - 카드 매출: `card_region_industry_sales`, `bccard_industry_spending_monthly`
   - 관광소비: `datalab_tour_spending_monthly`, `datalab_tour_spending_industry_monthly`, `datalab_tour_spending_industry_share`, `datalab_tour_spending_sigungu_share`
+  - 관광소비 일별: `datalab_tour_spending_industry_daily` (2018-01-01 ~ 2026-10-31, 내국인·외국인, 업종 대·중분류)
   - 야간관광: `datalab_night_visitor_monthly`, `datalab_night_spending_ratio_monthly`, `datalab_night_visitor_region`, `datalab_night_spending_region`, `datalab_night_poi_rank`, `datalab_night_poi_category_rank`
-- **API:** 소비 10개 (`/api/spending/...`), 결합 분석 상관계수에 소비 지표 5개 추가 ([API 명세](../../04_API_명세.md))
+- **API:** 소비 10개 (`/api/spending/...`), 결합 분석 상관계수에 소비 지표 5개 추가, 날씨 조건별 일 관광 소비 비교 `/api/analysis/spending/daily-condition`, 비의 양·연속 일수별 소비 `/api/analysis/spending/rain-profile`, 계절 분석 6개 (`/api/visitors/season/*`, `/api/spending/season/*`) ([API 명세](../../04_API_명세.md))
 
 ## 진행 기록 (최근 날짜가 위)
 
 | 날짜 | 한 일 | 다음 할 일 | 막힌 점 / 도움 필요 |
 |---|---|---|---|
+| 2026-12-16 | 관광소비 일별 테이블 2개를 `datalab_tour_spending_industry_daily` 하나로 통합(2018-01-01 ~ 2026-10-31, 141,944행)하고, 날씨 결합 API 2개(`daily-condition`, `rain-profile`)와 계절 API 6개(`/api/visitors/season/*`, `/api/spending/season/*`, 새 파일 `season.py`)를 만듦, 테스트 70개 통과. 계절은 3개월 구분(12·1·2월 = 겨울, 연도는 12월이 속한 해)이고, 관광객이 계절을 만든다는 결과가 나옴(도민 소비 쏠림 지수 2.0, 외국인 관광객 50.5) | 팀에 통합 테이블 공유·ERD 반영 요청(최글라라), 원본 `_2024_2026` 삭제와 겨울 연도 이름 결정, 사장님 시즌 캘린더 API 만들기 | `ijto_*` 입도객 테이블을 계절 API에 써도 되는지 담당자 확인 필요 |
 | 2026-12-15 | FastAPI 백엔드 뼈대(`backend/`, DB 연결·공통 파라미터) 생성, main 병합(PR #1) / 소비 API 10개 구현·명세 작성 (카드 매출, BC카드 업종, 관광소비·비중, 야간관광 월별·읍면동·관광지 순위) / 결합 분석 상관계수에 소비 지표 5개 추가 (야간 소비 비율, BC카드 여가·숙박·음식점업, 도민 소비), 테스트 45개 통과 | kkc → main 병합 요청 (상관계수 소비 지표), `analysis.py` 수정 내용 최글라라 님께 공유 | 결합 API에 관광 총소비·야간 방문자 수는 아직 없음 (외국인 소비는 코로나 회복 영향이 섞여 해석 주의) |
 | 2026-12-11 | 정제한 관광소비 CSV 3개를 팀 규칙·정제 체크리스트로 점검 (결측 0건, 음수 0건) / 적재 스크립트 dry-run 통과 (4,664 / 378 / 36행) | 팀 공용 pg 접속 확인 후 실제 적재, 테이블 이름 기록 | 공용 DB 서버(팀원 PC)가 꺼져 있어 적재 실패 |
 | 2026-12-10 | 데이터랩 관광소비 CSV(2018~2026, 내국인·외국인) 정제: 컬럼 이름 정리, 단위 변환(천원→원), 정렬, 중복·결측·이상값 점검 | 정제본 팀 DB 적재 | 2026-03부터 외국인 소비 약 2배: 실제 증가인지 집계 변화인지 입도객 데이터로 확인 필요 |
@@ -23,6 +25,7 @@
 - `card_region_industry_sales`는 같은 연월·구분·읍면동·업종에 여러 행이 있어 API에서 항상 `SUM`으로 합칩니다. 구분은 `내국인 관광객`, `도민`뿐입니다 (외국인 없음).
 - `datalab_tour_spending_industry_monthly`에는 업종 합계 행(`industry_large='전체'`, 관광총소비)이 섞여 있어, 그대로 더하면 두 배가 됩니다. API는 기본으로 뺍니다.
 - 야간 방문자 수는 내국인·외국인만 있고, 야간 소비 비율은 내국인·외국인·외지인·현지인 4개 구분입니다.
+- `datalab_tour_spending_industry_daily`: 원본에 없는 날·업종은 0원, `is_filled = true`로 채워 매일 업종 수가 같습니다(내국인 21개, 외국인 23개). 2024년 이후 행은 `datalab_tour_spending_daily_2024_2026`의 `category`를 `industry_mid`로 옮기고, 대분류는 기존 중분류→대분류 대응을 씁니다. 업종 합계 행(`관광총소비`)이 섞여 있어 그대로 더하면 두 배가 됩니다.
 - 날씨와 비교할 때 금액은 하루 평균으로 바꿔 비교합니다 (2월 윤년 등 날짜 수 차이 제거).
 
 ## 수집 데이터
