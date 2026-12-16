@@ -2,10 +2,12 @@
 실행: python region/geocode_spots.py   (먼저 clean_data.py 로 jeju_popular_spots_monthly.csv 를 만들어 둘 것)
 필요: 저장소 최상위 .env 의 KAKAO_REST_API_KEY (카카오 디벨로퍼스 REST API 키)
 
-출력: data/jeju_popular_spots_geocode.csv  (관광지당 1행)
-  - 카카오_장소명 / 카카오_주소 / 위도·경도 : 검색 1순위 중 고른 결과
-  - 읍면동_좌표 : 좌표를 행정동 경계에 대 본 결과
-  - 대응표_읍면동 : spot_region.py 값,  일치 : 두 값이 같은지
+출력
+  - data/jeju_popular_spots.csv : 관광지 1곳당 1행 (분류·읍면동·순위 요약 + 카카오 좌표). 팀 DB popular_spot 테이블
+  - data/jeju_popular_spots_geocode.csv : 대응표와 카카오 결과 비교 (관광지당 1행)
+      · 카카오_장소명 / 카카오_주소 / 위도·경도 : 검색 결과 5개 중 고른 것 (같은 시군구·같은 이름 우선)
+      · 읍면동_좌표 : 좌표를 행정동 경계에 대 본 결과
+      · 대응표_읍면동 : spot_region.py 값,  일치 : 두 값이 같은지
 카카오에는 관광지 이름만 보낸다.
 """
 import os
@@ -93,6 +95,22 @@ def main():
                     for a, k in zip(df["관광지명"], df["카카오_장소명"])]
     df = df.sort_values(["일치", "검색건수"], ascending=[True, False])
     df.to_csv(f"{ROOT}/data/jeju_popular_spots_geocode.csv", index=False, encoding="utf-8-sig")
+
+    # 관광지 1곳당 1행 (팀 DB popular_spot 테이블, 지도용). 읍면동은 대응표 값, 좌표는 카카오 값
+    m = pd.read_csv(f"{ROOT}/data/jeju_popular_spots_monthly.csv", encoding="utf-8-sig", dtype={"행정동코드": "Int64"})
+    total = m[m["연령대"] == "전체"]
+    info = m.groupby("관광지명").agg(분류=("분류", "first"), 시군구=("시군구", "first"),
+                                   읍면동=("읍면동", "first"), 행정동코드=("행정동코드", "first"))
+    info["행정동코드"] = info["행정동코드"].astype("Int64")  # 빈칸 때문에 실수(5011025900.0)가 되지 않게
+    info["순위권_개월수"] = total.groupby("관광지명")["연월"].nunique().reindex(info.index).fillna(0).astype(int)
+    info["최고순위"] = total.groupby("관광지명")["순위"].min().reindex(info.index).astype("Int64")
+    info["전체_검색건수합계"] = total.groupby("관광지명")["검색건수"].sum().reindex(info.index).fillna(0).astype(int)
+    info["처음_순위권"] = m.groupby("관광지명")["연월"].min()
+    info["마지막_순위권"] = m.groupby("관광지명")["연월"].max()
+    geo = df.set_index("관광지명")[["위도", "경도", "카카오_장소명", "카카오_주소", "카카오_도로명", "카카오_분류", "읍면동_좌표"]]
+    spot = info.join(geo).reset_index().sort_values("전체_검색건수합계", ascending=False)
+    spot.to_csv(f"{ROOT}/data/jeju_popular_spots.csv", index=False, encoding="utf-8-sig")
+    print(f"jeju_popular_spots.csv: {len(spot)}곳, 좌표 있음 {spot['위도'].notna().sum()}곳")
 
     print(f"관광지 {len(df)}곳: 카카오 결과 있음 {has.sum()}, 대응표와 일치 {df['일치'].sum()}, "
           f"다름 {(has & ~df['일치']).sum()}, 결과 없음 {(~has).sum()}")
