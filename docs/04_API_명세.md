@@ -572,6 +572,37 @@
 | AI 서버 연결 실패, 토큰 틀림(401), AI 서버 오류 | `502` |
 | 없는 연월·읍면동 | `404` |
 
+## 계절별 관광 추이 (최글라라 · 대시보드 '언제 오나'·'어디 가나')
+
+> 코드: `backend/app/routers/season.py`, 테스트 `backend/tests/test_season.py`
+> **공통 규칙:** 기간 2018-01 ~ 2026-10. 계절 = 3~5 / 6~8 / 9~11 / 12~2, **12월은 다음 해 겨울**(`season_year`). 계절 비교는 1일 평균(`per_day`). 최근 = 2023~2025, 코로나 = 2020-02 ~ 2022-12
+> **`season` 파라미터:** `전체`(기본) | `봄` | `여름` | `가을` | `겨울`. 그 밖의 값은 `422`
+> **흐름:** 대시보드 → FastAPI → 팀 DB 조회 → 계절 집계 → 화면. 백엔드가 꺼져 있으면 대시보드는 미리 뽑아 둔 파일로 그림
+
+| API | 설명 | 요청 파라미터 | 사용 테이블 |
+|---|---|---|---|
+| `GET /api/season/summary` | 계절연도 × 계절 요약: `per_day`, `foreign_pct`, `share_pct`(그해 네 계절 중 비중, 진행 중인 해는 `null`), `vs_prev_pct`, `vs_2019_pct`, `is_partial` | `season` | `visitor_island_monthly` |
+| `GET /api/season/when` | '언제 오나' 화면: 월별 입도객(2017-12 ~ 2026-10), 계절 요약, 요일 지수(코로나 제외, 평균 = 100), 최근 3년 계절 날씨, 코로나 전·코로나·회복기 1일 평균 | `season` | `visitor_island_monthly`, `visitor_island_daily`, `weather_station_monthly` |
+| `GET /api/season/where` | '어디 가나' 화면: 계절 검색 Top 10, 계절 특화도(`lift` = 그 계절 검색 비중 ÷ 1년 평균 비중, 4계절 합계 상위 60곳), 연령대별 Top 3, 관광지 유형 비중, 순위 변화, 읍면동 비중(최근 vs 2019), 관광지 좌표 | `season` | `popular_spot_monthly`, `popular_spot`, `visitjeju_place`, `dim_month` |
+| `GET /api/season/region` | 지도에서 고른 읍면동: 제주 전체 검색 중 비중(최근 vs 2019), 그 계절 인기 관광지 8곳, 유형 비중, 최근 3년 그 계절 평균기온·월 강수량 | `region_name`(필수), `season` | 위 + `dim_region`, `marine_region_coastal_type`, `weather_region_monthly` |
+| `GET /api/season/insight` | 'AI 인사이트 생성' 버튼: 화면과 같은 집계값만 프롬프트에 넣어 교육용 AI 서버 호출. 응답 모양은 위 AI 인사이트와 같음 | `tab`(`when` \| `where`), `season`, `preview` | 위와 같음 |
+
+```json
+// GET /api/season/summary?season=여름 (한 행)
+{ "season_year": 2025, "season": "여름", "per_day": 41753, "foreign_pct": 19.1, "share_pct": 28.0,
+  "vs_prev_pct": 3.7, "vs_2019_pct": -4.9, "is_partial": false }
+
+// GET /api/season/region?region_name=애월읍&season=여름
+{ "region_name": "애월읍", "sigungu": "제주시", "coastal_type": "연안 어촌", "season": "여름",
+  "search_share_pct": 10.0, "search_share_2019_pct": 6.1,
+  "spots": [{ "name": "곽지해수욕장", "kind": "해변·바다", "search": 30592, "rank_in_region": 1 }],
+  "kind_share": { "테마·실내": 60.0, "해변·바다": 40.0 },
+  "weather": { "avg_temp_c": 27.1, "rain_mm": 160 } }
+```
+- 인기관광지는 **검색 수** 기준(월별 연령대별 Top 30)이라 실제 방문객 수가 아닙니다.
+- 관광지 유형(`kind`)은 원본에 없어 이름 규칙으로 나눈 임시 분류입니다.
+- 없는 읍면동은 `404`, AI 토큰이 없으면 `/insight`가 `503` (위 AI 인사이트 오류표와 같음)
+
 ## 양식
 
 ### (기능 이름)
