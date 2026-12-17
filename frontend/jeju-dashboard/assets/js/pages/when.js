@@ -1,5 +1,5 @@
 /* ─────────────────────────────────────────────────────────────
-   언제 왔섬 (when.html) — 월별·계절별 입도객
+   언제 왐서 (when.html) — 월별·계절별 입도객
    · 데이터: 팀 백엔드 /api/season/*  (backend/app/routers/season_trend.py, 명세 docs/04_API_명세.md)
        /when            월별 입도객 (dom 내국인 · fgn 외국인)
        /recovery        Q2 코로나 전 대비 계절별 회복률 (4계절 모두)

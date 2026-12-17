@@ -1,5 +1,5 @@
 /* ─────────────────────────────────────────────────────────────
-   누게 오멘 (who.html) — 누가 제주에 오나
+   누게 오맨 (who.html) — 누가 제주에 오나
    · 와이어프레임: frontend/who_what/index.html '누가 오나' 탭 (김경철)
    · 데이터: 팀 백엔드 (backend/app/routers/season.py, 명세 docs/04_API_명세.md '계절' 절)
        /api/visitors/season/trend     계절연도 × 계절 하루 평균 입도객, 외국인 비율, 2019·전년 대비
