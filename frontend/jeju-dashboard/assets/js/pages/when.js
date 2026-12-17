@@ -54,8 +54,8 @@
     const allChange = M => SS.map(s => change(M, s));
 
     // 계절별 1일 평균 추이 (S = 진하게 볼 계절, null = 4계절 모두)
-    const sline = (M, S, w = W9, h = HR) => lines(SS.map(s => ({ key: s, c: HEX[s], pts: YEARS.map(y => { const o = M.G(y, s); return o && { v: o.pd, part: !o.full, tip: `${y} ${s}${o.full ? '' : ' (진행 중·일부)'}\n1일 평균 ${fmt(o.pd)}명\n외국인 ${o.fp.toFixed(1)}%` }; }) })),
-      { w, h, yMin: 15000, yMax: 45000, step: 10000, yf: v => (v / 10000).toFixed(1) + '만', labelsFor: S });
+    const sline = (M, S, w = W9, h = HR) => lines(SS.map(s => ({ key: s, c: HEX[s], pts: M.VY.map(y => { const o = M.G(y, s); return o && { v: o.pd, part: !o.full, tip: `${y} ${s}${o.full ? '' : ' (진행 중·일부)'}\n1일 평균 ${fmt(o.pd)}명\n외국인 ${o.fp.toFixed(1)}%` }; }) })),
+      { w, h, yMin: 15000, yMax: 45000, step: 10000, yf: v => (v / 10000).toFixed(1) + '만', labelsFor: S, years: M.VY });
 
     // 1년 달력 — 월별 1일 평균 (기간 첫해 vs 마지막 해, 계절연도 기준)
     function month12(M, w, h) {
@@ -160,7 +160,7 @@
     /* ── 보기 2: 흐름 · 4계절 ── */
     function viewFlow(S, M) {
       const rec = SS.map(s => ({ s, v: M.avgPd(s, M.R0, M.R1) })).sort((a, b) => b.v - a.v);
-      const yrs = YEARS.filter(y => SS.every(s => M.full(y, s)));
+      const yrs = M.VY.filter(y => SS.every(s => M.full(y, s)));
       const [f, l] = spanYear(M), shf = Object.fromEntries(SS.map(s => [s, M.share(f, s)])), shl = Object.fromEntries(SS.map(s => [s, M.share(l, s)]));
       const big = SS.map(s => ({ s, d: shl[s] - shf[s] })).sort((a, b) => Math.abs(b.d) - Math.abs(a.d))[0];
       const ch = allChange(M).sort((a, b) => b.p - a.p), m12 = month12(M, W4, HR);
@@ -170,7 +170,7 @@
         K('cal', '가장 한산한 계절', `<span style="color:${HEX[rec[3].s]}">${rec[3].s}</span><small>${fmt(rec[3].v)}명/일</small>`, `가장 붐비는 계절과 ${(rec[0].v / rec[3].v).toFixed(2)}배 차이`),
         K('chart', '1년 중 비중이 가장 크게 변한 계절', `${big.s} <small>${sp(big.d)}</small>`, `계절연도 ${f} ${shf[big.s].toFixed(1)}% → ${l} ${shl[big.s].toFixed(1)}%`),
         K('grid', '가장 많이 늘어난 계절', `${ch[0].s} <small>${sgn(ch[0].p)}</small>`, `1일 평균 ${ch[0].f} → ${ch[0].l} · 가장 적게 ${ch[3].s} ${sgn(ch[3].p)}`),
-        T(9, '2', H('A-1 계절별 1일 평균 입도객 추이', '빈 점 = 진행 중 (2026 가을은 9~10월)', '계절연도 기준 (겨울 = 12월이 속한 해, 2024 겨울 = 2024.12~2025.02)') + sline(M, S)),
+        T(9, '2', H(`A-1 계절별 1일 평균 입도객 추이 (${ptxt(M)})`, '빈 점 = 진행 중 (2026 가을은 9~10월)', '계절연도 기준 (겨울 = 12월이 속한 해, 2024 겨울 = 2024.12~2025.02)') + sline(M, S)),
         rail(auto('언제 오나 — 자동 요약 (전체)', [
           `${PT} 가장 붐비는 계절은 <b>${rec[0].s}</b>(${fmt(rec[0].v)}명/일), 가장 한산한 계절은 <b>${rec[3].s}</b>(${fmt(rec[3].v)}명/일)로 ${(rec[0].v / rec[3].v).toFixed(2)}배 차이`,
           `1년(계절연도) 중 비중은 ${f} → ${l}에 ${SS.map(s => `${s} ${sp(shl[s] - shf[s])}`).join(', ')}`,
@@ -200,7 +200,7 @@
             `${ly} ${S} 1일 평균 <b>${fmt(o.pd)}명</b> — 전년 대비 ${p ? sgn(pct(o.pd, p.pd)) : '-'}, 기간 첫해(${c.f}) 대비 ${sgn(c.p)}`,
             `${S} 안에서는 <b>${best[0].m}월</b>이 가장 붐비고, 요일로는 <b>${DAYS[wk.indexOf(Math.max(...wk))]}요일</b>에 몰림`,
             `1년 중 ${S} 비중은 ${yf} ${shf.toFixed(1)}% → ${yl} ${sh.toFixed(1)}%로 ${sh >= shf ? '커짐' : '작아짐'}`])),
-        T(5, '3', H(`A-4 1년 중 ${S} 비중 추이`, '', `그해 입도객 중 ${S}이 차지한 몫`) + lines([{ key: S, c: HEX[S], pts: YEARS.map(y => { const v = M.share(y, S); return v == null ? null : { v, tip: `${y} ${S}\n1년 중 ${v.toFixed(1)}%` }; }) }], { w: W5, h: HR, yMin: 15, yMax: 35, step: 5, yf: v => v + '%', pf: v => v.toFixed(1), labelsFor: S })),
+        T(5, '3', H(`A-4 1년 중 ${S} 비중 추이`, '', `그해 입도객 중 ${S}이 차지한 몫`) + lines([{ key: S, c: HEX[S], pts: M.VY.map(y => { const v = M.share(y, S); return v == null ? null : { v, tip: `${y} ${S}\n1년 중 ${v.toFixed(1)}%` }; }) }], { w: W5, h: HR, yMin: 15, yMax: 35, step: 5, yf: v => v + '%', pf: v => v.toFixed(1), labelsFor: S, years: M.VY })),
         T(4, '3', H(`A-5 ${S} 내국인 · 외국인 (기간 안)`, `<span style="color:${VC.내국인}">■</span> 내국인 <span style="color:${VC.외국인}">■</span> 외국인`, '계절연도별 1일 평균 입도객')
           + groups(yrs.map(y => ({ label: String(y).slice(2) + (M.full(y, S) ? '' : '*') })), [
             { name: '내국인', c: VC.내국인, vals: yrs.map(y => { const g = M.G(y, S); return (g.v - g.f) / g.d; }) },
@@ -219,7 +219,7 @@
     function viewS2(S, M) {
       const ms = MS[S];
       const mrow = (sy, m) => M.MON.find(r => r.sy === sy && r.m === m);
-      const yrs = YEARS.filter(y => ms.some(m => mrow(y, m)));
+      const yrs = M.VY.filter(y => ms.some(m => mrow(y, m)));
       const wk = M.D.weekday[S], best = bestMonth(M, S, ms), Wt = M.D.weather[S] || {}, PT = ptxt(M);
       const w11 = q11(S, 9, W9, HR, '3');
       const mx = DAYS[wk.indexOf(Math.max(...wk))], mn = DAYS[wk.indexOf(Math.min(...wk))];

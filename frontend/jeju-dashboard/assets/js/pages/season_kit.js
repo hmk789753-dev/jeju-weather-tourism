@@ -78,7 +78,9 @@ window.SK = (function () {
     const lastFull = s => Math.max(...YEARS.filter(y => full(y, s)));
     const share = (sy, s) => { if (!SS.every(k => full(sy, k))) return null; const t = SS.reduce((a, k) => a + G(sy, k).v, 0); return 100 * G(sy, s).v / t; };
     const avgPd = (s, y0, y1) => { const xs = YEARS.filter(y => y >= y0 && y <= y1 && full(y, s)).map(y => G(y, s)); return xs.length ? xs.reduce((a, o) => a + o.v, 0) / xs.reduce((a, o) => a + o.d, 0) : null; };
-    return { D, W: D.where, src, R0, R1, RL: `${R0}~${R1}`, MON, G, full, lastFull, share, avgPd };
+    // VY = 화면 그래프의 연도 축: 상단 기간 달력의 기간(계절연도 R0~R1)만 (2026-12-17, 달력 반영)
+    const VY = YEARS.filter(y => y >= R0 && y <= R1);
+    return { D, W: D.where, src, R0, R1, RL: `${R0}~${R1}`, VY, MON, G, full, lastFull, share, avgPd };
   }
 
   /* ── 분석 기간 (상단 기간 달력 period.js → /api/season/when 의 recent = [첫 계절연도, 끝 계절연도]) ──
@@ -104,15 +106,19 @@ window.SK = (function () {
   const svg = (w, h, body) => `<svg class="ch" viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid meet">${body}</svg>`;
   const gl = (x1, x2, y, c = GRID) => `<line x1="${x1}" x2="${x2}" y1="${y}" y2="${y}" stroke="${c}"/>`;
   const tx = (x, y, s, a = 'middle', style = '') => `<text x="${x}" y="${y}" text-anchor="${a}"${style ? ` style="${style}"` : ''}>${s}</text>`;
-  const covidBand = (X, pad, ih, i0, i1, label = true) => (st.covid ? `<rect x="${X(i0) - (X(1) - X(0)) / 2}" y="${pad.t}" width="${X(i1) - X(i0) + (X(1) - X(0))}" height="${ih}" fill="${COV}"/>${label ? tx((X(i0) + X(i1)) / 2, pad.t + 11, '코로나로 감소', 'middle', 'font-size:10px') : ''}` : '');
+  // 코로나 띠: 연도 축에 2020~2022 가 있을 때만 (기간 달력으로 그 해들을 빼면 띠도 없음)
+  const covidOn = ys => ys.map((y, i) => (y >= 2020 && y <= 2022 ? i : -1)).filter(i => i >= 0);
+  const covidBand = (X, pad, ih, i0, i1, label = true) => (st.covid && i0 != null ? `<rect x="${X(i0) - (X(1) - X(0)) / 2}" y="${pad.t}" width="${X(i1) - X(i0) + (X(1) - X(0))}" height="${ih}" fill="${COV}"/>${label ? tx((X(i0) + X(i1)) / 2, pad.t + 11, '코로나로 감소', 'middle', 'font-size:10px') : ''}` : '');
 
   // 연도별 선 (계절연도 2018~2026)
-  function lines(series, { w, h, yMin, yMax, step, yf = v => fmt(v), pf, labelsFor = null }) {
+  // series[].pts 는 years 와 같은 순서 (기본 = 전체 연도, 화면에서는 M.VY = 기간 달력의 연도)
+  function lines(series, { w, h, yMin, yMax, step, yf = v => fmt(v), pf, labelsFor = null, years = YEARS }) {
     pf = pf || yf;
-    const pad = { l: 40, r: 40, t: 10, b: 16 }, iw = w - pad.l - pad.r, ih = h - pad.t - pad.b, X = i => pad.l + iw * i / (YEARS.length - 1), Y = v => pad.t + ih - ih * (v - yMin) / (yMax - yMin);
-    let g = covidBand(X, pad, ih, 2, 4);
+    const n = Math.max(2, years.length), pad = { l: 40, r: 40, t: 10, b: 16 }, iw = w - pad.l - pad.r, ih = h - pad.t - pad.b, X = i => (years.length < 2 ? pad.l + iw / 2 : pad.l + iw * i / (n - 1)), Y = v => pad.t + ih - ih * (v - yMin) / (yMax - yMin);
+    const cv = covidOn(years);
+    let g = cv.length && years.length > 1 ? covidBand(X, pad, ih, cv[0], cv[cv.length - 1], cv.length > 1) : '';
     for (let v = yMin; v <= yMax + 1e-9; v += step) g += gl(pad.l, w - pad.r, Y(v)) + tx(pad.l - 6, Y(v) + 4, yf(v), 'end');
-    YEARS.forEach((y, i) => { g += tx(X(i), h - 3, y); });
+    years.forEach((y, i) => { g += tx(X(i), h - 3, y); });
     series.slice().sort((a, b) => (a.key === labelsFor) - (b.key === labelsFor)).forEach(se => {
       const dim = labelsFor && se.key !== labelsFor, pts = se.pts.map((p, i) => p && Object.assign({}, p, { x: X(i), y: Y(p.v) })).filter(Boolean), solid = pts.filter(p => !p.part);
       g += `<path d="${solid.map((p, i) => (i ? 'L' : 'M') + p.x + ',' + p.y).join('')}" fill="none" stroke="${se.c}" stroke-width="${dim ? 1.5 : 2.6}" opacity="${dim ? 0.35 : 1}"/>`;

@@ -124,9 +124,10 @@
     }
 
     /* 계절별 공통 계산 */
+    let MM = null;   // tiles 에서 받음 (기간 달력의 연도 M.VY)
     function seasonInfo(S) {
-      const hist = W.rank_hist[S], hy = Object.keys(Object.values(hist)[0] || {}).map(Number).sort();
-      const yrs = SK.YEARS.filter(y => ksh(y, S));
+      const hist = W.rank_hist[S], hy = Object.keys(Object.values(hist)[0] || {}).map(Number).sort().filter(y => MM.VY.includes(y));   // 기간 달력의 연도만
+      const yrs = MM.VY.filter(y => ksh(y, S));
       const a0 = ksh(F(S), S), a1 = ksh(L(S), S);
       const moved = a0 && a1 && !ONE(S) ? W.kinds.slice(0, 5).map(k => ({ k, d: a1[k] - a0[k] })).sort((a, b) => Math.abs(b.d) - Math.abs(a.d))[0] : { k: '-', d: null };
       const newIn = ONE(S) ? [] : W.top[S].slice(0, N).filter(x => !firstR(S, x.name) || firstR(S, x.name) > N);   // 첫해엔 Top 5 밖
@@ -166,8 +167,8 @@
         K('pin', `${S} 검색 비중 1위 지역`, rg[0][0], `${PT} 검색의 ${rg[0][1]}% · 2위 ${rg[1][0]} ${rg[1][1]}%`),
         K('chart', '가장 크게 변한 유형', `<span style="font-size:.8em">${moved.k}</span><small>${moved.d == null ? '' : pp(moved.d)}</small>`, `${S} ${FL(S)}`),
         Object.assign(q.tile, { cls: 'tall' }),
-        T(5, '2 / 4', H(`D-6 ${S} Top ${N}의 순위 변화`, '진할수록 상위 · 빈칸 = 순위권 밖 · 테두리 = 분석 기간', '계절연도별 그 계절 검색 순위 (2020~22는 코로나로 검색 감소)')
-          + `<table class="sk-t"><tr><th>관광지</th>${hy.map(y => `<th class="r"${SPN(S).includes(y) ? ' style="text-decoration:underline"' : ''}>${String(y).slice(2)}</th>`).join('')}</tr>${W.top[S].slice(0, N).map(x => `<tr><td>${esc(x.name)}</td>${hy.map(y => { const r = hist[x.name] && hist[x.name][y]; const a = r ? Math.max(0.06, 1 - (r - 1) / 25) : 0; return `<td class="r" style="background:${r ? `rgba(255,255,255,${(a * 0.55).toFixed(2)})` : 'transparent'};color:${r && r <= 8 ? '#0a2233' : '#fff'};font-weight:${r && r <= 3 ? 700 : 500}${SPN(S).includes(y) ? ';box-shadow:inset 0 0 0 1px rgba(255,255,255,.7)' : ''}">${r || ''}</td>`; }).join('')}</tr>`).join('')}</table>`, 'tall'),
+        T(5, '2 / 4', H(`D-6 ${S} Top ${N}의 순위 변화`, '진할수록 상위 · 빈칸 = 순위권 밖', `${PT} 계절연도별 그 계절 검색 순위${hy.some(y => y >= 2020 && y <= 2022) ? ' (2020~22는 코로나로 검색 감소)' : ''}`)
+          + `<table class="sk-t"><tr><th>관광지</th>${hy.map(y => `<th class="r">${String(y).slice(2)}</th>`).join('')}</tr>${W.top[S].slice(0, N).map(x => `<tr><td>${esc(x.name)}</td>${hy.map(y => { const r = hist[x.name] && hist[x.name][y]; const a = r ? Math.max(0.06, 1 - (r - 1) / 25) : 0; return `<td class="r" style="background:${r ? `rgba(255,255,255,${(a * 0.55).toFixed(2)})` : 'transparent'};color:${r && r <= 8 ? '#0a2233' : '#fff'};font-weight:${r && r <= 3 ? 700 : 500}">${r || ''}</td>`; }).join('')}</tr>`).join('')}</table>`, 'tall'),
         rail(q.so + note(moved.d == null ? '기간이 1년이라 유형 변화는 비교하지 않아요' : `가장 크게 변한 유형: <b>${moved.k}</b> ${pp(moved.d)} (${S} ${FL(S)})`)
           + note(ONE(S) ? '기간이 1년이라 순위 비교는 하지 않아요' : newIn.length ? `기간 첫해(${F(S)} ${S})엔 Top ${N} 밖이었다가 새로 들어온 곳: ${newIn.map(x => x.name).join(', ')}` : `Top ${N}는 기간 첫해(${F(S)} ${S})와 같음`))
       ];
@@ -337,7 +338,7 @@
       need, views, opts,
       foot: '출처: 제주관광빅데이터플랫폼 인기관광지 검색 순위(월별 연령대별 Top 30) · 지도 = 관광지 실제 좌표 + 통계청 2013 시도 경계',
       tiles: (v, S, M) => {
-        W = M.W; PT = ptxt(M);
+        W = M.W; PT = ptxt(M); MM = M;
         const changed = curS !== S; curS = S;
         if (changed && openRg) setTimeout(() => showRegion(openRg), 0);   // 계절을 바꾸면 열린 지역도 다시 조회
         return (v === 'map' ? viewMap : v === 'change' ? viewChange : v === 'kind' ? viewKind : v === 'all' ? viewAll : v === 'visit' ? viewVisit : viewQ12)(S, M);
