@@ -1,18 +1,19 @@
 # 김경철 진행 상황
 
 - **담당:** 소비 관련 데이터 모음 관리
-- **브랜치 / 코드 폴더:** `kkc` / `spending/`, API는 `backend/app/routers/spending.py`, `analysis_spending.py`, `season.py`
+- **브랜치 / 코드 폴더:** `kkc` / `spending/`, API는 `backend/app/routers/spending.py`, `analysis_spending.py`, `season.py`, 화면은 `frontend/jeju-dashboard/` '누게 오맨'·'무에 쓰젠' 스크롤 구역(`assets/js/pages/who.js`·`spend.js`, `assets/js/charts.js`), 초안은 `frontend/who_what/`
 - **DB 테이블:**
   - 카드 매출: `card_region_industry_sales`, `bccard_industry_spending_monthly`
   - 관광소비: `datalab_tour_spending_monthly`, `datalab_tour_spending_industry_monthly`, `datalab_tour_spending_industry_share`, `datalab_tour_spending_sigungu_share`
   - 관광소비 일별: `datalab_tour_spending_industry_daily` (2018-01-01 ~ 2026-10-31, 내국인·외국인, 업종 대·중분류)
   - 야간관광: `datalab_night_visitor_monthly`, `datalab_night_spending_ratio_monthly`, `datalab_night_visitor_region`, `datalab_night_spending_region`, `datalab_night_poi_rank`, `datalab_night_poi_category_rank`
-- **API:** 소비 10개 (`/api/spending/...`), 결합 분석 상관계수에 소비 지표 5개 추가, 날씨 조건별 일 관광 소비 비교 `/api/analysis/spending/daily-condition`, 비의 양·연속 일수별 소비 `/api/analysis/spending/rain-profile`, 계절 분석 6개 (`/api/visitors/season/*`, `/api/spending/season/*`) ([API 명세](../../04_API_명세.md))
+- **API:** 소비 10개 (`/api/spending/...`), 결합 분석 상관계수에 소비 지표 5개 추가, 날씨 조건별 일 관광 소비 비교 `/api/analysis/spending/daily-condition`, 비의 양·연속 일수별 소비 `/api/analysis/spending/rain-profile`, 계절 분석 8개 (`/api/visitors/season/*`, `/api/spending/season/*`, 소비 변화 분해 `decompose`·크루즈 `cruise` 포함), 계절 AI 인사이트 `/api/insights/season` ([API 명세](../../04_API_명세.md))
 
 ## 진행 기록 (최근 날짜가 위)
 
 | 날짜 | 한 일 | 다음 할 일 | 막힌 점 / 도움 필요 |
 |---|---|---|---|
+| 2026-12-17 | '누가 오나'·'무엇에 쓰나' 탭 화면을 완성해 `frontend/who_what/`에 올리고 PR #7(kkc → main)을 만듦. 데이터를 엮은 API 2개(소비 변화 분해 `decompose`, 크루즈 `cruise`)와 계절 AI 인사이트 API(`/api/insights/season`, 집계값만 교육용 AI 서버에 보냄)를 추가, 테스트 75개 통과. 시각화 평가에 맞춰 차트를 데이터 성격별로 바꾸고(폭포·아령·롤리팝·점 띠·달마다 막대 + 2019 표식), 상단 긴 설명 카드는 AI 인사이트 패널로 대체, 주제(제주)에 맞지 않는 국가별 화면은 뺌. 물가를 빼면 내국인 관광 소비는 봄·여름·가을에 2019보다 적다는 결과가 나옴(봄 명목 −3.8% → 실질 −24.4%). 이어서 홍미경 님의 유리 디자인 대시보드(`frontend/jeju-dashboard/`) '누게 오맨'·'무에 쓰젠'에 분석을 옮김: 첫 화면은 그대로 두고 아래 스크롤 구역에 차트·AI 인사이트를 넣음(차트 모음 `charts.js`) | PR 리뷰·병합(홍미경 님 PR #8과 순서 맞추기), `.env`에 팀 AI 토큰 넣고 실제 AI 해설 확인, 모바일에서 화면 오른쪽이 잘리는 문제 홍미경 님께 공유 | 겨울 연도 이름(12월이 속한 해) 팀 확정 필요, 데이터랩 외국인 소비가 2026.3부터 약 1.8배로 뛴 원인(집계 변화 의심) 확인 필요 |
 | 2026-12-16 | 관광소비 일별 테이블 2개를 `datalab_tour_spending_industry_daily` 하나로 통합(2018-01-01 ~ 2026-10-31, 141,944행)하고, 날씨 결합 API 2개(`daily-condition`, `rain-profile`)와 계절 API 6개(`/api/visitors/season/*`, `/api/spending/season/*`, 새 파일 `season.py`)를 만듦, 테스트 70개 통과. 계절은 3개월 구분(12·1·2월 = 겨울, 연도는 12월이 속한 해)이고, 관광객이 계절을 만든다는 결과가 나옴(도민 소비 쏠림 지수 2.0, 외국인 관광객 50.5) | 팀에 통합 테이블 공유·ERD 반영 요청(최글라라), 원본 `_2024_2026` 삭제와 겨울 연도 이름 결정, 사장님 시즌 캘린더 API 만들기 | `ijto_*` 입도객 테이블을 계절 API에 써도 되는지 담당자 확인 필요 |
 | 2026-12-15 | FastAPI 백엔드 뼈대(`backend/`, DB 연결·공통 파라미터) 생성, main 병합(PR #1) / 소비 API 10개 구현·명세 작성 (카드 매출, BC카드 업종, 관광소비·비중, 야간관광 월별·읍면동·관광지 순위) / 결합 분석 상관계수에 소비 지표 5개 추가 (야간 소비 비율, BC카드 여가·숙박·음식점업, 도민 소비), 테스트 45개 통과 | kkc → main 병합 요청 (상관계수 소비 지표), `analysis.py` 수정 내용 최글라라 님께 공유 | 결합 API에 관광 총소비·야간 방문자 수는 아직 없음 (외국인 소비는 코로나 회복 영향이 섞여 해석 주의) |
 | 2026-12-11 | 정제한 관광소비 CSV 3개를 팀 규칙·정제 체크리스트로 점검 (결측 0건, 음수 0건) / 적재 스크립트 dry-run 통과 (4,664 / 378 / 36행) | 팀 공용 pg 접속 확인 후 실제 적재, 테이블 이름 기록 | 공용 DB 서버(팀원 PC)가 꺼져 있어 적재 실패 |
