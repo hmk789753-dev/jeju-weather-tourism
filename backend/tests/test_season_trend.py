@@ -1,6 +1,6 @@
 """계절별 관광 추이 API 테스트 (팀 DB를 읽기만 함, AI 서버는 부르지 않음).
 
-실행 (backend/ 폴더에서): python -m pytest tests/test_season.py -q
+실행 (backend/ 폴더에서): python -m pytest tests/test_season_trend.py -q
 """
 import pytest
 from fastapi.testclient import TestClient
@@ -25,9 +25,13 @@ def get(url, status=200, **params):
 def test_summary_fields_and_season_year():
     rows = get("/api/season/summary")
     assert {r["season"] for r in rows} == {"봄", "여름", "가을", "겨울"}
-    assert rows[0]["season_year"] == 2018  # 2017-12 는 2018 겨울 계산에만 씀
-    w = next(r for r in rows if r["season_year"] == 2019 and r["season"] == "겨울")
+    assert (rows[0]["season_year"], rows[0]["season"]) == (2018, "봄")  # 2017 겨울(2017.12~2018.02)은 뺌
+    # 겨울 = 12월이 속한 해 (김경철 계절 API와 같은 기준), 겨울 비교 기준은 2018 겨울
+    w = next(r for r in rows if r["season_year"] == 2018 and r["season"] == "겨울")
     assert w["vs_2019_pct"] == 0.0 and not w["is_partial"]
+    # 2025 겨울 = 2025.12~2026.02 → 데이터가 2026-10 까지라 온전함, 2026 겨울은 아직 없음
+    assert not next(r for r in rows if r["season_year"] == 2025 and r["season"] == "겨울")["is_partial"]
+    assert not any(r["season_year"] == 2026 and r["season"] == "겨울" for r in rows)
     # 2026 가을은 9~10월만 → 진행 중, 그해 비중 없음
     fall26 = next(r for r in rows if r["season_year"] == 2026 and r["season"] == "가을")
     assert fall26["is_partial"] and fall26["share_pct"] is None
@@ -90,7 +94,8 @@ def test_q2_recovery():
     d = get("/api/season/recovery", visitor_type="외국인")
     assert len(d["seasons"]) == 4 and d["slowest"] == d["seasons"][0]["season"]
     for s in d["seasons"]:
-        base = next(x for x in s["series"] if x["season_year"] == 2019)
+        assert s["base_season_year"] == (2018 if s["season"] == "겨울" else 2019)  # 2019 겨울엔 코로나 시작(2020-02)이 섞임
+        base = next(x for x in s["series"] if x["season_year"] == s["base_season_year"])
         assert base["recovery_pct"] == 100.0 and s["base_per_day"] == base["per_day"]
     assert len(get("/api/season/recovery", season="겨울")["seasons"]) == 1
 

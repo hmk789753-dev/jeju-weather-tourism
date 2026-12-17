@@ -128,6 +128,6 @@ def test_spending_daily_unknown_category():
 
 @pytest.mark.parametrize("condition", ["rain", "heavy_rain", "strong_wind", "heat"])
 def test_spending_daily_condition(condition):
-    r = get("/api/analysis/spending/daily-condition", condition=condition,
+    r = get("/api/analysis/spending/category-condition", condition=condition,
             start_date="2018-01-01", end_date="2026-10-31")
     assert sum(g["day_count"] for g in r["groups"]) > 3000

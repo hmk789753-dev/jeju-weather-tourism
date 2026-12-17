@@ -573,9 +573,9 @@ class SpendingConditionEffect(BaseModel):
 
 
 @router.get(
-    "/spending/daily-condition",
+    "/spending/category-condition",  # 김경철 /spending/daily-condition(업종별, analysis_spending.py)과 주소가 겹치지 않게
     response_model=SpendingConditionEffect,
-    summary="날씨 조건별 일 관광 소비 비교 (비·폭우·강풍·폭염)",
+    summary="날씨 조건별 일 관광 소비 비교 — 소비 분류(category) 하나 (비·폭우·강풍·폭염)",
     description=(
         "그날 관광 소비를 '같은 연월·같은 요일의 다른 날 평균'(기대값)과 비교해서, 조건에 해당하는 날과 아닌 날의 "
         "평균 차이(%)를 보여 줍니다. 입도객 비교(`/visitors/daily-condition`)와 같은 방법입니다. "
