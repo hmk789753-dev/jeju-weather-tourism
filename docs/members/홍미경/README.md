@@ -1,13 +1,15 @@
 # 홍미경 진행 상황
 
 - **담당:** 지역 관련 데이터 모음 관리
-- **브랜치 / 코드 폴더:** `hong` / `region/`
-- **DB 테이블:** `visitor_island_monthly`, `visitor_island_daily`, `beach_info`, `beach_visitor_yearly`, `visitjeju_place`, `marine_visitor_monthly`, `marine_visitor_region_yearly`, `marine_region_coastal_type`
+- **브랜치 / 코드 폴더:** `hong` / `region/` (데이터), `frontend/jeju-dashboard/` (계절 대시보드)
+- **DB 테이블:** `visitor_island_monthly`, `visitor_island_daily`, `beach_info`, `beach_visitor_yearly`, `visitjeju_place`, `marine_visitor_monthly`, `marine_visitor_region_yearly`, `marine_region_coastal_type`, `popular_spot`, `popular_spot_monthly`
 
 ## 진행 기록 (최근 날짜가 위)
 
 | 날짜 | 한 일 | 다음 할 일 | 막힌 점 / 도움 필요 |
 |---|---|---|---|
+| 2026-12-17 | 메인 페이지 와이어프레임 작성 (`frontend/`) / `choi`·`kkc` 브랜치를 hong에 합침 (테스트 96개 통과, API 주소 중복 없음) / 계절 대시보드(`frontend/jeju-dashboard/`) 추가, **메인 + 메뉴 4개 페이지를 팀 API에 연결** (서버가 꺼지면 예시값) / 메뉴 이름 제주어로 변경 (언제 왐서·누게 오맨·무에 쓰젠·어디 감나) / [PR #8](https://github.com/hmk789753-dev/jeju-weather-tourism/pull/8) 초안, 리뷰어 최글라라·김경철 / 팀원 업데이트 합침 (누게 오맨·무에 쓰젠 스크롤 구역, 언제 왐서·어디 감나 v3) / **기간 달력** 추가: 메인은 연도, 메뉴 4개 페이지는 일 단위, 계산은 계절 단위·최소 1년 → `/api/season/*`에 `start`·`end` 추가 (테스트 104개 통과) | 팀원 리뷰 반영 후 PR #8 merge / 화면 문구에 직접 쓴 연도(`2025`, `최근 3년`)를 기간 따라 바뀌게 (팀원과 같이) / 모바일 실기기 확인 | 2026.3월부터 외국인 소비 약 1.8배 구간을 대시보드에서 뺄지 김경철 확인 필요 / 와이어프레임 일부(폭포·아령 차트 등)를 넣을지 팀 결정 필요 |
+| 2026-12-16 | 인기관광지 월별 검색 순위 정제 (이름 통일, 검색비율 다시 계산, 계절·읍면동 열 추가) / 관광지 189곳 → 읍면동 대응표, 카카오 좌표로 대조 / 팀 DB 업로드: `popular_spot`(189곳), `popular_spot_monthly`(19,080행), 업로드를 TRUNCATE 후 INSERT로 바꿔 팀 ERD 외래키 유지 / main 반영 (기획서·ERD·API 문서, 백엔드) | 메인 페이지 와이어프레임 / 대시보드에 팀 API 연결 | 읍면동 대응표 빈칸 1곳 |
 | 2026-12-11 | 데이터랩 추가 데이터 요청 답변 검토 (김경철·강경식과 함께) / main에 프로젝트 뼈대 생성 (팀원 폴더, 회고·회의록 양식, 협업 규칙), 문서 이름에 번호 붙임 / 정리·업로드 코드를 `region/`으로 이동 / 프롬프트 회고 4건 작성 / [회의록](../../meetings/2026-12-11.md) 작성 | 12/14(월) 내 테이블 8개 데이터 확인 (분석 기간 2021-01~2025-12, 공통 키) / 대시보드 기술·화면 정하기 / 데이터랩 답변 내용 회의록에 채우기 | |
 | 2026-12-10 | 연안(해양관광) 방문자 3개 테이블 업로드 (한국관광 데이터랩, 2018-12~2026-11) / `visitjeju_place` 읍면동을 좌표(행정동 경계) 기준으로 재판정, `adm_cd` 추가 / 2026 해수욕장 이용객 추가(보도 수치 5곳) / 중문색달해변 읍면동 정정(중문동 → 예래동) | | `visitjeju_place` 읍면동 빈칸 3건 (좌표가 바다) |
 | 2026-12-09 | 입도 관광객(월·일), 해수욕장, VISIT JEJU 여행장소 정리 후 팀 DB 업로드 | | |
@@ -16,3 +18,5 @@
 - `visitjeju_place.region_name`은 **좌표 기준**입니다. 주소는 사용자 입력이라 좌표와 어긋나는 경우가 많습니다.
 - 데이터랩 zip 파일 이름의 기간은 실제 내용과 다를 수 있습니다. 파일 안의 `기준년월`로 확인하세요.
 - `beach_visitor_yearly`의 2026년은 언론 보도 수치(반올림, 12곳 중 5곳)입니다 (`is_approx` 열).
+- `popular_spot_monthly`는 **검색 수**(월별 연령대별 Top 30)입니다. 실제 방문객 수가 아니라 관심도로 읽어 주세요.
+- 대시보드 기간 달력은 자료가 월 단위라 계절 단위(시작 3·6·9·12월, 끝 2·5·8·11월)로 맞춥니다. 사용법은 `frontend/jeju-dashboard/README.md`의 "기간 달력".
