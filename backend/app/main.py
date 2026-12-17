@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app import logging_setup
 from app.db import get_conn
-from app.routers import analysis, insights, region, rentcar, spending, visitors, weather
+from app.routers import analysis, insights, region, rentcar, season, spending, visitors, weather
 
 app = FastAPI(
     title="제주 날씨·관광 API",
@@ -33,6 +33,7 @@ app.include_router(visitors.router)
 app.include_router(region.router)
 app.include_router(rentcar.router)
 app.include_router(insights.router)
+app.include_router(season.router)
 
 
 @app.get("/health", tags=["공통"], summary="서버·DB 연결 확인")
