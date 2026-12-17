@@ -548,24 +548,37 @@ def upload(data, schema, note, by):
         for t, recs in data.items():
             desc, cols, pk = TABLES[t]
             cols, rows = rows_of(t, recs)
-            # 같은 이름의 테이블을 지우고 새로 만든다. 다른 사람이 이 테이블에 뷰·외래키를 걸어 두었으면
-            # 여기서 오류가 나고 전체가 취소된다 (CASCADE 로 남의 것을 지우지 않음).
-            cur.execute(sql.SQL('DROP TABLE IF EXISTS {}').format(q(t)))
-            cur.execute(sql.SQL('CREATE TABLE {} ({}, PRIMARY KEY ({}))').format(
+            # 처음이면 테이블을 만들고, 있으면 그대로 둔다 (DROP 하지 않으므로 외래키·뷰가 남음).
+            cur.execute(sql.SQL('CREATE TABLE IF NOT EXISTS {} ({}, PRIMARY KEY ({}))').format(
                 q(t),
                 sql.SQL(', ').join(sql.SQL('{} {}').format(sql.Identifier(c), sql.SQL(COL[c][0])) for c in cols),
                 sql.SQL(', ').join(map(sql.Identifier, pk))))
-            with cur.copy(sql.SQL('COPY {} ({}) FROM STDIN').format(
-                    q(t), sql.SQL(', ').join(map(sql.Identifier, cols)))) as cp:
+            # 임시표 → UPSERT: 기본키가 같으면 값이 바뀐 행만 수정, 새 키는 추가 (팀 공통 방식, etl/upsert.py 와 같음)
+            stage = sql.Identifier('_stage_' + t)
+            cl = sql.SQL(', ').join(map(sql.Identifier, cols))
+            rest = [c for c in cols if c not in pk]
+            cur.execute(sql.SQL('CREATE TEMP TABLE {} (LIKE {} INCLUDING DEFAULTS) ON COMMIT DROP').format(stage, q(t)))
+            with cur.copy(sql.SQL('COPY {} ({}) FROM STDIN').format(stage, cl)) as cp:
                 for r in rows:
                     cp.write_row(r)
+            cur.execute(sql.SQL(
+                'INSERT INTO {t} ({c}) SELECT {c} FROM {s} ON CONFLICT ({pk}) DO UPDATE SET {set} '
+                'WHERE ROW({old}) IS DISTINCT FROM ROW({new}) RETURNING (xmax = 0)').format(
+                t=q(t), c=cl, s=stage, pk=sql.SQL(', ').join(map(sql.Identifier, pk)),
+                set=sql.SQL(', ').join(sql.SQL('{0} = EXCLUDED.{0}').format(sql.Identifier(c)) for c in rest),
+                old=sql.SQL(', ').join(sql.SQL('{}.{}').format(q(t), sql.Identifier(c)) for c in rest),
+                new=sql.SQL(', ').join(sql.SQL('EXCLUDED.{}').format(sql.Identifier(c)) for c in rest)))
+            res = [x[0] for x in cur.fetchall()]
+            ins, upd = sum(res), len(res) - sum(res)
+            cur.execute(sql.SQL('DROP TABLE {}').format(stage))
             cur.execute(sql.SQL('COMMENT ON TABLE {} IS {}').format(q(t), sql.Literal(desc)))
             for c in cols:
                 cur.execute(sql.SQL('COMMENT ON COLUMN {}.{} IS {}').format(
                     q(t), sql.Identifier(c), sql.Literal(COL[c][1])))
             cur.execute(sql.SQL('INSERT INTO {} (table_name, row_count, updated_by, note) VALUES (%s, %s, %s, %s)')
-                        .format(q('data_update_log')), (t, len(rows), by, note))
-            print(f'  {schema}.{t}  {len(rows):,}행 업로드')
+                        .format(q('data_update_log')),
+                        (t, len(rows), by, f'{note} [재실행 방식: 임시표→UPSERT, 추가 {ins:,} · 수정 {upd:,} · 그대로 {len(rows) - ins - upd:,}]'))
+            print(f'  {schema}.{t}  원본 {len(rows):,}행 → 추가 {ins:,} · 수정 {upd:,} · 그대로 {len(rows) - ins - upd:,}')
     print('완료: 업로드 이력은 data_update_log 테이블에 남았습니다.')
 
 
