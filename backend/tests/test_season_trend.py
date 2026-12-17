@@ -115,6 +115,32 @@ def test_q9_spots():
     assert all(x["is_new"] == (x["rank_2019"] is None or x["rank_2019"] > 5) for x in top)
 
 
+def test_where_first_last_span():
+    """어디 가나: 코로나 전 대신 기간 첫해 → 마지막 해 (석 달이 다 있는 계절만)"""
+    W = get("/api/season/where")
+    assert W["span"]["봄"] == [2023, 2024, 2025]                               # 기본 = 최근 3년
+    W = get("/api/season/where", start="2018-03", end="2026-08")
+    assert W["span"]["여름"][0] == 2018 and W["span"]["여름"][-1] == 2026 and W["span"]["겨울"][-1] == 2025
+    assert set(W["rank_first"]["여름"]) <= {x["name"] for x in W["top"]["여름"]}
+    assert abs(sum(W["region"]["여름"]["first"].values()) - 100) < 1
+    d = get("/api/season/region-change", season="여름", compare="기간 처음", start="2018-03", end="2026-08", limit=3)
+    assert d["span"] == {"여름": [2018, 2026]} and d["params"]["compare"] == "기간 처음"
+    assert all(x["change_pp"] > 0 for x in d["rising"]) and all(x["change_pp"] < 0 for x in d["falling"])
+    assert get("/api/season/region-change")["span"] is None                    # 기본은 예전과 같음 (코로나 전 비교)
+
+
+def test_attractions():
+    r = client.get("/api/season/attractions", params={"season": "여름", "start": "2018-03", "end": "2026-08"})
+    if r.status_code == 503:
+        pytest.skip("유료관광지 입장객 표 적재 전")
+    d = r.json()["seasons"]["여름"]
+    assert d["span"] == [2018, 2026] and d["yearly"][0]["season_year"] == 2018
+    assert any(x["is_covid"] for x in d["yearly"]) and len(d["top"]) == 5
+    assert [x["visitors"] for x in d["top"]] == sorted((x["visitors"] for x in d["top"]), reverse=True)
+    assert all(x["change_pct"] > 0 for x in d["rising"][:1]) and d["n_both"] > 0
+    assert get("/api/season/attractions", season="겨울")["seasons"]["겨울"]["span"] == [2023, 2025]
+
+
 def test_q11_weather_impact():
     d = get("/api/season/weather-impact", visitor_type="내국인")
     c = {x["condition"]: x for x in d["conditions"]}
