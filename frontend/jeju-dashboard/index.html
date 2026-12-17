@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>제주 계절별 관광현황 — 메인</title>
+<link rel="icon" href="assets/img/logo.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@500;600&display=swap" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" rel="stylesheet">
+<link rel="stylesheet" href="assets/css/base.css">
+<link rel="stylesheet" href="assets/css/main.css">
+</head>
+<body data-page="main">
+<div class="stage intro" id="stage">
+  <!-- 계절 배경: 오늘 날짜의 계절이 기본 (assets/js/common.js) -->
+  <div class="bg" data-s="spring" role="img" aria-label="유채꽃밭 너머 산방산"></div>
+  <div class="bg" data-s="summer" role="img" aria-label="맑은 바다와 등대가 있는 제주 해안"></div>
+  <div class="bg" data-s="autumn" role="img" aria-label="억새 들판 위로 지는 노을과 오름"></div>
+  <div class="bg" data-s="winter" role="img" aria-label="눈 덮인 한라산"></div>
+  <div class="veil"></div>
+
+  <div class="ui">
+    <!-- 상단 바: 로고 · 계절 선택 · 페이지 메뉴 (모든 페이지 동일) -->
+    <header class="header">
+      <a class="brand" href="index.html" data-keep-season aria-label="메인 대시보드로">
+        <img class="logo" src="assets/img/logo.svg" alt="제주 계절 관광 로고">
+        <div>
+          <span class="hello" id="periodLabel">2018.01 – 2026.10 · 월별 자료</span>
+          <span class="who">제주 계절별 관광현황</span>
+        </div>
+      </a>
+      <div class="tools">
+        <div class="seg" role="group" aria-label="계절 선택">
+          <button type="button" data-season="spring" aria-pressed="false"><svg class="ic"><use href="#i-spring"/></svg>봄</button>
+          <button type="button" data-season="summer" aria-pressed="false"><svg class="ic"><use href="#i-sun"/></svg>여름</button>
+          <button type="button" data-season="autumn" aria-pressed="false"><svg class="ic"><use href="#i-leaf"/></svg>가을</button>
+          <button type="button" data-season="winter" aria-pressed="false"><svg class="ic"><use href="#i-snow"/></svg>겨울</button>
+        </div>
+      </div>
+      <nav class="toolbar" aria-label="페이지 이동">
+        <div class="nav">
+          <a href="when.html" data-page="when" data-keep-season title="언제 왔섬 · 언제 왔는지"><svg class="ic"><use href="#i-cal"/></svg><span>언제 왔섬</span></a>
+          <a href="who.html" data-page="who" data-keep-season title="누게 오멘 · 누가 왔는지"><svg class="ic"><use href="#i-users"/></svg><span>누게 오멘</span></a>
+          <a href="spend.html" data-page="spend" data-keep-season title="뭐에 쓰멘 · 어디에 썼는지"><svg class="ic"><use href="#i-wallet"/></svg><span>뭐에 쓰멘</span></a>
+          <a href="where.html" data-page="where" data-keep-season title="어디 감나 · 어디로 가는지"><svg class="ic"><use href="#i-pin"/></svg><span>어디 감나</span></a>
+        </div>
+      </nav>
+    </header>
+
+    <!-- 히어로 -->
+    <section class="hero" aria-live="polite">
+      <span class="chip sheen"><i></i><span id="chip"></span></span>
+      <h1><span class="ln"><span id="h1a"></span></span><span class="ln"><span id="h1b"></span></span></h1>
+      <p class="blurb" id="blurb"></p>
+    </section>
+
+    <!-- 월별 차트 -->
+    <section class="forecast" aria-label="월별 평균기온과 입도객">
+      <div class="fhead"><strong>월별 입도객 추이 · 만 명</strong><span>위: 월평균기온 · 아래: 2018.01–2026.10 월평균 입도객</span></div>
+      <div class="cols temps" id="temps"></div>
+      <div class="chartbox" id="chartbox">
+        <div id="bands"></div>
+        <svg class="wave" viewBox="0 0 835 230" preserveAspectRatio="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="wg" x1="0" x2="1" y1="0" y2="0">
+              <stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset=".35" stop-color="#fff" stop-opacity="1"/>
+              <stop offset=".8" stop-color="#fff" stop-opacity="1"/><stop offset="1" stop-color="#fff" stop-opacity=".6"/>
+            </linearGradient>
+            <linearGradient id="wf" x1="0" x2="0" y1="0" y2="1">
+              <stop offset="0" stop-color="#fff" stop-opacity=".5"/><stop offset="1" stop-color="#fff" stop-opacity="0"/>
+            </linearGradient>
+            <linearGradient id="wfadeG" x1="0" x2="0" y1="0" y2="1">
+              <stop offset="0" stop-color="#fff"/><stop offset=".7" stop-color="#fff" stop-opacity=".5"/><stop offset="1" stop-color="#fff" stop-opacity="0"/>
+            </linearGradient>
+            <mask id="wfade" maskUnits="userSpaceOnUse" x="0" y="0" width="835" height="230"><rect width="835" height="230" fill="url(#wfadeG)"/></mask>
+            <clipPath id="wclip" clipPathUnits="userSpaceOnUse"><rect id="wclipr" x="0" y="0" width="835" height="230"/></clipPath>
+          </defs>
+          <g clip-path="url(#wclip)" mask="url(#wfade)">
+            <path id="wfill" fill="url(#wf)" d=""/>
+          </g>
+          <g fill="none" stroke="url(#wg)" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke">
+            <path class="wline" pathLength="1" stroke-width="6.2" opacity=".17" vector-effect="non-scaling-stroke" d=""/>
+            <path class="wline" pathLength="1" stroke-width="4.6" opacity=".26" vector-effect="non-scaling-stroke" d=""/>
+            <path class="wline" pathLength="1" stroke-width="3.4" vector-effect="non-scaling-stroke" d=""/>
+          </g>
+        </svg>
+        <div id="dots"></div>
+      </div>
+      <div class="cols days" id="days"></div>
+    </section>
+
+    <p class="foot">자료 기간 2018.01 – 2026.10 · visitors_monthly · popular_spots · marine_visitors &nbsp;|&nbsp; 현재 수치는 예시값(assets/js/data.js에서 교체)</p>
+
+    <!-- 오른쪽 카드 -->
+    <aside class="rail" aria-label="계절 핵심 지표">
+      <div class="card big sheen">
+        <div class="place"><span><svg class="ic"><use href="#i-pin"/></svg><span id="kLabel"></span></span><span class="trend" id="kTrend"></span></div>
+        <div class="big-temp" id="kVis"></div>
+        <div class="big-sub">월평균 입도객 · 연평균 대비</div>
+        <div class="metrics">
+          <div><b><svg class="ic"><use href="#i-globe"/></svg><span id="kFor"></span></b><small id="kForN"></small></div>
+          <div><b><svg class="ic"><use href="#i-wave"/></svg><span id="kCoast"></span></b><small>연안 월 방문자</small></div>
+          <div><b><svg class="ic"><use href="#i-mount"/></svg><span id="kIn"></span></b><small>비연안 월 방문자</small></div>
+        </div>
+      </div>
+      <div class="card row sheen"><div class="l"><small></small><strong></strong><em>내비 검색 비율</em></div><div class="r"><svg class="ic"><use href="#i-wave"/></svg><b></b></div></div>
+      <div class="card row sheen"><div class="l"><small></small><strong></strong><em>내비 검색 비율</em></div><div class="r"><svg class="ic"><use href="#i-wave"/></svg><b></b></div></div>
+      <div class="card row sheen"><div class="l"><small></small><strong></strong><em>내비 검색 비율</em></div><div class="r"><svg class="ic"><use href="#i-wave"/></svg><b></b></div></div>
+    </aside>
+
+  </div>
+</div>
+<script src="assets/js/icons.js"></script>
+<script src="assets/js/data.js"></script>
+<script src="assets/js/common.js"></script>
+<script src="assets/js/main.js"></script>
+</body>
+</html>

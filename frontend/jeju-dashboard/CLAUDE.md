@@ -1,0 +1,32 @@
+# CLAUDE.md — 작업 규칙 (Claude Code용)
+
+## 프로젝트
+- 제주 계절별 관광현황 대시보드. 정적 HTML/CSS/JS, 프레임워크·빌드 도구 없음.
+- 사용자는 개발 초보(부트캠프 수강생). 변경 이유를 짧고 쉽게 설명할 것.
+- 화면 문구는 한국어. 메뉴 이름은 제주어 그대로 유지: 언제 왔섬 / 누게 오멘 / 뭐에 쓰멘 / 어디 감나.
+
+## 디자인 규칙 (유지할 것)
+- 기준 화면 1357×871. 모든 크기는 `calc(N*var(--u))` 사용 (px 직접 쓰지 않기).
+- 리퀴드 글래스: 반투명 흰색 그라데이션 + `backdrop-filter: blur() saturate()`. 불투명 흰 카드·진한 그림자·보라색 금지.
+- 유리 카드 기본 스타일은 `base.css`의 `.card`.
+- 메뉴 4개 페이지는 **큰 유리 박스(`.panel.card`) 1개만** 사용. 안쪽 섹션(`.tile`)은 배경 없이 구분선(`sepL`/`sepT`)으로만 나눔. 섹션마다 유리 박스를 따로 만들지 말 것.
+- 글자색은 흰색. 계절 강조색은 `--accent` (base.css의 `.stage[data-season=…]`).
+- 데스크톱은 한 화면에 고정(스크롤 없음), 860px 이하에서 한 줄 스크롤 + 하단 메뉴.
+
+## 코드 구조
+- 실제 수치는 팀 백엔드 API(`backend/`, 기본 `http://127.0.0.1:8000`)에서 받음. API 호출은 `api.js`의 `JejuAPI.get(path, params)`로만 (fetch 직접 쓰지 않기).
+- 예시값·서버가 꺼졌을 때 쓰는 값은 `assets/js/data.js`의 `window.JEJU`에. 다른 파일에 숫자 하드코딩하지 않기.
+- 계절은 **오늘 날짜의 계절이 기본**이고, 사용자가 계절 버튼을 눌렀을 때만 바뀜. 시간이 지나면 자동으로 계절이 넘어가는 기능은 넣지 않음.
+- 계절 변경은 `common.js`의 `JejuApp.onSeason(fn)`으로 받음. 메인은 `main.js` 마지막에 `JejuApp.start()`, 하위 페이지는 `JejuSub.page()`가 대신 호출.
+- 하위 페이지 내용은 `assets/js/pages/페이지.js`에서 `JejuSub.page('페이지', { load(key), tiles(s, data) })`로 등록. `data`가 null이면(서버 꺼짐) data.js 예시값으로 그릴 것.
+- 타일 = `{ col, row, cls, html(s) }`. 12칸 그리드, 3행(KPI 1행 + 2행). 부품은 `sub.js`의 `JejuSub.parts`.
+- 공통 상단 바(로고·계절 버튼·메뉴)는 5개 HTML에 똑같이 들어 있음 → 바꿀 때 5개 파일 모두 수정.
+- 아이콘 추가는 `icons.js`에 `<symbol id="i-이름" viewBox="0 0 24 24">` 추가.
+
+## 배경 사진
+- 배경은 드론 샷 효과(`base.css`의 `@keyframes drone`)로 천천히 움직임. 움직임 줄이기 설정(prefers-reduced-motion)에서는 멈춤.
+- `assets/img/jeju-*.jpg`는 원본에서 한 번만 변환한 파일(품질 94). 수정 작업 중 다시 저장·압축하지 말 것.
+- 더 선명하게 하려면 원본(가로 2560px 이상)을 같은 이름으로 교체.
+
+## 확인
+- 수정 후 4계절 모두(`?season=spring|summer|autumn|winter`)와 모바일 폭(390px)에서 겹침이 없는지 확인.
