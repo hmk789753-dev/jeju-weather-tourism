@@ -133,17 +133,10 @@ def patch_js(rel, t, page, day):
         t = t.replace(a, "var q = window.__SEASON || new URLSearchParams(location.search).get('season');")
     if rel.endswith('period.js'):   # 기간 달력: 주소창 대신 바깥 틀이 넘겨준 값을 읽고, 적용하면 바깥 틀에 다시 그려 달라고 함
         for a, b in [("var q = new URLSearchParams(location.search);", "var q = new URLSearchParams(window.__QUERY || '');"),
-                     ("var p = new URLSearchParams(location.search);", "var p = new URLSearchParams(window.__QUERY || ''); var sk = document.querySelector('.sk-tabs .on'); if (sk) p.set('view', sk.dataset.skv);"),
+                     ("var p = new URLSearchParams(location.search);", "var p = new URLSearchParams(window.__QUERY || '');"),
                      ("location.href = location.pathname + (s ? '?' + s : '');", f"parent.postMessage({{ go: '{page}', season: season, q: s }}, '*');")]:
             assert a in t, a
             t = t.replace(a, b)
-    if rel.endswith('season_kit.js'):   # 묶은 파일 안에서는 주소창 기록을 못 할 수 있음
-        a = "history.replaceState(null, '', u);"
-        assert a in t
-        t = t.replace(a, "try { history.replaceState(null, '', u); } catch (e) {}")
-        a = "const urlView = new URLSearchParams(location.search).get('view');"   # 보기 탭: 바깥 틀이 넘겨준 값
-        assert a in t
-        t = t.replace(a, "const urlView = new URLSearchParams(window.__QUERY || '').get('view');")
     if rel.endswith(f'pages/{page}.js') and page in ('when', 'where'):   # 따로 불러오던 파일은 앞에 미리 넣음
         t, n = re.subn(r"const dir = document\.currentScript[\s\S]*?\}\)\(0\);", 'start();', t, count=1)
         assert n == 1
