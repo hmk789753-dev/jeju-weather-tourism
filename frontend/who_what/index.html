@@ -1,0 +1,685 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>제주 계절별 관광 — 누가 오나 · 무엇에 쓰나</title>
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f6f6f4; --surface: #ffffff; --ink: #191919; --ink2: #666666; --ink3: #8a8a8a;
+    --grid: #e7e7e7; --axis: #c2c2c2; --ring: rgba(11,11,11,.10);
+    /* 계절 (검증한 4색: 인접·전체 쌍 CVD ΔE ≥ 10, 일반 시각 ≥ 21) */
+    --s1: #00b894; --s2: #ec4647; --s3: #f2a600; --s4: #257de0;
+    --neg: #257de0; --pos: #ec4647; --mid: #efefef;
+    --good: #006c10; --bad: #b3261e; --accent: #191919;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.55 system-ui, -apple-system, "Segoe UI", "Malgun Gothic", sans-serif; }
+  header { background: var(--surface); border-bottom: 1px solid var(--grid); position: sticky; top: 0; z-index: 10; }
+  .hin { max-width: 1200px; margin: 0 auto; padding: 10px 24px; display: flex; align-items: center; gap: 22px; flex-wrap: wrap; }
+  .brand { font-weight: 800; font-size: 15px; }
+  .brand small { display: block; font-weight: 400; color: var(--ink3); font-size: 11.5px; }
+  nav { display: flex; gap: 4px; }
+  nav button { border: 0; background: none; padding: 8px 14px; border-radius: 8px; font: inherit; font-weight: 700; color: var(--ink2); cursor: pointer; }
+  nav button.on { background: var(--ink); color: #fff; }
+  .ctl { margin-left: auto; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .seg { display: inline-flex; border: 1px solid var(--axis); border-radius: 8px; overflow: hidden; background: var(--surface); }
+  .seg button { border: 0; border-left: 1px solid var(--axis); background: none; padding: 5px 12px; font: inherit; font-size: 13px; color: var(--ink2); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+  .seg button:first-child { border-left: 0; }
+  .seg button.on { background: var(--ink); color: #fff; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex: none; }
+  .status { font-size: 12px; color: var(--ink3); display: inline-flex; gap: 6px; align-items: center; }
+  main { max-width: 1200px; margin: 0 auto; padding: 22px 24px 70px; }
+  h1 { font-size: 24px; margin: 0; }
+  .lead { color: var(--ink2); margin: 4px 0 18px; }
+  h2 { font-size: 16px; margin: 30px 0 10px; display: flex; align-items: baseline; gap: 10px; }
+  h2 small { font-weight: 400; color: var(--ink3); font-size: 12.5px; }
+  .grid { display: grid; gap: 14px; }
+  .g4 { grid-template-columns: repeat(4, 1fr); } .g3 { grid-template-columns: repeat(3, 1fr); } .g2 { grid-template-columns: 1fr 1fr; } .g32 { grid-template-columns: 3fr 2fr; }
+  @media (max-width: 960px) { .g4, .g3 { grid-template-columns: 1fr 1fr; } .g2, .g32 { grid-template-columns: 1fr; } }
+  .card { background: var(--surface); border: 1px solid var(--ring); border-radius: 12px; padding: 16px 18px; min-width: 0; }
+  .card h3 { font-size: 14.5px; margin: 0; }
+  .card .sub { font-size: 12.5px; color: var(--ink3); margin: 2px 0 12px; }
+  .tile .l { font-size: 12.5px; color: var(--ink2); }
+  .tile .v { font-size: 28px; font-weight: 800; margin: 2px 0 0; letter-spacing: -.5px; }
+  .tile .d { font-size: 12.5px; color: var(--ink2); margin-top: 2px; }
+  .up { color: var(--good); font-weight: 700; } .down { color: var(--bad); font-weight: 700; }
+  .find { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  @media (max-width: 960px) { .find { grid-template-columns: 1fr; } }
+  .find .card { border-left: 4px solid var(--ink); }
+  .find .k { font-size: 11.5px; font-weight: 700; color: var(--ink3); letter-spacing: .3px; }
+  .find .t { font-size: 15px; font-weight: 700; margin: 4px 0 6px; line-height: 1.45; }
+  .find .e { font-size: 12.5px; color: var(--ink2); }
+  .find .p { font-size: 12.5px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--grid); }
+  .find .p b { font-weight: 700; }
+  .tabs { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 10px; }
+  .tabs button { border: 1px solid var(--axis); background: var(--surface); border-radius: 14px; padding: 3px 11px; font: inherit; font-size: 12.5px; color: var(--ink2); cursor: pointer; }
+  .tabs button.on { background: var(--ink); border-color: var(--ink); color: #fff; }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--ink2); margin-bottom: 6px; }
+  .legend span { display: inline-flex; align-items: center; gap: 5px; }
+  svg { display: block; width: 100%; height: auto; overflow: visible; }
+  svg text { font-family: inherit; }
+  table.hm { width: 100%; border-collapse: separate; border-spacing: 2px; font-size: 12.5px; }
+  table.hm th { font-weight: 600; color: var(--ink2); font-size: 12px; padding: 3px 4px; text-align: center; }
+  table.hm th.sel { color: var(--ink); box-shadow: inset 0 -2px 0 var(--ink); }
+  table.hm td { text-align: center; border-radius: 4px; padding: 6px 2px; font-variant-numeric: tabular-nums; }
+  table.hm td.k { text-align: left; white-space: nowrap; padding-right: 10px; color: var(--ink); }
+  table.hm td.x { color: var(--ink2); font-size: 12px; }
+  table.hm td.sel { box-shadow: inset 0 0 0 2px var(--ink); }
+  table.hm tr.click td.k { cursor: pointer; }
+  table.hm tr.child td.k { padding-left: 20px; color: var(--ink2); font-size: 12px; }
+  .scale { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--ink3); margin-top: 8px; }
+  .scale i { display: inline-block; width: 160px; height: 8px; border-radius: 4px; background: linear-gradient(90deg, var(--neg), var(--mid), var(--pos)); }
+  .rank { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .rank h4 { font-size: 12.5px; margin: 0 0 4px; color: var(--ink2); }
+  .rank div.r { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid var(--grid); font-size: 13px; }
+  .rank .g { color: var(--ink3); font-size: 11.5px; margin-left: 6px; }
+  .rank b { font-variant-numeric: tabular-nums; }
+  details { margin-top: 10px; }
+  details summary { cursor: pointer; font-size: 12.5px; color: var(--ink2); }
+  table.data { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 6px; font-variant-numeric: tabular-nums; }
+  table.data th, table.data td { border-bottom: 1px solid var(--grid); padding: 4px 6px; text-align: right; }
+  table.data th:first-child, table.data td:first-child { text-align: left; }
+  table.data th { color: var(--ink2); font-weight: 600; }
+  .src { font-size: 11.5px; color: var(--ink3); margin-top: 10px; }
+  .caveat { background: #fffaf0; border: 1px solid #f0dfb8; border-radius: 10px; padding: 10px 14px; font-size: 12.5px; color: #5c4a1e; margin-top: 26px; }
+  .err { background: #fff3f3; border: 1px solid #f2c4c4; border-radius: 10px; padding: 14px 16px; }
+  #tip { position: fixed; pointer-events: none; background: #191919; color: #fff; font-size: 12px; line-height: 1.5; padding: 7px 10px; border-radius: 8px; max-width: 280px; z-index: 50; display: none; box-shadow: 0 4px 14px rgba(0,0,0,.2); }
+  .hit { cursor: default; }
+  .ai { border: 1px solid #d9d2f7; background: linear-gradient(180deg, #faf8ff, #fff 60%); border-radius: 12px; padding: 14px 18px; }
+  .ai .top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .ai .ttl { font-weight: 800; font-size: 14.5px; display: inline-flex; align-items: center; gap: 6px; }
+  .ai .ttl i { font-style: normal; color: #6a4ce2; }
+  .ai .ttl small { font-weight: 400; color: var(--ink3); font-size: 12px; }
+  .ai form { margin-left: auto; display: flex; gap: 6px; flex: 1 1 380px; max-width: 560px; }
+  .ai input { flex: 1; border: 1px solid var(--axis); border-radius: 8px; padding: 6px 10px; font: inherit; font-size: 13px; }
+  .ai button.go { border: 0; background: #6a4ce2; color: #fff; border-radius: 8px; padding: 6px 14px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+  .ai button.go:disabled { opacity: .6; cursor: wait; }
+  .ai .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  .ai .chips button { border: 1px solid #d9d2f7; background: #fff; color: #4a3aa8; border-radius: 14px; padding: 2px 10px; font: inherit; font-size: 12px; cursor: pointer; }
+  .ai .empty { font-size: 12.5px; color: var(--ink3); margin-top: 8px; }
+  .ai .res { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 14px; margin-top: 12px; }
+  @media (max-width: 960px) { .ai .res { grid-template-columns: 1fr; } }
+  .ai .res h4 { margin: 0 0 4px; font-size: 12px; color: var(--ink2); }
+  .ai .res p { margin: 0; font-size: 13.5px; line-height: 1.6; }
+  .ai .res ul { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.55; }
+  .ai .msg { margin-top: 10px; font-size: 12.5px; background: #fff7e6; border: 1px solid #f0dfb8; color: #5c4a1e; border-radius: 8px; padding: 8px 10px; }
+  .ai .badge { font-size: 11px; background: #f0ecff; color: #4a3aa8; border-radius: 6px; padding: 1px 6px; }
+  .ai pre { white-space: pre-wrap; font: inherit; font-size: 12px; color: var(--ink2); margin: 6px 0 0; }
+  .spin { display: inline-block; width: 12px; height: 12px; border: 2px solid #cbc1f5; border-top-color: #6a4ce2; border-radius: 50%; animation: sp 0.8s linear infinite; vertical-align: -2px; }
+  @keyframes sp { to { transform: rotate(360deg); } }
+  .mult { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .pn { border: 1px solid var(--grid); border-radius: 10px; padding: 8px 10px 4px; }
+  .pn.sel { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+  .pn .hd { display: flex; justify-content: space-between; align-items: center; font-size: 12.5px; }
+  .pn .hd b { display: inline-flex; align-items: center; gap: 6px; }
+  .sw { width: 14px; height: 10px; border-radius: 3px; display: inline-block; }
+  .mk { width: 14px; height: 0; border-top: 2.5px solid var(--ink); display: inline-block; }
+  .dash { width: 16px; height: 0; border-top: 1.5px dashed var(--ink2); display: inline-block; }
+  .ring { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--ink); display: inline-block; }
+  .how { font-size: 12px; color: var(--ink2); background: #f6f6f4; border-radius: 8px; padding: 6px 10px; margin: 0 0 10px; }
+  table.bt { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  table.bt th { font-weight: 600; color: var(--ink2); font-size: 12px; text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--axis); }
+  table.bt td { padding: 5px 6px; border-bottom: 1px solid var(--grid); }
+  table.bt td.x { color: var(--ink2); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .bc { display: flex; align-items: center; gap: 6px; }
+  .bc .tr { flex: 1; height: 12px; background: #f3f3f1; border-radius: 3px; overflow: hidden; }
+  .bc .tr i { display: block; height: 100%; background: #84b9f3; border-radius: 0 3px 3px 0; }
+  .bc.top .tr i { background: #1b64be; }
+  .bc span { width: 34px; text-align: right; font-variant-numeric: tabular-nums; }
+  .bc.top span { font-weight: 700; }
+</style>
+</head>
+<body>
+<header><div class="hin">
+  <div class="brand">제주 계절별 관광산업 변화<small>관광 정책·마케팅 참고용 대시보드</small></div>
+  <nav id="nav"></nav>
+  <div class="ctl"><div class="seg" id="seasonSeg"></div><span class="status" id="status"></span></div>
+</div></header>
+<main id="main"><p>불러오는 중…</p></main>
+<div id="tip"></div>
+
+<script>
+const API = new URLSearchParams(location.search).get('api') || 'http://localhost:8000';
+const SEASONS = ['봄', '여름', '가을', '겨울'];
+const SCOL = { 봄: 'var(--s1)', 여름: 'var(--s2)', 가을: 'var(--s3)', 겨울: 'var(--s4)' };
+const SHEX = { 봄: '#00b894', 여름: '#ec4647', 가을: '#f2a600', 겨울: '#257de0' };
+const RECENT = '2023.3~2026.2 (최근 3년)', BASE = '2019.3~2020.2';
+const DIMS = { '방문 목적': 'purpose', '여행 형태': 'travel_type', 연령: 'age' };
+const JUMP = '2026-03'; // 데이터랩 외국인 소비가 이 달부터 약 1.8배로 뜀 (입도객은 1.2배) → 집계 변화 의심
+const C4 = ['관광총소비', '숙박업', '식음료업', '쇼핑업', '여가서비스업', '운송업', '여행업'];
+
+const st = { myear: null, tab: 'who', season: '겨울', dim: '방문 목적', vt: '외국인', icmp: 'recent', open: null, ind: '관광총소비' };
+const D = { mid: {}, str: {} };
+
+/* ── API ── */
+const q = o => { const s = Object.entries(o).filter(([, v]) => v != null).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&'); return s ? '?' + s : ''; };
+const j = (p, o = {}) => fetch(API + p + q(o)).then(r => { if (!r.ok) throw new Error(`${r.status} ${p}`); return r.json(); });
+async function loadAll() {
+  const segs = await Promise.all(Object.values(DIMS).flatMap(d => [j('/api/visitors/season/segments', { dim: d }), j('/api/visitors/season/segments', { dim: d, start: '2019-03', end: '2020-02' })]));
+  Object.assign(D, {
+    seg: Object.fromEntries(Object.keys(DIMS).map((k, i) => [k, { recent: segs[i * 2], base: segs[i * 2 + 1] }])),
+  });
+  const [vtr, cruise, sD, sF, sD19, sF19, con, per, dec, vmon] = await Promise.all([
+    j('/api/visitors/season/trend'), j('/api/visitors/season/cruise'),
+    j('/api/spending/season', { visitor_type: '내국인' }), j('/api/spending/season', { visitor_type: '외국인' }),
+    j('/api/spending/season', { visitor_type: '내국인', start: '2019-03', end: '2020-02' }), j('/api/spending/season', { visitor_type: '외국인', start: '2019-03', end: '2020-02' }),
+    j('/api/spending/season/consumer'), j('/api/spending/season/per-visitor'), j('/api/spending/season/decompose'),
+    j('/api/visitors/monthly', { start: '2016-01', end: '2026-12' }),
+  ]);
+  Object.assign(D, { vtr, cruise, ind: { 내국인: { recent: sD, base: sD19 }, 외국인: { recent: sF, base: sF19 } }, con, per, dec, vmon });
+  await loadStr('관광총소비');
+}
+async function loadStr(ind) { if (!D.str[ind]) D.str[ind] = await j('/api/spending/season/trend', ind === '관광총소비' ? {} : { industry_large: ind }); return D.str[ind]; }
+async function loadMid(vt, large) { const k = vt + '|' + large; if (!D.mid[k]) D.mid[k] = (await j('/api/spending/season', { visitor_type: vt, by: 'mid', industry_large: large })).items; return D.mid[k]; }
+
+/* ── 형식 ── */
+const n0 = v => v == null ? '—' : Math.round(v).toLocaleString('ko-KR');
+const p1 = v => v == null ? '—' : (v > 0 ? '+' : '') + v.toFixed(1) + '%';
+const pp = v => v == null ? '—' : (v > 0 ? '+' : '') + v.toFixed(1) + '%p';
+const cls = v => v == null ? '' : v >= 0 ? 'up' : 'down';
+const eok = v => (v / 1e8).toFixed(1) + '억 원';
+const man = v => (v / 1e4).toFixed(1) + '만 원';
+const rng = p => `${p.start_month.replace('-', '.')}~${p.end_month.slice(2).replace('-', '.')}`;
+const esc = s => String(s).replace(/"/g, '&quot;');
+const tipAttr = t => `data-tip="${esc(t)}"`;
+const last = (pts, s, f = p => p.is_complete) => [...pts].reverse().find(p => p.season === s && f(p));
+const si = () => SEASONS.indexOf(st.season);
+
+/* ── 차트 ── */
+const VT = { 내국인: '#f47230', 외국인: '#6a4ce2' };
+const CRU = { cruise: '#6a4ce2', other: '#cbc1f5' };
+const POS = '#ec4647', NEG = '#257de0';
+function nice(min, max, n = 4) {
+  const span = max - min || 1, s0 = span / n, mag = 10 ** Math.floor(Math.log10(s0)), f = s0 / mag;
+  const step = (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * mag, t = [];
+  for (let v = Math.ceil(min / step) * step; v <= max + 1e-9; v += step) t.push(+v.toFixed(10));
+  return t;
+}
+/** 막대 (데이터 끝만 둥글게): yb = 기준선, ye = 값 끝 */
+function rbar(x, yb, ye, w, r = 3) {
+  const h = Math.abs(ye - yb); if (h < 0.5) return `M${x},${yb}h${w}`; r = Math.min(r, w / 2, h);
+  const k = ye < yb ? 1 : -1;
+  return `M${x},${yb}V${ye + k * r}Q${x},${ye} ${x + r},${ye}H${x + w - r}Q${x + w},${ye} ${x + w},${ye + k * r}V${yb}Z`;
+}
+const svgOpen = (w, h) => `<svg viewBox="0 0 ${w} ${h}" role="img">`;
+const lg = items => `<div class="legend">${items.map(([k, t, c]) => `<span>${k === 'sw' ? `<i class="sw" style="background:${c}"></i>` : k === 'dot' ? `<i class="dot" style="background:${c}"></i>` : `<i class="${k}"></i>`}${t}</span>`).join('')}</div>`;
+const lgSeasons = () => lg(SEASONS.map(x => ['dot', x, SHEX[x]]));
+
+/** 묶음 막대: 계절(가로축) × 집단(막대) · m = 비교 표식(2019) · ref = 기준선(25%) */
+function groupBars(cats, series, { h = 250, w = 560, fmt = v => v.toFixed(0), unit = '', ref } = {}) {
+  const L = 40, R = ref != null ? 40 : 10, T = 24, B = 30, ih = h - T - B, cw = (w - L - R) / cats.length;
+  const vals = series.flatMap(s => s.vals.flatMap(d => d ? [d.v, d.m] : [])).filter(v => v != null);
+  const M = Math.max(...vals, ref || 0) * 1.14, Y = v => T + ih - v / M * ih;
+  let g = svgOpen(w, h);
+  cats.forEach((c, i) => { if (c.sel) g += `<rect x="${L + i * cw + 3}" y="4" width="${cw - 6}" height="${h - 6}" rx="8" fill="#f3f3f1"/>`; });
+  nice(0, M).forEach(t => { const y = Y(t); g += `<line x1="${L}" x2="${w - R}" y1="${y}" y2="${y}" stroke="${t ? '#e7e7e7' : '#c2c2c2'}"/><text x="${L - 6}" y="${y + 4}" text-anchor="end" font-size="10.5" fill="#666">${fmt(t)}${unit}</text>`; });
+  if (ref != null) { const y = Y(ref); g += `<line x1="${L}" x2="${w - R}" y1="${y}" y2="${y}" stroke="#666" stroke-dasharray="4 3"/><text x="${w - R + 5}" y="${y + 4}" font-size="10.5" fill="#666">${fmt(ref)}${unit}</text>`; }
+  const n = series.length, gap = 3, bw = Math.min(42, (cw * 0.74 - gap * (n - 1)) / n);
+  cats.forEach((c, i) => {
+    const x0 = L + i * cw + (cw - n * bw - gap * (n - 1)) / 2, cx = L + i * cw + cw / 2;
+    series.forEach((s, k) => {
+      const d = s.vals[i]; if (!d || d.v == null) return;
+      const x = x0 + k * (bw + gap), y = Y(d.v); let top = y;
+      g += `<path class="hit" d="${rbar(x, Y(0), y, bw)}" fill="${d.col || s.col}" ${tipAttr(d.tip)}/>`;
+      if (d.m != null) { const ym = Y(d.m); top = Math.min(top, ym);
+        g += `<line x1="${x - 3}" x2="${x + bw + 3}" y1="${ym}" y2="${ym}" stroke="#fff" stroke-width="5"/><line x1="${x - 3}" x2="${x + bw + 3}" y1="${ym}" y2="${ym}" stroke="#191919" stroke-width="2.5"/><line class="hit" x1="${x - 3}" x2="${x + bw + 3}" y1="${ym}" y2="${ym}" stroke="transparent" stroke-width="10" ${tipAttr(d.mtip || d.tip)}/>`; }
+      g += `<text x="${x + bw / 2}" y="${top - 6}" text-anchor="middle" font-size="11" font-weight="${c.sel ? 700 : 500}" fill="#191919">${fmt(d.v)}</text>`;
+    });
+    g += `<circle cx="${cx - c.label.length * 6.5 - 8}" cy="${h - 14}" r="4.5" fill="${c.col}"/><text x="${cx}" y="${h - 10}" text-anchor="middle" font-size="12.5" font-weight="${c.sel ? 700 : 400}" fill="#191919">${c.label}</text>`;
+  });
+  return g + '</svg>';
+}
+
+/** 작은 그림 4장: 계절마다 연도별 막대 · 네 장 같은 눈금 · 점선 = 2019 */
+function multiples(xs, get, { fmt }) {
+  const all = xs.flatMap(x => SEASONS.map(s => get(x, s)?.v)).filter(v => v != null), M = Math.max(...all) * 1.16;
+  return `<div class="mult">${SEASONS.map(s => {
+    const w = 300, h = 160, L = 36, R = 6, T = 18, B = 22, ih = h - T - B, bw = (w - L - R) / xs.length, Y = v => T + ih - v / M * ih;
+    let g = svgOpen(w, h);
+    const ci = xs.map((y, i) => [y, i]).filter(([y]) => y >= 2020 && y <= 2022).map(([, i]) => i);
+    if (ci.length) g += `<rect x="${L + ci[0] * bw}" y="${T - 6}" width="${ci.length * bw}" height="${ih + 6}" fill="#f1f1ef"/><text x="${L + (ci[0] + ci.length / 2) * bw}" y="${T + 4}" text-anchor="middle" font-size="11" fill="#8a8a8a">코로나</text>`;
+    nice(0, M, 3).forEach(t => { const y = Y(t); g += `<line x1="${L}" x2="${w - R}" y1="${y}" y2="${y}" stroke="${t ? '#ececec' : '#c2c2c2'}"/><text x="${L - 5}" y="${y + 3.5}" text-anchor="end" font-size="11" fill="#666">${fmt(t)}</text>`; });
+    let lastD = null, lastI = -1;
+    xs.forEach((x, i) => {
+      const d = get(x, s), bx = L + i * bw + bw * 0.17, ww = bw * 0.66;
+      g += `<text x="${bx + ww / 2}" y="${h - 5}" text-anchor="middle" font-size="11" fill="#666">${String(x).slice(2)}</text>`;
+      if (!d || d.v == null) return;
+      g += d.open ? `<path class="hit" d="${rbar(bx + .75, Y(0), Y(d.v) + .75, ww - 1.5)}" fill="#fff" stroke="${SHEX[s]}" stroke-width="1.5" ${tipAttr(d.tip)}/>`
+        : `<path class="hit" d="${rbar(bx, Y(0), Y(d.v), ww)}" fill="${SHEX[s]}" ${tipAttr(d.tip)}/>`;
+      if (!d.open) { lastD = d; lastI = i; }
+    });
+    const ref = get(2019, s);
+    if (ref && !ref.open) { const y = Y(ref.v); g += `<line x1="${L}" x2="${w - R}" y1="${y}" y2="${y}" stroke="#191919" stroke-dasharray="3 3"/><text x="${L + xs.indexOf(2019) * bw + bw / 2}" y="${y - 4}" text-anchor="middle" font-size="11" font-weight="700" fill="#191919">2019</text>`; }
+    if (lastD) g += `<text x="${L + lastI * bw + bw / 2}" y="${Y(lastD.v) - 4}" text-anchor="middle" font-size="12" font-weight="700" fill="#191919">${fmt(lastD.v)}</text>`;
+    const chg = lastD && ref ? (lastD.v / ref.v - 1) * 100 : null;
+    return `<div class="pn ${s === st.season ? 'sel' : ''}"><div class="hd"><b><i class="dot" style="background:${SHEX[s]}"></i>${s}</b><span>최근 vs 2019 <span class="${cls(chg)}">${p1(chg)}</span></span></div>${g}</svg></div>`;
+  }).join('')}</div>`;
+}
+
+/** 롤리팝: 100(평소)에서 얼마나 벗어나나 · ○ = 2019 */
+function lollipop(rows, { w = 560 } = {}) {
+  const L = 112, R = 96, T = 26, rh = 25, h = T + rows.length * rh + 4;
+  const vals = rows.flatMap(r => [r.v, r.b]).filter(v => v != null);
+  const tk = nice(Math.min(60, ...vals), Math.max(140, ...vals), 5), mn = Math.min(tk[0], ...vals), mx = Math.max(tk.at(-1), ...vals);
+  const X = v => L + (v - mn) / (mx - mn) * (w - L - R);
+  let g = svgOpen(w, h);
+  tk.forEach(t => { const x = X(t); g += `<line x1="${x}" x2="${x}" y1="${T - 6}" y2="${h - 2}" stroke="${t === 100 ? '#9a9a9a' : '#ececec'}" ${t === 100 ? 'stroke-width="1.5"' : ''}/><text x="${x}" y="${T - 10}" text-anchor="middle" font-size="10.5" fill="${t === 100 ? '#191919' : '#666'}" font-weight="${t === 100 ? 700 : 400}">${t === 100 ? '100 평소' : t}</text>`; });
+  rows.forEach((r, i) => {
+    const y = T + i * rh + rh / 2, c = r.v >= 100 ? POS : NEG;
+    g += `<text x="${L - 10}" y="${y + 4}" text-anchor="end" font-size="12" fill="#191919">${r.name}</text>`;
+    if (r.v != null) g += `<line x1="${X(100)}" x2="${X(r.v)}" y1="${y}" y2="${y}" stroke="${c}" stroke-width="3" stroke-linecap="round"/>`;
+    if (r.b != null) g += `<circle cx="${X(r.b)}" cy="${y}" r="5" fill="#fff" stroke="#191919" stroke-width="1.5"/>`;
+    if (r.v != null) g += `<circle cx="${X(r.v)}" cy="${y}" r="6.5" fill="${c}" stroke="#fff" stroke-width="2"/>`;
+    g += `<rect class="hit" x="${L}" y="${y - rh / 2}" width="${w - L - R}" height="${rh}" fill="transparent" ${tipAttr(r.tip)}/>`;
+    g += `<text x="${w - R + 12}" y="${y + 4}" font-size="11.5" fill="#191919"><tspan font-weight="700">${r.v?.toFixed(0) ?? '—'}</tspan><tspan fill="#8a8a8a" font-size="10.5"> 2019 ${r.b?.toFixed(0) ?? '—'}</tspan></text>`;
+  });
+  return g + '</svg>';
+}
+
+/** 점 띠: 한 줄 = 한 집단, 점 4개 = 계절 지수, 회색 띠 길이 = 쏠림 */
+function dotStrip(rows, { w = 560, L = 130, dom } = {}) {
+  const R = 66, T = 26, rh = 27, h = T + rows.length * rh + 4;
+  const vals = rows.flatMap(r => r.idx).filter(v => v != null);
+  const tk = nice(dom ? dom[0] : Math.min(70, ...vals), dom ? dom[1] : Math.max(130, ...vals), 5), mn = Math.min(tk[0], ...vals), mx = Math.max(tk.at(-1), ...vals);
+  const X = v => L + (v - mn) / (mx - mn) * (w - L - R);
+  let g = svgOpen(w, h);
+  tk.forEach(t => { const x = X(t); g += `<line x1="${x}" x2="${x}" y1="${T - 6}" y2="${h - 2}" stroke="${t === 100 ? '#9a9a9a' : '#ececec'}"/><text x="${x}" y="${T - 10}" text-anchor="middle" font-size="10.5" fill="${t === 100 ? '#191919' : '#666'}" font-weight="${t === 100 ? 700 : 400}">${t === 100 ? '100 평소' : t}</text>`; });
+  rows.forEach((r, i) => {
+    const y = T + i * rh + rh / 2, v = r.idx.filter(x => x != null);
+    if (r.child) g += `<rect x="0" y="${y - rh / 2}" width="${w}" height="${rh}" fill="#fafaf8"/>`;
+    const name = `<text x="${L - 10}" y="${y + 4}" text-anchor="end" font-size="${r.child ? 11.5 : 12}" fill="${r.child ? '#666' : '#191919'}">${r.click ? (r.open ? '▾ ' : '▸ ') : ''}${r.name}${r.flag ? ' *' : ''}</text>`;
+    g += r.click ? `<g data-large="${esc(r.name)}" style="cursor:pointer"><rect x="0" y="${y - rh / 2}" width="${L - 4}" height="${rh}" fill="transparent"/>${name}</g>` : name;
+    if (v.length) g += `<line x1="${X(Math.min(...v))}" x2="${X(Math.max(...v))}" y1="${y}" y2="${y}" stroke="#dedede" stroke-width="7" stroke-linecap="round"/>`;
+    const order = SEASONS.map((s, k) => k).sort((a, b) => (SEASONS[a] === st.season) - (SEASONS[b] === st.season));
+    order.forEach(k => { const x = r.idx[k]; if (x == null) return; const sel = SEASONS[k] === st.season;
+      g += `<circle class="hit" cx="${X(x)}" cy="${y}" r="${sel ? 7 : 5.5}" fill="${SHEX[SEASONS[k]]}" stroke="#fff" stroke-width="2" ${tipAttr(r.tipf ? r.tipf(k) : `${r.name} · ${SEASONS[k]}: 지수 ${x.toFixed(0)}`)}/>`;
+      if (sel) g += `<text x="${X(x)}" y="${y - 10}" text-anchor="middle" font-size="10" font-weight="700" fill="#191919">${x.toFixed(0)}</text>`; });
+    g += `<text x="${w - R + 12}" y="${y + 4}" font-size="11.5" fill="${r.child ? '#666' : '#191919'}">쏠림 <tspan font-weight="700">${r.spread == null ? '—' : Math.round(r.spread)}</tspan></text>`;
+  });
+  return g + '</svg>';
+}
+
+/** 폭포: 2019 같은 계절 = 0 → 입도객 효과 → 1인당 효과 = 명목 변화 → 물가 효과 = 실질 변화 */
+function waterfall(x, { w = 540, h = 270, dom }) {
+  const v = x.visitors_change_pct, s = x.spending_change_pct, r = x.real_spending_change_pct;
+  const steps = [
+    { l: ['입도객 수', '효과'], a: 0, b: v, tip: `입도객 ${p1(v)}` },
+    { l: ['1인당 소비', '효과'], a: v, b: s, tip: `1인당 ${man(x.base_per_capita_krw)} → ${man(x.target_per_capita_krw)} (${p1(x.per_capita_change_pct)})` },
+    { l: ['= 명목', '소비 변화'], a: 0, b: s, tot: '#9a9a9a', tip: `카드 결제액 그대로 ${p1(s)}` },
+    { l: ['물가', '효과'], a: s, b: r, tip: `제주 외식 물가 ${p1(x.price_change_pct)}만큼 깎음` },
+    { l: ['= 실질', '소비 변화'], a: 0, b: r, tot: '#191919', tip: `물가를 뺀 관광 소비 ${p1(r)}` },
+  ];
+  const L = 42, R = 8, T = 18, B = 38, ih = h - T - B, cw = (w - L - R) / steps.length, bw = Math.min(58, cw * 0.62);
+  const Y = q => T + (dom[1] - q) / (dom[1] - dom[0]) * ih;
+  let g = svgOpen(w, h);
+  nice(dom[0], dom[1], 5).forEach(t => { const y = Y(t); g += `<line x1="${L}" x2="${w - R}" y1="${y}" y2="${y}" stroke="${t ? '#ececec' : '#9a9a9a'}"/><text x="${L - 6}" y="${y + 4}" text-anchor="end" font-size="10.5" fill="${t ? '#666' : '#191919'}">${t > 0 ? '+' : ''}${t}%</text>`; });
+  steps.forEach((p, i) => {
+    const cx = L + i * cw + cw / 2, x0 = cx - bw / 2, d = p.b - p.a, up = d >= 0;
+    const col = p.tot || (up ? POS : NEG), y1 = Math.min(Y(p.a), Y(p.b)), hh = Math.max(Math.abs(Y(p.a) - Y(p.b)), 1.5);
+    g += `<rect class="hit" x="${x0}" y="${y1}" width="${bw}" height="${hh}" rx="3" fill="${col}" ${tipAttr(p.tip)}/>`;
+    if (i < steps.length - 1) g += `<line x1="${x0 + bw}" x2="${x0 + cw}" y1="${Y(p.b)}" y2="${Y(p.b)}" stroke="#9a9a9a" stroke-dasharray="2 2"/>`;
+    const lab = p.tot ? p1(p.b) : pp(d), ly = (p.tot ? p.b >= 0 : up) ? y1 - 5 : y1 + hh + 13;
+    g += `<text x="${cx}" y="${ly}" text-anchor="middle" font-size="11.5" font-weight="${p.tot ? 700 : 500}" fill="#191919">${lab}</text>`;
+    g += `<text x="${cx}" y="${h - 20}" text-anchor="middle" font-size="11.5" fill="${p.tot ? '#191919' : '#666'}" font-weight="${p.tot ? 700 : 400}">${p.l[0]}</text><text x="${cx}" y="${h - 6}" text-anchor="middle" font-size="11.5" fill="${p.tot ? '#191919' : '#666'}" font-weight="${p.tot ? 700 : 400}">${p.l[1]}</text>`;
+  });
+  return g + '</svg>';
+}
+
+/** 아령: ○ 명목 → ● 물가 반영 */
+function dumbbell(rows, { w = 560 } = {}) {
+  const L = 92, R = 128, T = 24, rh = 25, h = T + rows.length * rh + 6;
+  const vals = rows.flatMap(r => [r.a, r.b]), tk = nice(Math.min(0, ...vals), Math.max(0, ...vals), 5), mn = Math.min(tk[0], ...vals), mx = Math.max(tk.at(-1), ...vals);
+  const X = v => L + (v - mn) / (mx - mn) * (w - L - R);
+  let g = svgOpen(w, h);
+  tk.forEach(t => { const x = X(t); g += `<line x1="${x}" x2="${x}" y1="${T - 6}" y2="${h - 2}" stroke="${t ? '#ececec' : '#9a9a9a'}"/><text x="${x}" y="${T - 10}" text-anchor="middle" font-size="10.5" fill="${t ? '#666' : '#191919'}">${t > 0 ? '+' : ''}${t}%</text>`; });
+  rows.forEach((r, i) => {
+    const y = T + i * rh + rh / 2, c = r.b >= 0 ? POS : NEG;
+    if (r.sep) g += `<line x1="0" x2="${w}" y1="${y - rh / 2}" y2="${y - rh / 2}" stroke="#e7e7e7"/>`;
+    if (r.strong) g += `<rect x="0" y="${y - rh / 2 + 1}" width="${w}" height="${rh - 2}" rx="5" fill="#f3f3f1"/>`;
+    g += `<text x="${L - 10}" y="${y + 4}" text-anchor="end" font-size="12" fill="#191919" font-weight="${r.strong ? 700 : 400}">${r.label}</text>`;
+    g += `<line x1="${X(r.a)}" x2="${X(r.b)}" y1="${y}" y2="${y}" stroke="#bdbdbd" stroke-width="2.5"/>`;
+    g += `<circle cx="${X(r.a)}" cy="${y}" r="5" fill="#fff" stroke="#8a8a8a" stroke-width="1.5"/><circle cx="${X(r.b)}" cy="${y}" r="6.5" fill="${c}" stroke="#fff" stroke-width="2"/>`;
+    g += `<rect class="hit" x="${L}" y="${y - rh / 2}" width="${w - L - R}" height="${rh}" fill="transparent" ${tipAttr(r.tip)}/>`;
+    g += `<text x="${w - R + 10}" y="${y + 4}" font-size="11.5" fill="#666">${p1(r.a)} → <tspan font-weight="700" fill="#191919">${p1(r.b)}</tspan></text>`;
+  });
+  return g + '</svg>';
+}
+
+/** 세로 막대 (시간순, 누적 가능): items {season, year, segs:[{v, col, tip, open}], top} */
+// 달마다 막대: 고른 해의 12개월 하루 평균 입도객 · 막대 색 = 그 달의 계절 · 검은 표식 = 2019 같은 달 · 아래 = 2019 대비
+const SEASON_MONTHS = { 봄: [3, 4, 5], 여름: [6, 7, 8], 가을: [9, 10, 11], 겨울: [12, 1, 2] };
+const monthSeason = m => Object.keys(SEASON_MONTHS).find(k => SEASON_MONTHS[k].includes(m));
+function monthYears(rows) {
+  const by = {};
+  rows.forEach(r => { const y = +r.year_month.slice(0, 4), m = +r.year_month.slice(5); (by[y] ||= Array(12).fill(null))[m - 1] = r; });
+  const years = Object.keys(by).map(Number).sort((a, b) => a - b);
+  const full = years.filter(y => by[y].every(r => r && r.daily_avg_visitors != null));
+  return { by, years, lastFull: full.at(-1) };
+}
+function monthBars(rows, year, { w = 1120, h = 290 } = {}) {
+  const { by } = monthYears(rows), cur = by[year] || [], base = by[2019] || [];
+  const L = 48, R = 10, T = 26, B = 50, ih = h - T - B, cw = (w - L - R) / 12, bw = Math.min(54, cw * 0.62);
+  const vals = [...cur, ...base].map(r => r?.daily_avg_visitors).filter(v => v != null);
+  const M = Math.max(...vals) * 1.12, Y = v => T + ih - v / M * ih;
+  let g = svgOpen(w, h);
+  const sel = SEASON_MONTHS[st.season];
+  sel.forEach(m => { g += `<rect x="${L + (m - 1) * cw + 2}" y="4" width="${cw - 4}" height="${h - 6}" rx="8" fill="#f3f3f1"/>`; });
+  nice(0, M, 4).forEach(t => { const y = Y(t); g += `<line x1="${L}" x2="${w - R}" y1="${y}" y2="${y}" stroke="${t ? '#ececec' : '#c2c2c2'}"/><text x="${L - 6}" y="${y + 4}" text-anchor="end" font-size="11" fill="#666">${(t / 1e4).toFixed(0)}만</text>`; });
+  for (let m = 1; m <= 12; m++) {
+    const r = cur[m - 1], b = base[m - 1], cx = L + (m - 0.5) * cw, x = cx - bw / 2, se = monthSeason(m), on = sel.includes(m);
+    g += `<text x="${cx}" y="${h - 28}" text-anchor="middle" font-size="12.5" font-weight="${on ? 700 : 400}" fill="#191919">${m}월</text>`;
+    if (!r || r.daily_avg_visitors == null) { g += `<text x="${cx}" y="${Y(0) - 6}" text-anchor="middle" font-size="11" fill="#aaa">자료 없음</text>`; continue; }
+    const v = r.daily_avg_visitors, chg = b?.daily_avg_visitors ? (Math.round((v / b.daily_avg_visitors - 1) * 1000) / 10 || 0) : null;
+    const tip = `${year}년 ${m}월 (${se}): 하루 평균 ${n0(v)}명\n2019년 ${m}월: ${b ? n0(b.daily_avg_visitors) + '명' : '—'} → ${p1(chg)}\n외국인 ${r.foreign_ratio_pct}% · 전년 같은 달 대비 ${p1(r.yoy_change_pct)}`;
+    g += `<path class="hit" d="${rbar(x, Y(0), Y(v), bw)}" fill="${SHEX[se]}" ${tipAttr(tip)}/>`;
+    if (b?.daily_avg_visitors && year !== 2019) { const yb = Y(b.daily_avg_visitors);
+      g += `<line x1="${x - 4}" x2="${x + bw + 4}" y1="${yb}" y2="${yb}" stroke="#fff" stroke-width="5"/><line x1="${x - 4}" x2="${x + bw + 4}" y1="${yb}" y2="${yb}" stroke="#191919" stroke-width="2.5"/>`; }
+    g += `<text x="${cx}" y="${Y(v) + 17}" text-anchor="middle" font-size="12.5" font-weight="700" fill="${se === '가을' ? '#191919' : '#fff'}" pointer-events="none">${(v / 1e4).toFixed(1)}</text>`;
+    if (year !== 2019 && chg != null) g += `<text x="${cx}" y="${h - 9}" text-anchor="middle" font-size="12" font-weight="700" fill="${chg >= 0 ? '#006c10' : '#b3261e'}">${p1(chg)}</text>`;
+  }
+  return g + '</svg>';
+}
+
+function colBars(items, { w = 560, h = 230, fmt }) {
+  const L = 44, R = 8, T = 22, B = 34, ih = h - T - B, cw = (w - L - R) / items.length, bw = Math.min(40, cw * 0.62);
+  const M = Math.max(...items.map(it => it.segs.reduce((a, s) => a + s.v, 0))) * 1.12, Y = v => T + ih - v / M * ih;
+  let g = svgOpen(w, h);
+  nice(0, M, 4).forEach(t => { const y = Y(t); g += `<line x1="${L}" x2="${w - R}" y1="${y}" y2="${y}" stroke="${t ? '#ececec' : '#c2c2c2'}"/><text x="${L - 6}" y="${y + 4}" text-anchor="end" font-size="10.5" fill="#666">${fmt(t)}</text>`; });
+  items.forEach((it, i) => {
+    const cx = L + i * cw + cw / 2, x = cx - bw / 2; let acc = 0;
+    if (it.season === st.season) g += `<rect x="${L + i * cw + 1}" y="4" width="${cw - 2}" height="${h - 4}" rx="6" fill="#f3f3f1"/>`;
+    it.segs.forEach((s, k) => { const yb = Y(acc), ye = Y(acc + s.v), last = k === it.segs.length - 1;
+      g += s.open ? `<path class="hit" d="${rbar(x + .75, yb, ye + .75, bw - 1.5)}" fill="#fff" stroke="${s.col}" stroke-width="1.5" ${tipAttr(s.tip)}/>`
+        : last ? `<path class="hit" d="${rbar(x, yb - (k ? 1 : 0), ye, bw)}" fill="${s.col}" ${tipAttr(s.tip)}/>` : `<rect class="hit" x="${x}" y="${ye}" width="${bw}" height="${Math.max(yb - ye - (k ? 1 : 0), 0)}" fill="${s.col}" ${tipAttr(s.tip)}/>`;
+      acc += s.v; });
+    if (it.top) g += `<text x="${cx}" y="${Y(acc) - 5}" text-anchor="middle" font-size="11" font-weight="${it.season === st.season ? 700 : 500}" fill="#191919">${it.top}</text>`;
+    g += `<circle cx="${cx}" cy="${h - 25}" r="4" fill="${SHEX[it.season]}"/><text x="${cx}" y="${h - 6}" text-anchor="middle" font-size="10.5" fill="#666">${it.season === '봄' || i === 0 ? `'${String(it.year).slice(2)} ` : ''}${it.season}</text>`;
+  });
+  return g + '</svg>';
+}
+
+function dataTable(head, rows) { return `<details><summary>근거 데이터 표 보기</summary><table class="data"><tr>${head.map(x => `<th>${x}</th>`).join('')}</tr>${rows.map(r => `<tr>${r.map(x => `<td>${x}</td>`).join('')}</tr>`).join('')}</table></details>`; }
+const tile = (l, v, d) => `<div class="card tile"><div class="l">${l}</div><div class="v">${v}</div><div class="d">${d}</div></div>`;
+const tabs = (key, list, on) => `<div class="tabs">${list.map(([v, t]) => `<button class="${v === on ? 'on' : ''}" data-k="${key}" data-v="${esc(v)}">${t}</button>`).join('')}</div>`;
+const finding = (k, t, e, p) => `<div class="card"><div class="k">${k}</div><div class="t">${t}</div><div class="e">${e}</div>${p ? `<div class="p"><b>시사점</b> ${p}</div>` : ''}</div>`;
+const how = t => `<div class="how"><b>읽는 법</b> · ${t}</div>`;
+
+/* ── 누가 오나 ── */
+function whoPage() {
+  const s = st.season, V = D.vtr.filter(p => p.is_complete), lp = last(V, s), b19 = V.find(p => p.season_year === 2019 && p.season === s);
+  const fullYears = [...new Set(V.filter(p => p.share_pct != null).map(p => p.season_year))];
+  const ly = fullYears.at(-1);
+  const shareOf = (y, se, k) => V.find(p => p.season_year === y && p.season === se)?.[k];
+  const cr = D.cruise.filter(p => p.is_complete), crS = cr.filter(p => p.season === s), crAvg = crS.length ? crS.reduce((a, p) => a + p.cruise_share_pct, 0) / crS.length : null;
+
+  // 집단 지수
+  const segR = D.seg[st.dim].recent.items, segB = Object.fromEntries(D.seg[st.dim].base.items.map(i => [i.name, i]));
+  const pop = segR.map(it => ({ name: it.name, v: it.index[s], b: segB[it.name]?.index[s] ?? null,
+    tip: `${it.name} · ${s}\n최근 3년 지수 ${it.index[s]?.toFixed(0) ?? '—'} / 2019 ${segB[it.name]?.index[s]?.toFixed(0) ?? '—'}\n${s} 입도객 중 몫 ${it.share_pct[s]?.toFixed(1) ?? '—'}%` }))
+    .filter(r => r.v != null).sort((a, b) => b.v - a.v);
+  const strip = [...segR].sort((a, b) => b.spread - a.spread).map(it => ({ name: it.name, idx: SEASONS.map(x => it.index[x]), spread: it.spread,
+    tipf: k => `${it.name} · ${SEASONS[k]}: 지수 ${it.index[SEASONS[k]]?.toFixed(0)}\n하루 평균 ${n0(it.daily_avg[SEASONS[k]])}명`, }));
+  const all = Object.entries(D.seg).flatMap(([g, d]) => d.recent.items.map(it => ({ g, name: it.name, v: it.index[s] }))).filter(x => x.v != null).sort((a, b) => b.v - a.v);
+
+  // 핵심 발견
+  const fS = SEASONS.map(x => shareOf(ly, x, 'foreign_share_pct')), dS = SEASONS.map(x => shareOf(ly, x, 'domestic_share_pct'));
+  const fPeak = SEASONS[fS.indexOf(Math.max(...fS))], fLow = SEASONS[fS.indexOf(Math.min(...fS))];
+  const w19 = shareOf(2019, '겨울', 'share_pct'), wNow = shareOf(ly, '겨울', 'share_pct');
+  const edu = D.seg['방문 목적'].recent.items.find(i => i.name === '교육여행'), pkg = D.seg['여행 형태'].recent.items.find(i => i.name === '패키지');
+  const crAll = cr.reduce((a, p) => a + p.cruise_passengers, 0) / cr.reduce((a, p) => a + p.foreign_visitors, 0) * 100;
+  const vYears = [...new Set(D.vtr.map(p => p.season_year))].filter(y => y >= 2016);
+  const mYears = monthYears(D.vmon), myrs = mYears.years.filter(y => y === 2019 || y >= 2023), my = +(st.myear || mYears.lastFull);
+
+  return `
+  <h1>누가 오나</h1>
+  <p class="lead">계절마다 제주를 찾는 사람이 어떻게 다르고, 그 구성이 코로나 전(2019)과 비교해 어떻게 바뀌었는지 봅니다.</p>
+  <div class="how"><b>원인은 하나가 아닙니다</b> · 날씨 외에 축제·방학·연휴, 코로나(2020~2022), 항공편·환율도 함께 봐 주세요. 자세한 내용은 맨 아래 “해석할 때 주의”.</div>
+  ${aiPanel()}
+
+  <h2>${s} 한눈에 <small>가장 최근 완전한 ${s}: ${lp ? `${lp.season_year} ${s} (${rng(lp)})` : '—'}</small></h2>
+  <div class="grid g4">
+    ${tile(`${s} 하루 평균 입도객`, `${n0(lp?.total_daily)}명`, `2019 대비 <span class="${cls(lp?.vs_2019_pct)}">${p1(lp?.vs_2019_pct)}</span> · 전년 대비 <span class="${cls(lp?.total_yoy_pct)}">${p1(lp?.total_yoy_pct)}</span>`)}
+    ${tile(`${s} 외국인 비율`, `${lp?.foreign_ratio_pct ?? '—'}%`, `2019 ${b19?.foreign_ratio_pct ?? '—'}% → <span class="${cls(lp && b19 ? lp.foreign_ratio_pct - b19.foreign_ratio_pct : null)}">${pp(lp && b19 ? lp.foreign_ratio_pct - b19.foreign_ratio_pct : null)}</span>`)}
+    ${tile(`${s}에 가장 몰리는 집단`, `${all[0].name}`, `계절 지수 ${all[0].v.toFixed(0)} (평소 = 100) · ${all[0].g}`)}
+    ${tile(`${s} 외국인 중 크루즈`, crAvg == null ? '—' : `${crAvg.toFixed(0)}%`, '2024~ 같은 계절 평균')}
+  </div>
+
+  <h2>1. 계절을 타는 건 누구인가 <small>계절연도(겨울 = 12월 + 다음 해 1·2월)</small></h2>
+  <div class="grid g2">
+    <div class="card"><h3>1년 입도객 중 계절별 몫 — 내국인 vs 외국인</h3><div class="sub">${ly} 계절연도 · 비교 표식 = 2019</div>
+      ${how('네 계절에 고르게 오면 모든 막대가 점선(25%)에 붙습니다. 점선에서 멀수록 그 계절에 몰리거나 빠진 것.')}
+      ${lg([['sw', '내국인', VT.내국인], ['sw', '외국인', VT.외국인], ['mk', '2019'], ['dash', '25% = 고르게']])}
+      ${groupBars(SEASONS.map(x => ({ label: x, col: SHEX[x], sel: x === s })), ['내국인', '외국인'].map(vt => { const k = vt === '내국인' ? 'domestic_share_pct' : 'foreign_share_pct'; return { name: vt, col: VT[vt], vals: SEASONS.map(x => ({ v: shareOf(ly, x, k), m: shareOf(2019, x, k), tip: `${vt} · ${ly} ${x}: 1년 중 ${shareOf(ly, x, k)?.toFixed(1)}%\n2019: ${shareOf(2019, x, k)?.toFixed(1)}%` })) }; }), { ref: 25, unit: '%' })}
+      ${dataTable(['계절연도', ...SEASONS.map(x => x + ' 내국인'), ...SEASONS.map(x => x + ' 외국인')], fullYears.map(y => [y, ...SEASONS.map(x => shareOf(y, x, 'domestic_share_pct')?.toFixed(1) + '%'), ...SEASONS.map(x => shareOf(y, x, 'foreign_share_pct')?.toFixed(1) + '%')]))}
+    </div>
+    <div class="card"><h3>계절별 하루 평균 입도객, 해마다</h3><div class="sub">만 명/일 · 네 칸 같은 눈금 · 회색 = 코로나 · 빈 막대 = 석 달이 다 차지 않은 계절</div>
+      ${how('같은 계절끼리 해마다 비교합니다. 점선(2019)보다 마지막 막대가 높으면 코로나 전을 넘어선 것.')}
+      ${multiples(vYears, (y, se) => { const p = D.vtr.find(x => x.season_year === y && x.season === se); return p ? { v: p.total_daily, open: !p.is_complete, tip: `${y} ${se} (${rng(p)}): ${n0(p.total_daily)}명/일\n내국인 ${n0(p.domestic_daily)} · 외국인 ${n0(p.foreign_daily)} (${p.foreign_ratio_pct}%)${p.is_complete ? '' : '\n일부 달만'}` } : null; }, { fmt: v => (v / 1e4).toFixed(1) })}
+      ${dataTable(['계절', '하루 입도객', '외국인 비율', '전년 대비', '2019 대비'], D.vtr.filter(p => p.is_complete && p.season_year >= 2016).map(p => [`${p.season_year} ${p.season}`, n0(p.total_daily), p.foreign_ratio_pct + '%', p1(p.total_yoy_pct), p1(p.vs_2019_pct)]))}
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:14px"><h3>달마다 하루 평균 입도객 — ${my}년 vs 2019</h3><div class="sub">만 명/일 · 막대 아래 % = 2019 같은 달 대비 · 막대를 가리키면 외국인 비율·전년 같은 달 대비</div>
+    ${tabs('myear', myrs.map(y => [String(y), y === 2019 ? '2019 (코로나 전)' : String(y) + (mYears.by[y].some(r => !r) ? ' (진행 중)' : '')]), String(my))}
+    ${lg([...SEASONS.map(x => ['dot', x, SHEX[x]]), ['mk', '2019 같은 달']])}
+    ${monthBars(D.vmon, my)}
+    ${dataTable(['연도', ...Array.from({ length: 12 }, (_, i) => (i + 1) + '월')], [...new Set(D.vmon.map(r => r.year_month.slice(0, 4)))].map(y => [y, ...Array.from({ length: 12 }, (_, i) => { const r = D.vmon.find(x => x.year_month === `${y}-${String(i + 1).padStart(2, '0')}`); return r ? n0(r.daily_avg_visitors) : '—'; })]))}
+  </div>
+
+  <h2>2. 계절마다 누가 오나 <small>계절 지수 = 그 집단의 계절 하루 평균 ÷ 1년 하루 평균 × 100</small></h2>
+  ${tabs('dim', Object.keys(DIMS).map(k => [k, k]), st.dim)}
+  <div class="grid g2">
+    <div class="card"><h3>${s}에 몰리는 집단 · 빠지는 집단 (${st.dim})</h3><div class="sub">최근 3년(${RECENT.split(' ')[0]}) · ○ = 2019 같은 계절</div>
+      ${how(`오른쪽(빨강)으로 길면 ${s}에 평소보다 많이 오고, 왼쪽(파랑)으로 길면 ${s}에 안 옵니다. ○와 ●가 멀면 코로나 전과 달라진 집단.`)}
+      ${lollipop(pop)}
+      ${dataTable(['집단', ...SEASONS.map(x => x + ' 지수'), ...SEASONS.map(x => x + ' 몫%')], segR.map(it => [it.name, ...SEASONS.map(x => it.index[x]?.toFixed(1)), ...SEASONS.map(x => it.share_pct[x]?.toFixed(1))]))}
+    </div>
+    <div class="card"><h3>집단별 네 계절 모습 (${st.dim})</h3><div class="sub">최근 3년 · 쏠림 큰 순 · 점 = 계절, 회색 띠 길이 = 쏠림(최대 − 최소)</div>
+      ${how('점 네 개가 100 근처에 모여 있으면 사계절 고르게 오는 집단, 띠가 길면 계절을 심하게 타는 집단입니다.')}
+      ${lgSeasons()}
+      ${dotStrip(strip)}
+    </div>
+  </div>
+
+  <h2>3. 외국인 구성의 변화: 크루즈 <small>2024년부터 (크루즈 승객 집계 시작)</small></h2>
+  <div class="grid g2">
+    <div class="card"><h3>외국인 입도객 = 크루즈 + 그 외</h3><div class="sub">계절별 입도객 수 · 막대 위 = 크루즈 몫</div>
+      ${lg([['sw', '크루즈 승객', CRU.cruise], ['sw', '그 외 외국인', CRU.other]])}
+      ${colBars(cr.map(p => ({ season: p.season, year: p.season_year, top: p.cruise_share_pct.toFixed(0) + '%', segs: [
+        { v: p.cruise_passengers, col: CRU.cruise, tip: `${p.season_year} ${p.season}: 크루즈 ${n0(p.cruise_passengers)}명 (${p.cruise_share_pct}%)` },
+        { v: p.foreign_visitors - p.cruise_passengers, col: CRU.other, tip: `${p.season_year} ${p.season}: 그 외 외국인 ${n0(p.foreign_visitors - p.cruise_passengers)}명\n외국인 합계 ${n0(p.foreign_visitors)}명` }] })), { fmt: v => (v / 1e4).toFixed(0) + '만' })}
+    </div>
+    <div class="card"><h3>외국인 1인당 카드 관광 소비</h3><div class="sub">만 원 · 데이터랩 외국인 관광 소비 ÷ 외국인 입도객 · 빈 막대 = 2026.3~ 외국인 소비 집계 급증 구간(비교 주의)</div>
+      ${lg([['sw', '1인당 소비', VT.외국인]])}
+      ${colBars(cr.map(p => ({ season: p.season, year: p.season_year, top: (p.foreign_per_capita_krw / 1e4).toFixed(0), segs: [
+        { v: p.foreign_per_capita_krw, col: VT.외국인, open: p.start_month >= JUMP, tip: `${p.season_year} ${p.season}: 1인당 ${man(p.foreign_per_capita_krw)} · 크루즈 몫 ${p.cruise_share_pct}%${p.start_month >= JUMP ? '\n⚠ 2026.3~ 외국인 소비 집계 급증 구간' : ''}` }] })), { fmt: v => (v / 1e4).toFixed(0) + '만' })}
+      ${dataTable(['계절', '외국인', '크루즈', '몫', '1인당'], cr.map(p => [`${p.season_year} ${p.season}`, n0(p.foreign_visitors), n0(p.cruise_passengers), p.cruise_share_pct + '%', man(p.foreign_per_capita_krw)]))}
+    </div>
+  </div>
+  <div class="caveat"><b>해석할 때 주의</b> · 계절마다 관광객·소비가 달라지는 이유는 날씨 하나가 아닙니다. 축제·방학·연휴, 2020~2022년 코로나, 항공편 공급, 환율 같은 요인이 함께 움직이므로 이 화면의 숫자만으로 원인을 단정하지 않습니다. · 입도객 수 기준입니다. · 2019 겨울(2019.12~2020.02)에는 2020년 2월 코로나 영향이 일부 섞여 있습니다. · 연령은 2019년부터, 크루즈는 2024년부터 집계됩니다. · 숫자가 작은 집단은 몇천 명 차이로도 지수가 크게 움직입니다.<br>출처: 제주관광공사 입도객(목적·형태·연령·크루즈), 한국관광 데이터랩 관광 소비 · API <code>/api/visitors/season/*</code></div>`;
+}
+
+/* ── 무엇에 쓰나 ── */
+function whatPage() {
+  const s = st.season, T = D.str['관광총소비'].filter(p => p.is_complete), lp = last(T, s);
+  const dec = D.dec.items, dS = dec.filter(i => i.season === s), dD = dS.find(i => i.visitor_type === '내국인'), dF = dS.find(i => i.visitor_type === '외국인');
+  const per = D.per.seasons.find(x => x.season === s);
+  const cmp = D.ind[st.vt], R = cmp.recent, B = Object.fromEntries(cmp.base.items.map(i => [i.industry_large, i]));
+  const useB = st.icmp === 'base';
+  const midItems = st.open ? D.mid[st.vt + '|' + st.open] : null;
+  const indRows = [];
+  [...R.items].sort((a, b) => b.spread - a.spread).forEach(it => {
+    const src = useB ? B[it.industry_large] : it; if (!src) return;
+    indRows.push({ name: it.industry_large, idx: SEASONS.map(x => src.index[x]), spread: src.spread, click: true, open: st.open === it.industry_large,
+      tipf: k => `${it.industry_large} · ${SEASONS[k]}\n최근 3년 ${it.index[SEASONS[k]]?.toFixed(0) ?? '—'} / 2019 ${B[it.industry_large]?.index[SEASONS[k]]?.toFixed(0) ?? '—'}\n하루 평균(1년) ${eok(it.avg_daily_krw)}` });
+    if (st.open === it.industry_large) (midItems || []).forEach(m => indRows.push({ name: m.industry_mid, child: true, flag: !m.reliable, idx: SEASONS.map(x => m.index[x]), spread: m.spread,
+      tipf: k => `${m.industry_mid} · ${SEASONS[k]}: 지수 ${m.index[SEASONS[k]]?.toFixed(0)}\n하루 평균 ${eok(m.daily_avg_krw[SEASONS[k]] || 0)}${m.reliable ? '' : '\n* 하루 평균 1천만 원 미만 — 출렁임 큼'}` }));
+  });
+  const conRows = [...D.con.items].sort((a, b) => b.spread - a.spread).map(it => ({ name: it.consumer_type, idx: SEASONS.map(x => it.index[x]), spread: it.spread,
+    tipf: k => `${it.consumer_type} · ${SEASONS[k]}: 지수 ${it.index[SEASONS[k]].toFixed(0)}\n하루 평균 ${eok(it.daily_avg_krw[SEASONS[k]])}` }));
+  const res = D.con.items.find(i => i.consumer_type === '도민'), fT = D.con.items.find(i => i.consumer_type === '외국인 관광객');
+  const topSk = [...R.items].sort((a, b) => b.spread - a.spread)[0];
+  const strP = D.str[st.ind];
+  const yrs = strP ? [...new Set(strP.filter(p => p.share_pct != null).map(p => p.season_year))] : [];
+  const sly = yrs.filter(y => y <= 2025).at(-1);
+  const sumD = dec.filter(i => i.visitor_type === '내국인'), sumF = dec.filter(i => i.visitor_type === '외국인');
+  const negD = sumD.filter(i => i.real_spending_change_pct < -1).map(i => i.season), posF = sumF.filter(i => i.real_spending_change_pct > 1).map(i => i.season);
+  const fSum = dec.find(i => i.visitor_type === '외국인' && i.season === '여름');
+  // 폭포 두 장은 같은 눈금
+  const wv = dS.flatMap(x => [0, x.visitors_change_pct, x.spending_change_pct, x.real_spending_change_pct]);
+  const wt = nice(Math.min(...wv) - 6, Math.max(...wv) + 8, 5), wdom = [Math.min(wt[0], Math.min(...wv) - 6), Math.max(wt.at(-1), Math.max(...wv) + 8)];
+  const indDom = (() => { const v = [...R.items.flatMap(it => SEASONS.map(x => it.index[x])), ...Object.values(B).flatMap(it => SEASONS.map(x => it.index[x])), ...D.con.items.flatMap(it => SEASONS.map(x => it.index[x]))].filter(x => x != null); return [Math.min(...v), Math.max(...v)]; })();
+  const strGet = (y, se) => strP?.find(x => x.season_year === y && x.season === se);
+
+  return `
+  <h1>무엇에 쓰나</h1>
+  <p class="lead">계절마다 어느 업종에 돈이 몰리고, 코로나 전(2019)과 비교해 관광 소비가 실제로 늘었는지 — 사람 수·1인당 소비·물가로 나눠 봅니다.</p>
+  <div class="how"><b>원인은 하나가 아닙니다</b> · 날씨 외에 축제·방학·연휴, 코로나(2020~2022), 항공편·환율도 함께 봐 주세요. 자세한 내용은 맨 아래 “해석할 때 주의”.</div>
+  ${aiPanel()}
+
+  <h2>${s} 한눈에 <small>가장 최근 완전한 ${s}: ${lp ? `${lp.season_year} ${s} (${rng(lp)})` : '—'}</small></h2>
+  <div class="grid g4">
+    ${tile(`${s} 하루 평균 관광 소비`, lp ? eok(lp.daily_avg_krw) : '—', `내·외국인 카드 · 2019 대비 <span class="${cls(lp?.vs_2019_pct)}">${p1(lp?.vs_2019_pct)}</span> · 전년 대비 <span class="${cls(lp?.yoy_pct)}">${p1(lp?.yoy_pct)}</span>`)}
+    ${tile(`${s} 내국인 소비, 물가 반영`, dD ? p1(dD.real_spending_change_pct) : '—', `${D.dec.base_year}→${D.dec.target_year} · 명목 ${p1(dD?.spending_change_pct)} · 외식 물가 ${p1(dD?.price_change_pct)}`)}
+    ${tile(`${s} 1인당 관광 소비`, per ? `${man(per.domestic_krw)}` : '—', per ? `내국인 · 외국인 ${man(per.foreign_krw)} (최근 3년 평균)` : '')}
+    ${tile(`${s}에 가장 몰리는 업종 (${st.vt})`, [...R.items].sort((a, b) => b.index[s] - a.index[s])[0].industry_large, `계절 지수 ${[...R.items].sort((a, b) => b.index[s] - a.index[s])[0].index[s].toFixed(0)} (평소 = 100)`)}
+  </div>
+
+  <h2>1. 관광 소비, 실제로 늘었나 <small>${D.dec.base_year} → ${D.dec.target_year} 같은 계절 비교 · 물가 = 제주 외식 메뉴 8개 평균 가격(근사치)</small></h2>
+  ${how(`왼쪽부터 쌓아 갑니다: 사람이 늘어난 몫 + 1인당 씀씀이가 변한 몫 = 카드 매출 변화(회색). 여기서 물가 오른 몫을 빼면 실제 변화(검정)입니다.`)}
+  <div class="grid g2">
+    ${[['내국인', dD], ['외국인', dF]].map(([vt, x]) => `<div class="card"><h3>${s} 관광 소비 변화 — ${vt}</h3><div class="sub">${x ? `${x.base_range} → ${x.target_range} · 막대를 가리키면 근거` : ''}</div>
+      ${lg([['sw', '늘린 요인', POS], ['sw', '줄인 요인', NEG], ['sw', '명목 합계', '#9a9a9a'], ['sw', '실질 합계', '#191919']])}
+      ${x ? waterfall(x, { dom: wdom }) : '—'}</div>`).join('')}
+  </div>
+  <div class="grid g2" style="margin-top:14px">
+    <div class="card"><h3>계절별 소비 변화: 명목 → 물가 반영</h3><div class="sub">${D.dec.base_year} → ${D.dec.target_year} · 0 왼쪽 = 2019보다 줄어듦</div>
+      ${lg([['ring', '명목 (카드 결제액 그대로)'], ['dot', '물가 반영: 2019보다 늘어남', POS], ['dot', '줄어듦', NEG]])}
+      ${dumbbell(SEASONS.flatMap((x, k) => ['내국인', '외국인'].map((vt, m) => { const i = dec.find(d => d.season === x && d.visitor_type === vt); return i ? { label: `${x} · ${vt}`, a: i.spending_change_pct, b: i.real_spending_change_pct, strong: x === s, sep: k > 0 && m === 0, tip: `${x} ${vt}\n명목 ${p1(i.spending_change_pct)} → 물가 반영 ${p1(i.real_spending_change_pct)}\n입도객 ${p1(i.visitors_change_pct)} · 1인당 ${p1(i.per_capita_change_pct)}` } : null; }).filter(Boolean)))}
+      ${dataTable(['계절·구분', '소비', '입도객', '1인당', '물가', '1인당(실질)', '소비(실질)'], dec.map(i => [`${i.season} ${i.visitor_type}`, p1(i.spending_change_pct), p1(i.visitors_change_pct), p1(i.per_capita_change_pct), p1(i.price_change_pct), p1(i.real_per_capita_change_pct), p1(i.real_spending_change_pct)]))}
+    </div>
+    <div class="card"><h3>1인당 관광 소비, 계절별</h3><div class="sub">최근 3년 계절 평균 · 만 원 · 카드 소비 ÷ 입도객</div>
+      ${how('많이 오는 계절과 1인당 많이 쓰는 계절은 다릅니다. 막대가 높은 계절이 “객단가” 성수기.')}
+      ${lg([['sw', '내국인', VT.내국인], ['sw', '외국인', VT.외국인]])}
+      ${groupBars(SEASONS.map(x => ({ label: x, col: SHEX[x], sel: x === s })), [['내국인', 'domestic_krw'], ['외국인', 'foreign_krw']].map(([vt, k]) => ({ name: vt, col: VT[vt], vals: D.per.seasons.map(p => ({ v: p[k] / 1e4, tip: `${vt} · ${p.season}: 1인당 ${man(p[k])}` })) })), { fmt: v => v.toFixed(0), unit: '만', h: 260 })}
+    </div>
+  </div>
+
+  <h2>2. 계절별 소비, 해마다 <small>업종 선택 · 내·외국인 합계 · 명목 금액</small></h2>
+  ${tabs('ind', C4.map(x => [x, x]), st.ind)}
+  <div class="grid g2">
+    <div class="card"><h3>1년 소비 중 계절별 몫 — ${st.ind}</h3><div class="sub">${sly ?? ''} 계절연도 · 비교 표식 = 2019</div>
+      ${how('25% 점선보다 높으면 그 업종의 성수기. 표식(2019)보다 막대가 높아졌으면 그 계절 비중이 커진 것.')}
+      ${lg([['mk', '2019'], ['dash', '25% = 고르게']])}
+      ${strP && sly ? groupBars(SEASONS.map(x => ({ label: x, col: SHEX[x], sel: x === s })), [{ name: st.ind, col: '#999', vals: SEASONS.map(x => ({ v: strGet(sly, x)?.share_pct, m: strGet(2019, x)?.share_pct, col: SHEX[x], tip: `${st.ind} · ${sly} ${x}: ${strGet(sly, x)?.share_pct}% · 하루 ${eok(strGet(sly, x)?.daily_avg_krw || 0)}\n2019: ${strGet(2019, x)?.share_pct}%` })) }], { ref: 25, unit: '%' }) : '<p>불러오는 중…</p>'}
+      ${strP ? dataTable(['계절연도', ...SEASONS.map(x => x + ' 몫')], yrs.map(y => [y, ...SEASONS.map(x => (strGet(y, x)?.share_pct ?? '—') + '%')])) : ''}
+    </div>
+    <div class="card"><h3>계절별 하루 평균 관광 소비 — ${st.ind}</h3><div class="sub">억 원/일 · 네 칸 같은 눈금 · 빈 막대 = 일부 달만, 또는 2026.3~ 외국인 소비 집계 급증 구간</div>
+      ${how('점선(2019)보다 높아도 물가(외식 +28%)를 감안하면 실제로는 제자리일 수 있습니다. 위 1번과 함께 보세요.')}
+      ${strP ? multiples([...new Set(strP.map(p => p.season_year))], (y, se) => { const p = strGet(y, se); return p ? { v: p.daily_avg_krw / 1e8, open: !p.is_complete || p.start_month >= JUMP, tip: `${y} ${se} (${rng(p)}): 하루 ${eok(p.daily_avg_krw)}${p.vs_2019_pct != null ? `\n2019 대비 ${p1(p.vs_2019_pct)}` : ''}${p.start_month >= JUMP ? '\n⚠ 2026.3~ 외국인 소비 집계 급증 구간' : ''}` } : null; }, { fmt: v => v.toFixed(0) }) : ''}
+    </div>
+  </div>
+
+  <h2>3. 계절마다 어디에 쓰나 <small>업종별 계절 지수 · 그 업종의 1년 평균 = 100</small></h2>
+  ${how('한 줄 = 한 업종. 점 네 개(계절)가 100 근처에 모이면 사계절 장사, 회색 띠가 길면 계절을 심하게 타는 업종입니다. 두 그림은 같은 눈금입니다.')}
+  ${lgSeasons()}
+  <div class="grid g2">
+    <div class="card"><h3>업종별 네 계절 모습 — ${st.vt}</h3><div class="sub">쏠림 큰 순 · 업종 이름을 누르면 중분류 · * = 하루 평균 1천만 원 미만(출렁임 큼)</div>
+      ${tabs('vt', [['내국인', '내국인'], ['외국인', '외국인']], st.vt)}
+      ${tabs('icmp', [['recent', '최근 3년'], ['base', '2019 (코로나 전)']], st.icmp)}
+      ${dotStrip(indRows, { L: 150, dom: indDom })}
+      ${st.open && !midItems ? '<p class="src">중분류 불러오는 중…</p>' : ''}
+    </div>
+    <div class="card"><h3>관광객 vs 도민</h3><div class="sub">BC카드 소비자 유형별 계절 지수 · 최근 3년 (BC카드는 2020년부터라 2019 비교 없음)</div>
+      ${dotStrip(conRows, { L: 150, dom: indDom })}
+      <div class="src">도민의 점 네 개는 거의 한 점으로 겹칩니다 — 계절을 만드는 건 관광객입니다.</div>
+    </div>
+  </div>
+
+  <div class="caveat"><b>해석할 때 주의</b> · 계절마다 관광객·소비가 달라지는 이유는 날씨 하나가 아닙니다. 축제·방학·연휴, 2020~2022년 코로나, 항공편 공급, 환율 같은 요인이 함께 움직이므로 이 화면의 숫자만으로 원인을 단정하지 않습니다. · 금액은 카드 결제 기준 명목값입니다(현금·일부 해외카드 제외). · '물가 반영'은 제주 외식 메뉴 8개 평균 가격으로 나눈 근사치이며 숙박·교통 물가는 반영하지 못합니다. · 2019 겨울(2019.12~2020.02)에는 코로나 초기 영향이 섞여 있습니다. · 데이터랩 외국인 소비는 2026년 3월부터 전월의 약 1.8배로 뛰었는데(같은 기간 입도객 1.2배) 집계 기준 변화일 수 있어, 비교 기준 해는 2025 계절연도(2025.03~2026.02)까지로 잡았습니다.<br>출처: 한국관광 데이터랩 업종별 관광 소비(2018~), BC카드 소비자 유형별 소비(2020~), 제주관광공사 외식 가격·입도객 · API <code>/api/spending/season/*</code></div>`;
+}
+
+/* ── AI 인사이트 ── */
+// 질문 버튼: 고른 계절에 맞춰 문구가 바뀜 (전년 비교 · 튀는 값 설명 · 추천 업종 · 비수기 전략)
+const AIQ = {
+  who: s => [`${s} 입도객, 전년 같은 계절보다 어떻게 달라졌나?`, `${s}에 몰리거나 빠지는 집단은 왜 그럴까?`, `${s}에 어떤 집단을 겨냥해 마케팅하면 좋을까?`, '비수기 계절 관광객을 늘리려면?', '크루즈 증가가 의미하는 것은?'],
+  what: s => [`${s}에 추천할 업종과 전략은?`, `${s} 관광 소비, 전년 같은 계절보다 어떻게 달라졌나?`, '물가를 빼면 실제로 성장했나?', '비수기 지원이 필요한 업종은?', '비수기 소비를 늘릴 방법은?'],
+};
+const AI = {}; // key: tab|season|question → {loading, result, is_mock, facts, error}
+const aiKey = q => `${st.tab}|${st.season}|${q || ''}`;
+async function askAI(q) {
+  const k = aiKey(q); st.aiLast = k;
+  AI[k] = { loading: true }; render();
+  const o = { tab: st.tab, season: st.season, question: q || null };
+  try {
+    const r = await fetch(API + '/api/insights/season' + q_(o));
+    const d = await r.json();
+    if (r.ok) AI[k] = { result: d.result, is_mock: d.is_mock, facts: d.facts };
+    else {
+      const pv = await fetch(API + '/api/insights/season' + q_({ ...o, preview: true })).then(x => x.json()).catch(() => ({}));
+      AI[k] = { error: d.detail || `오류 ${r.status}`, facts: pv.facts };
+    }
+  } catch (e) { AI[k] = { error: 'API 서버에 연결하지 못했습니다.' }; }
+  render();
+}
+const q_ = o => q(o);
+const hx = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function aiPanel() {
+  const tabName = st.tab === 'who' ? '누가 오나' : '무엇에 쓰나';
+  const cur = st.aiLast && st.aiLast.startsWith(`${st.tab}|${st.season}|`) ? AI[st.aiLast] : null;
+  const qText = cur ? st.aiLast.split('|').slice(2).join('|') : '';
+  const li = a => a && a.length ? `<ul>${a.map(x => `<li>${hx(x)}</li>`).join('')}</ul>` : '<p style="color:#8a8a8a">—</p>';
+  let body = `<div class="empty">버튼을 누르면 이 화면의 ${st.season} 집계값(계절 지수·2019 비교·소비 분해 등)을 AI가 읽고 핵심과 할 일을 정리합니다. 원본 데이터는 보내지 않습니다.</div>`;
+  if (cur?.loading) body = `<div class="empty"><span class="spin"></span> AI가 ${st.season} 데이터를 읽는 중… (최대 1분)</div>`;
+  else if (cur?.error) body = `<div class="msg"><b>AI 해설을 받지 못했습니다.</b> ${hx(cur.error)}</div>`;
+  else if (cur?.result) body = `<div class="res">
+      <div><h4>핵심 ${qText ? `<span class="badge">Q. ${hx(qText)}</span>` : ''} ${cur.is_mock ? '<span class="badge">MOCK 응답</span>' : ''}</h4><p>${hx(cur.result.summary)}</p></div>
+      <div><h4>주의할 점</h4>${li(cur.result.risks)}</div>
+      <div><h4>지자체·관광공사 제안</h4>${li(cur.result.actions)}</div></div>`;
+  if (cur?.facts) body += `<details><summary>AI에게 보낸 근거 숫자 ${cur.facts.length}줄</summary><pre>${cur.facts.map(f => '· ' + hx(f)).join('\n')}</pre></details>`;
+  return `<div class="ai">
+    <div class="top"><span class="ttl"><i>✦</i> AI 인사이트 <small>${st.season} · ${tabName}</small></span>
+      <form id="aiForm"><input id="aiQ" maxlength="200" placeholder="질문 입력 (비워 두면 기본 해설)" value="${esc(st.aiInput || '')}"><button class="go" ${cur?.loading ? 'disabled' : ''}>인사이트 생성</button></form></div>
+    <div class="chips">${AIQ[st.tab](st.season).map(x => `<button data-aiq="${esc(x)}" ${cur?.loading ? 'disabled' : ''}>${x}</button>`).join('')}</div>
+    ${body}</div>`;
+}
+
+/* ── 그리기 · 이벤트 ── */
+function render() {
+  document.getElementById('nav').innerHTML = [['who', '누가 오나'], ['what', '무엇에 쓰나']].map(([v, t]) => `<button class="${st.tab === v ? 'on' : ''}" data-tab="${v}">${t}</button>`).join('');
+  document.getElementById('seasonSeg').innerHTML = SEASONS.map(x => `<button class="${x === st.season ? 'on' : ''}" data-season="${x}"><i class="dot" style="background:${SCOL[x]}"></i>${x}</button>`).join('');
+  if (!D.vtr) return;
+  document.getElementById('main').innerHTML = st.tab === 'who' ? whoPage() : whatPage();
+}
+const after = pr => pr.then(render).catch(e => console.error(e));
+document.addEventListener('click', e => {
+  const aq = e.target.closest('[data-aiq]'); if (aq) { st.aiInput = aq.dataset.aiq; askAI(aq.dataset.aiq); return; }
+  const t = e.target.closest('[data-tab],[data-season],[data-k],[data-large]'); if (!t) return;
+  if (t.dataset.tab) { st.tab = t.dataset.tab; history.replaceState(null, '', location.search + '#' + st.tab); scrollTo(0, 0); }
+  else if (t.dataset.season) { st.season = t.dataset.season; }
+  else if (t.dataset.large) { st.open = st.open === t.dataset.large ? null : t.dataset.large; if (st.open) after(loadMid(st.vt, st.open)); }
+  else { st[t.dataset.k] = t.dataset.v; if (t.dataset.k === 'ind') after(loadStr(st.ind)); if (t.dataset.k === 'vt' && st.open) after(loadMid(st.vt, st.open)); }
+  render();
+});
+document.addEventListener('submit', e => { if (e.target.id !== 'aiForm') return; e.preventDefault(); st.aiInput = document.getElementById('aiQ').value.trim(); askAI(st.aiInput); });
+document.addEventListener('input', e => { if (e.target.id === 'aiQ') st.aiInput = e.target.value; });
+const tip = document.getElementById('tip');
+document.addEventListener('mousemove', e => {
+  const h = e.target.closest('[data-tip]');
+  if (!h) { tip.style.display = 'none'; return; }
+  tip.innerHTML = h.dataset.tip.replace(/\n/g, '<br>');
+  tip.style.display = 'block';
+  const x = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8), y = e.clientY + 16 + tip.offsetHeight > innerHeight ? e.clientY - tip.offsetHeight - 10 : e.clientY + 16;
+  tip.style.left = x + 'px'; tip.style.top = y + 'px';
+});
+st.tab = location.hash.slice(1) === 'what' ? 'what' : 'who';
+render();
+document.getElementById('status').innerHTML = '<i class="dot" style="background:#bbb"></i>불러오는 중';
+loadAll().then(() => { document.getElementById('status').innerHTML = `<i class="dot" style="background:#0aac23"></i>API 연결됨`; render(); })
+  .catch(e => { document.getElementById('status').innerHTML = `<i class="dot" style="background:#dc3c3d"></i>API 연결 안 됨`;
+    document.getElementById('main').innerHTML = `<div class="err"><b>API 서버에 연결하지 못했습니다.</b><br>저장소 폴더에서 <code>uvicorn app.main:app --app-dir backend</code> 를 실행한 뒤 새로고침하세요. 다른 PC 서버는 주소 뒤에 <code>?api=http://IP:8000</code>.<br><small>${e.message}</small></div>`; });
+</script>
+</body>
+</html>

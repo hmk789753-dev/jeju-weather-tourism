@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>누게 오맨 — 제주 계절별 관광현황</title>
+<link rel="icon" href="assets/img/logo.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@500;600&display=swap" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" rel="stylesheet">
+<link rel="stylesheet" href="assets/css/base.css">
+<link rel="stylesheet" href="assets/css/sub.css">
+<link rel="stylesheet" href="assets/css/charts.css">
+</head>
+<body data-page="who">
+<div class="stage intro" id="stage">
+  <!-- 계절 배경: 오늘 날짜의 계절이 기본 (assets/js/common.js) -->
+  <div class="bg" data-s="spring" role="img" aria-label="유채꽃밭 너머 산방산"></div>
+  <div class="bg" data-s="summer" role="img" aria-label="맑은 바다와 등대가 있는 제주 해안"></div>
+  <div class="bg" data-s="autumn" role="img" aria-label="억새 들판 위로 지는 노을과 오름"></div>
+  <div class="bg" data-s="winter" role="img" aria-label="눈 덮인 한라산"></div>
+  <div class="veil"></div>
+
+  <div class="ui">
+    <!-- 상단 바: 로고 · 계절 선택 · 페이지 메뉴 (모든 페이지 동일) -->
+    <header class="header">
+      <a class="brand" href="index.html" data-keep-season aria-label="메인 대시보드로">
+        <img class="logo" src="assets/img/logo.svg" alt="제주 계절 관광 로고">
+        <div>
+          <span class="hello" id="periodLabel">2018.01 – 2026.10 · 월별 자료</span>
+          <span class="who">제주 계절별 관광현황</span>
+        </div>
+      </a>
+      <div class="tools">
+        <div class="seg" role="group" aria-label="계절 선택">
+          <button type="button" data-season="spring" aria-pressed="false"><svg class="ic"><use href="#i-spring"/></svg>봄</button>
+          <button type="button" data-season="summer" aria-pressed="false"><svg class="ic"><use href="#i-sun"/></svg>여름</button>
+          <button type="button" data-season="autumn" aria-pressed="false"><svg class="ic"><use href="#i-leaf"/></svg>가을</button>
+          <button type="button" data-season="winter" aria-pressed="false"><svg class="ic"><use href="#i-snow"/></svg>겨울</button>
+        </div>
+      </div>
+      <nav class="toolbar" aria-label="페이지 이동">
+        <div class="nav">
+          <a href="when.html" data-page="when" data-keep-season title="언제 왐서 · 언제 왔는지"><svg class="ic"><use href="#i-cal"/></svg><span>언제 왐서</span></a>
+          <a href="who.html" data-page="who" data-keep-season title="누게 오맨 · 누가 왔는지"><svg class="ic"><use href="#i-users"/></svg><span>누게 오맨</span></a>
+          <a href="spend.html" data-page="spend" data-keep-season title="뭐에 쓰젠 · 어디에 썼는지"><svg class="ic"><use href="#i-wallet"/></svg><span>뭐에 쓰젠</span></a>
+          <a href="where.html" data-page="where" data-keep-season title="어디 감나 · 어디로 가는지"><svg class="ic"><use href="#i-pin"/></svg><span>어디 감나</span></a>
+        </div>
+      </nav>
+    </header>
+
+    <!-- 페이지 제목 -->
+    <section class="page-head">
+      <div>
+        <span class="chip sheen"><i></i><span id="pageChip"></span></span>
+        <h1>누게 오맨?</h1>
+        <p>계절마다 누가 제주에 오는지, 내국인·외국인과 방문 목적별로 봅니다.</p>
+      </div>
+      <div class="page-meta">자료 기간 2018.01.01 – 2026.10.31<br>월별 자료 · 계절 버튼으로 기준 변경</div>
+    </section>
+
+    <!-- 큰 유리 박스 1개 + 안쪽 섹션: assets/js/pages/who.js 에서 구성 -->
+    <div class="panel card sheen"><div class="tiles" id="tiles"></div></div>
+    <p class="sub-foot">데이터를 불러오는 중…</p>
+
+  </div>
+</div>
+<script src="assets/js/icons.js"></script>
+<script src="assets/js/data.js"></script>
+<script src="assets/js/common.js"></script>
+<script src="assets/js/api.js"></script>
+<script src="assets/js/sub.js"></script>
+<script src="assets/js/charts.js"></script>
+<script src="assets/js/pages/who.js"></script>
+</body>
+</html>

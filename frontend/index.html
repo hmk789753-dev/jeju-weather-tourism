@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>제주 계절별 관광현황</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- 상단: 제목 + 계절 선택 -->
+  <header class="topbar">
+    <div>
+      <h1>제주 계절별 관광현황</h1>
+      <p class="muted small">2021~2025년 평균 · 날씨 값은 DB 연결 후 표시</p>
+    </div>
+    <nav class="season-tabs" aria-label="계절 선택">
+      <button class="season-btn" data-season="봄">봄</button>
+      <button class="season-btn" data-season="여름">여름</button>
+      <button class="season-btn" data-season="가을">가을</button>
+      <button class="season-btn" data-season="겨울">겨울</button>
+    </nav>
+  </header>
+
+  <main class="page">
+    <!-- 1. KPI 카드 4개 -->
+    <section class="kpi-row">
+      <div class="card kpi">
+        <span class="muted small"><span class="js-season-name"></span> 월평균 입도객</span>
+        <strong id="kpi-visitors"></strong>
+        <span class="small">연평균 대비 <b id="kpi-vs-avg"></b></span>
+      </div>
+      <div class="card kpi">
+        <span class="muted small">외국인 비율</span>
+        <strong id="kpi-foreign"></strong>
+        <span class="small">월평균 <b id="kpi-foreign-n"></b>명</span>
+      </div>
+      <div class="card kpi">
+        <span class="muted small">연안 지역 방문객</span>
+        <strong id="kpi-coastal"></strong>
+        <span class="small">비연안 <b id="kpi-inland"></b></span>
+      </div>
+      <div class="card kpi">
+        <span class="muted small">인기 관광지 1위</span>
+        <strong id="kpi-top1"></strong>
+        <span class="small">검색 비중 <b id="kpi-top1-pct"></b></span>
+      </div>
+    </section>
+
+    <!-- 2. 날씨 | 지도 | 관광 정보 -->
+    <section class="main-grid">
+      <div class="card">
+        <h2><span class="js-season-name"></span> 날씨</h2>
+        <div id="weather-grid" class="weather-grid"></div>
+        <p class="small muted">월별 평균기온 (예시 막대)</p>
+        <div id="temp-bars" class="mini-chart"></div>
+        <p id="weather-note" class="note small"></p>
+      </div>
+
+      <div class="card">
+        <h2>지도 <span class="muted small">관측소 · 인기 관광지</span></h2>
+        <div id="map" class="map">
+          <!-- 제주도 윤곽 (대략적인 모양, 카카오맵 연결 전 임시) -->
+          <svg class="island" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+            <path d="M4,68 L9,50 L20,36 L35,25 L50,19 L64,12 L80,18 L96,31 L97,41 L89,56 L74,70 L56,83 L38,84 L22,79 L9,75 Z" />
+          </svg>
+        </div>
+        <div class="legend small muted">
+          <span><i class="dot station-dot"></i>기상 관측소</span>
+          <span><i class="dot spot-dot"></i>인기 관광지</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2><span class="js-season-name"></span> 인기 관광지 Top 5</h2>
+        <ol id="spot-list" class="spot-list"></ol>
+
+        <h3>연안 vs 비연안 <span class="muted small">(월평균)</span></h3>
+        <div class="hbar">
+          <span>연안</span>
+          <div class="track"><div id="bar-coastal" class="fill"></div></div>
+          <b id="val-coastal"></b>
+        </div>
+        <div class="hbar">
+          <span>비연안</span>
+          <div class="track"><div id="bar-inland" class="fill inland"></div></div>
+          <b id="val-inland"></b>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. 월별 입도객 -->
+    <section class="card">
+      <h2>월별 입도객 <span class="muted small">(만 명, 2021~2025 평균 · <span class="js-season-name"></span> 강조)</span></h2>
+      <div id="month-chart" class="month-chart"></div>
+    </section>
+  </main>
+
+  <script src="main.js"></script>
+</body>
+</html>
