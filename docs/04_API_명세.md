@@ -179,9 +179,9 @@
 |---|---|
 | 담당 | 김경철 |
 | Method / URL | `GET /api/visitors/season/segments` |
-| 설명 | 국가·방문 목적·여행 형태·연령·성별·내외국인별 계절 지수와 그 계절 안의 몫(`share_pct`). 쏠림 지수 큰 순 |
-| 요청 파라미터 | `dim`(`country`·`purpose`·`travel_type`·`age`·`gender`·`visitor_type`, 기본 `country`), `start`, `end` |
-| 사용 테이블 | `ijto_foreign_visitor_country_monthly`, `ijto_domestic_visitor_purpose_monthly`, `ijto_domestic_visitor_type_monthly`, `ijto_visitor_gender_age_monthly`(2019~), `visitor_island_monthly` |
+| 설명 | 국가·방문 목적·여행 형태·연령·성별·내외국인·내국인 출발 권역별 계절 지수와 그 계절 안의 몫(`share_pct`). 쏠림 지수 큰 순. `origin`은 시도 이름 변경(전북특별자치도 2024, 전남광주통합특별시 2026-07)에 흔들리지 않게 6개 권역(수도권·충청권·호남권·대구·경북·부산·울산·경남·강원)으로 묶음. 통신 기반 방문 건수라 사람 수가 아니므로 `share_pct`·`index`로만 쓸 것 |
+| 요청 파라미터 | `dim`(`country`·`purpose`·`travel_type`·`age`·`gender`·`visitor_type`·`origin`, 기본 `country`), `start`, `end` |
+| 사용 테이블 | `ijto_foreign_visitor_country_monthly`, `ijto_domestic_visitor_purpose_monthly`, `ijto_domestic_visitor_type_monthly`, `ijto_visitor_gender_age_monthly`(2019~), `visitor_island_monthly`, `ijto_visitor_origin_sigungu_monthly`(2019~) |
 
 ```json
 { "dim": "country", "start": "2023-03", "end": "2026-02", "months_per_season": { "봄": 9, "여름": 9, "가을": 9, "겨울": 9 },
@@ -277,7 +277,7 @@
 |---|---|
 | 담당 | 김경철 |
 | Method / URL | `GET /api/insights/season` |
-| 설명 | 선택한 계절의 집계값(계절 지수·2019 비교·소비 분해·크루즈)을 숫자 요약(`facts`)으로 만들어 교육용 AI 서버에 해설을 요청. 원본 행은 보내지 않음. 호출·응답 정리는 팀 공통 `ai_client`·`insights.answer` 재사용 |
+| 설명 | 선택한 계절의 집계값을 숫자 요약(`facts`)으로 만들어 교육용 AI 서버에 해설을 요청. `who`는 누게 오맨 화면과 같은 기준·순서(① 국적 최근 완료 계절 vs 전년 같은 계절·출발 권역 비중 ② 전년 대비·2018년 이후 월별 추이·코로나 기간 최저 ③ 방문 목적·여행 형태·연령 비중), `what`은 계절 지수·소비 분해. 원본 행은 보내지 않음. 호출·응답 정리는 팀 공통 `ai_client`·`insights.answer` 재사용 |
 | 요청 파라미터 | `tab`(who·what), `season`(봄·여름·가을·겨울), `question`(선택, 200자 이내), `preview`(true 면 AI 없이 근거 숫자와 프롬프트만) |
 | 응답 | 공통 인사이트 형식(`topic`, `params`, `data`, `prompt`, `result{summary, risks, actions, parsed}`, `is_mock`) + `facts`(AI에게 보낸 근거 숫자 줄) |
 | 오류 | `.env`의 `AI_TEAM_TOKEN`이 비면 503, AI 서버 연결 실패·토큰 오류는 502 |

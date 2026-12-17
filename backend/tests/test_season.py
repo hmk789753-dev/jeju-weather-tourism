@@ -26,7 +26,7 @@ def test_season_year_rule():
     assert season_range(2025, "가을") == ("2025-09", "2025-11")
 
 
-@pytest.mark.parametrize("dim", ["country", "purpose", "travel_type", "age", "gender", "visitor_type"])
+@pytest.mark.parametrize("dim", ["country", "purpose", "travel_type", "age", "gender", "visitor_type", "origin"])
 def test_segments(dim):
     r = client.get("/api/visitors/season/segments", params={"dim": dim})
     assert r.status_code == 200, r.text
@@ -47,6 +47,18 @@ def test_segments_findings():
     assert by["교육여행"]["index"]["겨울"] < 10
     jp = {i["name"]: i for i in client.get("/api/visitors/season/segments").json()["items"]}["일본"]
     assert jp["peak_season"] == "가을" and jp["low_season"] == "겨울"
+
+
+def test_segments_origin():
+    """출발 권역은 시도 이름이 바뀌어도 6개 권역으로만 묶이고(기타 없음), 수도권이 가장 큼."""
+    for start, end in [("2019-03", "2020-02"), ("2025-03", "2026-02")]:  # 2026-07 전남광주통합특별시 이전·이후 모두
+        items = client.get("/api/visitors/season/segments", params={"dim": "origin", "start": start, "end": end}).json()["items"]
+        names = {i["name"] for i in items}
+        assert names == {"수도권", "충청권", "호남권", "대구·경북", "부산·울산·경남", "강원"}
+        top = max(items, key=lambda i: i["share_pct"]["겨울"])
+        assert top["name"] == "수도권"
+    items = client.get("/api/visitors/season/segments", params={"dim": "origin", "start": "2026-03", "end": "2026-08"}).json()["items"]
+    assert "기타" not in {i["name"] for i in items}
 
 
 @pytest.mark.parametrize("params", [{"start": "2023-04"}, {"end": "2026-01"}, {"start": "2026-03", "end": "2023-02"}])
@@ -138,6 +150,17 @@ def test_season_insight_preview():
         assert "[근거 데이터: 집계값]" in d["prompt"] and "JSON" in d["prompt"]
     r = client.get("/api/insights/season", params={"tab": "who", "season": "여름", "question": "여름 외국인 유치 방안?", "preview": "true"})
     assert "여름 외국인 유치 방안?" in r.json()["prompt"]
+
+
+def test_who_insight_matches_screen():
+    """누게 오맨 AI 근거 = 화면 기준: 전년 대비 · 월별 추이 · 비중 % · 국적 최근 계절 vs 전년 (코로나 전 비교 없음)."""
+    d = client.get("/api/insights/season", params={"tab": "who", "season": "겨울", "preview": "true"}).json()
+    text = "\n".join(d["facts"])
+    assert "전년" in text and "2018년 같은 달" in text and "코로나 기간" in text
+    assert "(2024 " in text and "2025 겨울" in text and "비중(최근 3년, 큰 순)" in text  # 겨울 최근 완료 = 2025 겨울
+    assert "코로나 전" not in text and "2019 대비" not in text and "지수" not in text
+    assert [f[0] for f in d["facts"][1:]] == sorted(f[0] for f in d["facts"][1:])  # ①②③ 화면 순서
+    assert "① 어디서 오나" in d["prompt"] and "코로나 전(2019) 대비 비율은 쓰지 마" in d["prompt"]
 
 
 def test_season_insight_needs_token(monkeypatch):
