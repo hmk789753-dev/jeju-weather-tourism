@@ -158,6 +158,9 @@ def build(page, logo, sd, day):
             for f in ['season_sd.js', 'season_sd3.js']:
                 if sd and (sd / f).exists():
                     pre += f'<script>\n{js((sd / f).read_text(encoding="utf-8"))}\n</script>\n'
+            if page == 'where':   # 제주 해안선 (GitHub 에 있는 공개 경계 파일)
+                coast = 'assets/js/pages/jeju_coast.js'
+                pre += f'<script>\n{js((ROOT / coast).read_text(encoding="utf-8"))}\n</script>\n'
             kit = 'assets/js/pages/season_kit.js'
             pre += f'<script>\n{js(patch_js(kit, (ROOT / kit).read_text(encoding="utf-8"), page, day))}\n</script>\n'
         return pre + f'<script>\n{js(t)}\n</script>'

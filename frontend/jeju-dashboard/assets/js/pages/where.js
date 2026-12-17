@@ -17,7 +17,7 @@
    ───────────────────────────────────────────────────────────── */
 (function () {
   const dir = document.currentScript.src.replace(/[^/]*$/, '');
-  const files = ['season_sd.js', 'season_sd3.js', 'season_kit.js'];
+  const files = ['jeju_coast.js', 'season_sd.js', 'season_sd3.js', 'season_kit.js'];
   (function next(i) {
     if (i === files.length) return start();
     const s = document.createElement('script');
@@ -84,7 +84,7 @@
       };
       let g = '';
       if (W.coast) g += `<path d="${smooth(W.coast)}" fill="rgba(255,255,255,.13)" stroke="#fff" stroke-width="1.4" stroke-linejoin="round"/>`;
-      else g += tx(MAPW / 2, 16, '해안선 모양 파일(season_sd.js · 로컬 전용)이 없어 섬 윤곽 없이 표시해요', 'middle', 'fill:rgba(255,255,255,.75);font-size:10px');
+      else g += tx(MAPW / 2, 16, '해안선 파일(jeju_coast.js)을 불러오지 못해 섬 윤곽 없이 표시해요', 'middle', 'fill:rgba(255,255,255,.75);font-size:10px');
       (W.islets || []).forEach(r => { g += `<path d="${smooth(r)}" fill="rgba(255,255,255,.13)" stroke="#fff" stroke-width="1"/>`; });
       [[126.272, 33.170, 4.5, 4.5, '가파도'], [126.267, 33.118, 3, 4, '마라도']].forEach(([lo, la, rx, ry, n]) => { g += `<ellipse cx="${PX(lo)}" cy="${PY(la)}" rx="${rx}" ry="${ry}" fill="rgba(255,255,255,.13)" stroke="#fff" stroke-width="1"/>` + tx(PX(lo) + rx + 3, PY(la) + 3, n, 'start', 'font-size:9px'); });
       const hx = PX(126.5331), hy = PY(33.3617);

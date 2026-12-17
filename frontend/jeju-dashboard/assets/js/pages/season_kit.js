@@ -62,8 +62,9 @@ window.SK = (function () {
     const off = window.SD;
     baseP = Promise.all([JejuAPI.get('/api/season/when'), JejuAPI.get('/api/season/where')]).then(([w, h]) => {
       const where = Object.assign({}, h); delete where.season; delete where.recent;
-      // 해안선은 DB 에 없는 지도 모양이라 season_sd.js 것을 씀
-      where.coast = off && off.where.coast; where.islets = off && off.where.islets;
+      // 해안선은 DB 에 없는 지도 모양 → jeju_coast.js (없으면 로컬 season_sd.js)
+      const C = window.JEJU_COAST || (off && off.where) || {};
+      where.coast = C.coast; where.islets = C.islets;
       return prep({ monthly: w.monthly, weekday: w.weekday, weather: w.weather, meta: { recent: w.recent }, where }, 'api');
     }, () => (off ? prep(off, 'file') : null));
     return baseP;
