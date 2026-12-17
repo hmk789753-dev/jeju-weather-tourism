@@ -1,5 +1,5 @@
 /* ─────────────────────────────────────────────────────────────
-   무에 쓰젠 (spend.html) — 무엇에 쓰나
+   뭐에 쓰젠 (spend.html) — 무엇에 쓰나
    · 와이어프레임: frontend/who_what/index.html '무엇에 쓰나' 탭 (김경철)
    · 데이터: 팀 백엔드 (backend/app/routers/season.py, 명세 docs/04_API_명세.md '계절' 절)
        /api/spending/season/trend       계절연도 × 계절 하루 평균 관광 소비 (내·외국인 카드 합계)
