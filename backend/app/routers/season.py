@@ -517,6 +517,76 @@ def spending_season_consumer(
     )
 
 
+class CountrySpendItem(BaseModel):
+    country: str
+    spending_krw: SeasonValues
+    daily_avg_krw: SeasonValues
+    share_pct: SeasonValues
+    per_use_krw: SeasonValues
+    industry_share_pct: dict[str, SeasonValues]
+
+
+class CountrySpendResponse(BaseModel):
+    start: str
+    end: str
+    industries: list[str]
+    months_per_season: dict[str, int]
+    items: list[CountrySpendItem]
+
+
+@router.get(
+    "/api/spending/season/country",
+    response_model=CountrySpendResponse,
+    summary="외국인 카드 소비: 카드 발급 국가별 비중·업종 구성·1회 평균 결제액 (계절별)",
+    description=(
+        "제주관광공사 외국인 카드 소비(2020년부터)를 카드 발급 국가 × 계절로 합칩니다. "
+        "`share_pct` = 외국인 카드 소비 중 그 나라 비중, `per_use_krw` = 결제 1건 평균 금액, "
+        "`industry_share_pct` = 그 나라 소비 중 업종 비중. '기타'는 '그 외 나라'로 이름을 바꿉니다. "
+        "국가는 국적이 아니라 카드 발급 국가이고 간편결제(알리페이 등)는 빠져 있어, 입도객으로 나눈 1인당 소비로 쓰지 않습니다."
+    ),
+)
+def spending_season_country(conn: Conn, start: SeasonStart = DEFAULT_START, end: SeasonEnd = DEFAULT_END):
+    check_season_period(start, end)
+    rows = conn.execute(
+        """SELECT CASE WHEN country = '기타' THEN '그 외 나라' ELSE country END AS c, industry AS ind, m.season,
+                  sum(spending_krw)::float AS v, sum(use_count)::float AS n
+           FROM ijto_foreign_spending_country_monthly t JOIN dim_month m USING (year_month)
+           WHERE t.year_month BETWEEN %s AND %s
+           GROUP BY 1, 2, 3""",
+        (start, end),
+    ).fetchall()
+    if not rows:
+        raise HTTPException(404, f"{start}~{end} 기간에 외국인 카드 소비 데이터가 없습니다 (2020년부터).")
+    mps = months_per_season(conn, "ijto_foreign_spending_country_monthly", start, end)
+    days = {r["season"]: r["d"] for r in conn.execute(
+        """SELECT m.season, sum(m.days_in_month) d FROM dim_month m
+           WHERE m.year_month BETWEEN %s AND %s
+             AND m.year_month IN (SELECT DISTINCT year_month FROM ijto_foreign_spending_country_monthly)
+           GROUP BY 1""",
+        (start, end),
+    ).fetchall()}
+    inds = sorted({r["ind"] for r in rows})
+    agg: dict[str, dict] = defaultdict(lambda: {"v": defaultdict(float), "n": defaultdict(float), "i": defaultdict(lambda: defaultdict(float))})
+    tot: dict[str, float] = defaultdict(float)
+    for r in rows:
+        a = agg[r["c"]]
+        a["v"][r["season"]] += r["v"]; a["n"][r["season"]] += r["n"]; a["i"][r["season"]][r["ind"]] += r["v"]  # noqa: E702
+        tot[r["season"]] += r["v"]
+    items = []
+    for c, a in agg.items():
+        v = a["v"]
+        items.append(CountrySpendItem(
+            country=c,
+            spending_krw=SeasonValues(**{s: round(v[s]) if s in v else None for s in SEASONS}),
+            daily_avg_krw=SeasonValues(**{s: round(v[s] / days[s]) if s in v and days.get(s) else None for s in SEASONS}),
+            share_pct=sv({s: 100 * v[s] / tot[s] if s in v and tot[s] else None for s in SEASONS}),
+            per_use_krw=SeasonValues(**{s: round(v[s] / a["n"][s]) if a["n"].get(s) else None for s in SEASONS}),
+            industry_share_pct={i: sv({s: 100 * a["i"][s][i] / v[s] if v.get(s) else None for s in SEASONS}) for i in inds},
+        ))
+    items.sort(key=lambda i: -sum(getattr(i.spending_krw, s) or 0 for s in SEASONS))
+    return CountrySpendResponse(start=start, end=end, industries=inds, months_per_season=mps, items=items)
+
+
 class PerVisitorSeason(BaseModel):
     season: str
     domestic_krw: int
@@ -786,10 +856,16 @@ INSIGHT_CAUTION = (
     "계절 지수 100 = 그 집단의 1년 평균. "
     "'물가 반영'은 제주 외식 메뉴 8개 가격으로 나눈 근사치다. 2019 겨울(2019.12~2020.02)에는 코로나 초기 영향이 섞여 있다. "
     "출발 권역은 통신 기반 방문 건수라 사람 수가 아니므로 비중으로만 말해. "
+    "외국인 카드 소비의 국가는 국적이 아니라 카드 발급 국가이고 간편결제가 빠져 있으니 1인당 소비로 바꿔 말하지 마. "
     "데이터랩 외국인 소비는 2026.3부터 집계 기준 변화가 의심돼 비교에서 뺐다. "
     "아래 숫자에 없는 내용은 지어내지 마."
 )
 # 누게 오맨 화면과 같은 기준으로만 말하게 (화면과 AI 설명의 숫자가 어긋나지 않게)
+FOREIGN_JUMP = "2026-03"  # 데이터랩 외국인 소비가 이 달부터 약 1.6~1.9배로 계단식 상승 (집계 기준 변화 의심)
+WHAT_BASIS = (
+    " 화면과 같은 기준으로만 말해: 증감은 전년 같은 계절 대비, 업종은 소비 비중 %. "
+    "코로나 전(2019) 대비 비율은 쓰지 마."
+)
 WHO_BASIS = (
     " 화면과 같은 기준으로만 말해: 증감·국적 변화는 전년 같은 계절 대비, 집단은 비중 %. "
     "코로나 전(2019) 대비 비율은 쓰지 마."
@@ -890,35 +966,103 @@ def _who_facts(conn: psycopg.Connection, s: str) -> tuple[list[str], dict]:
     return facts, data
 
 
+def _spend_month_facts(conn: psycopg.Connection, start: str = DEFAULT_START, end: str = DEFAULT_END) -> list[str]:
+    """화면 선그래프(고른 기간의 월별 내국인·외국인 관광 소비)를 말로 옮긴 사실 문장. 기본 = 최근 3년."""
+    rows = conn.execute(
+        """SELECT year_month,
+                  sum(spending_krw) FILTER (WHERE visitor_type = '내국인')::float AS dom,
+                  sum(spending_krw) FILTER (WHERE visitor_type = '외국인')::float AS fo
+           FROM datalab_tour_spending_industry_monthly
+           WHERE industry_large = '전체' AND year_month BETWEEN %(s)s AND %(e)s
+           GROUP BY 1 ORDER BY 1""",
+        {"s": start, "e": end},
+    ).fetchall()
+    if not rows:
+        return []
+    eok = lambda v: f"{v / 1e8:,.0f}억"  # noqa: E731
+    last = rows[-1]
+    out = []
+    base = next((r for r in rows if r is not last and r["year_month"][5:] == last["year_month"][5:]), None)
+    if base:
+        y0 = base["year_month"][:4]
+        out.append(
+            f"월별 관광 소비({start}~{end}) 마지막 달 {last['year_month']}: 내국인 {eok(last['dom'])} 원({y0}년 같은 달 {eok(base['dom'])}), "
+            f"외국인 {eok(last['fo'])} 원({y0}년 같은 달 {eok(base['fo'])})"
+        )
+    hi, lo = max(rows, key=lambda r: r["dom"]), min(rows, key=lambda r: r["dom"])
+    out.append(f"기간 안 내국인 월 소비 최고 {hi['year_month']} {eok(hi['dom'])} 원, 최저 {lo['year_month']} {eok(lo['dom'])} 원")
+    if start <= COVID[1] and end >= COVID[0]:
+        out.append(f"이 기간에는 코로나 기간({COVID[0]}~{COVID[1]})이 들어 있음")
+    if end >= FOREIGN_JUMP:
+        out.append(f"외국인 소비는 {FOREIGN_JUMP}부터 집계 기준 변화가 의심돼 그 뒤 외국인 수치는 비교에 쓰지 말 것")
+    return out
+
+
 def _what_facts(conn: psycopg.Connection, s: str) -> tuple[list[str], dict]:
+    """뭐에 쓰젠 화면과 같은 기준의 숫자: 전년 같은 계절 대비 · 월별 추이 · 업종 비중 % · 소비 변화 분해 · 관광객 vs 도민."""
+    # 화면 기본과 같게 최근 3년(DEFAULT_START~DEFAULT_END) 안에서 가장 최근 완료 계절
     tr = [p for p in _plain(spending_season_trend(conn, "전체", None, None, None, None)) if p["is_complete"]]
-    lp = next((p for p in reversed(tr) if p["season"] == s), None)
+    lp = next((p for p in reversed(tr) if p["season"] == s and DEFAULT_START <= p["start_month"] and p["end_month"] <= DEFAULT_END), None)
     facts = [f"선택 계절: {s} (계절연도, 겨울 = 12월 + 다음 해 1·2월), 금액은 카드 결제 명목값"]
+    data: dict = {"latest": lp, "industries": {}}
+    # ① 얼마나 쓰나: 전년 같은 계절 대비 + 월별 추이
     if lp:
         facts.append(
-            f"가장 최근 {s}({lp['start_month']}~{lp['end_month']}) 하루 평균 관광 소비 {lp['daily_avg_krw'] / 1e8:.1f}억 원, "
-            f"2019 대비 {lp['vs_2019_pct']:+.1f}%, 전년 대비 {lp['yoy_pct']:+.1f}%"
+            f"① 가장 최근 {s}({lp['start_month']}~{lp['end_month']}) 하루 평균 관광 소비 {lp['daily_avg_krw'] / 1e8:.1f}억 원"
+            + (f", 전년 {s} 대비 {lp['yoy_pct']:+.1f}%" if lp.get("yoy_pct") is not None else "")
         )
-    dec = _plain(spending_decompose(conn, 2019, 2025))
-    ds = [i for i in dec["items"] if i["season"] == s]
-    for i in ds:
-        facts.append(
-            f"{i['visitor_type']} {s} 2019→2025: 소비 명목 {i['spending_change_pct']:+.1f}% = 입도객 {i['visitors_change_pct']:+.1f}% × 1인당 {i['per_capita_change_pct']:+.1f}%, "
-            f"외식 물가 {i['price_change_pct']:+.1f}%를 빼면 실질 {(round(i['real_spending_change_pct'], 1) or 0.0):+.1f}%"
-        )
-    data: dict = {"latest": lp, "decompose": ds, "industries": {}}
+    facts += ["① " + f for f in _spend_month_facts(conn)]
+    # ② 어디에 쓰나: 업종별 비중 % (기간 합계, 내국인·외국인)
     for vt in ["내국인", "외국인"]:
         items = _plain(spending_season(conn, vt, "large", None, DEFAULT_START, DEFAULT_END))["items"]
-        rows = sorted((i for i in items if i["index"].get(s) is not None), key=lambda i: -i["index"][s])
-        facts.append(f"{vt} 업종별 {s} 지수(최근 3년): " + ", ".join(f"{i['industry_large']} {i['index'][s]:.0f}" for i in rows))
-        top = max(items, key=lambda i: i["spread"] or 0)
-        facts.append(f"{vt} 업종 중 계절을 가장 타는 곳: {top['industry_large']}(쏠림 {top['spread']:.0f}, {top['peak_season']} 최고·{top['low_season']} 최저)")
-        data["industries"][vt] = [{"industry": i["industry_large"], "index": i["index"][s]} for i in rows]
+        tot = sum(i["daily_avg_krw"].get(s) or 0 for i in items) or 1
+        rows = sorted(((i["industry_large"], 100 * (i["daily_avg_krw"].get(s) or 0) / tot) for i in items), key=lambda x: -x[1])
+        facts.append(f"② {vt} 업종별 {s} 소비 비중(최근 3년, 큰 순): " + ", ".join(f"{n} {v:.1f}%" for n, v in rows))
+        data["industries"][vt] = [{"industry": n, "share": round(v, 1)} for n, v in rows]
+        # 중분류 상위 5개 (면세점·골프장·렌터카 등) — 업종 전체 소비 중 비중
+        mids = _plain(spending_season(conn, vt, "mid", None, DEFAULT_START, DEFAULT_END))["items"]
+        mt = sum(i["daily_avg_krw"].get(s) or 0 for i in mids) or 1
+        mr = sorted(mids, key=lambda i: -(i["daily_avg_krw"].get(s) or 0))[:5]
+        facts.append(f"② {vt} 업종 중분류 {s} 상위 5개(관광 소비 중 비중): " + ", ".join(f"{i['industry_mid']} {100 * (i['daily_avg_krw'][s] or 0) / mt:.1f}%" for i in mr))
+    # ② 외국인 카드 소비: 카드 발급 국가별 비중·결제 1건 평균 (최근 계절 vs 전년)
+    if lp:
+        back = lambda ym: f"{int(ym[:4]) - 1}{ym[4:]}"  # noqa: E731
+        try:
+            cn = _plain(spending_season_country(conn, lp["start_month"], lp["end_month"]))["items"]
+            cb = {i["country"]: i for i in _plain(spending_season_country(conn, back(lp["start_month"]), back(lp["end_month"])))["items"]}
+        except HTTPException:
+            cn, cb = [], {}
+        top = sorted((i for i in cn if i["share_pct"][s] is not None), key=lambda i: -i["share_pct"][s])[:6]
+        if top:
+            facts.append(
+                f"② 외국인 카드 소비 국가별 비중({lp['season_year']} {s}, 카드 발급 국가 기준, 괄호 = 전년 대비·결제 1건 평균): "
+                + ", ".join(
+                    f"{i['country']} {i['share_pct'][s]}%("
+                    + (f"{i['share_pct'][s] - cb[i['country']]['share_pct'][s]:+.1f}%p, " if i["country"] in cb and cb[i["country"]]["share_pct"][s] is not None else "")
+                    + f"{(i['per_use_krw'][s] or 0) / 1e4:.1f}만 원)"
+                    for i in top
+                )
+            )
+            data["country"] = [{"country": i["country"], "share": i["share_pct"][s], "per_use_krw": i["per_use_krw"][s]} for i in top]
+    # ③ 실제로 늘었나: 전년 같은 계절 대비 소비 변화 = 사람 수 × 1인당 ÷ 물가
+    ds = []
+    if lp:
+        try:
+            ds = [i for i in _plain(spending_decompose(conn, lp["season_year"] - 1, lp["season_year"]))["items"] if i["season"] == s]
+        except HTTPException:
+            ds = []
+    for i in ds:
+        real = f", 외식 물가 {i['price_change_pct']:+.1f}%를 빼면 실질 {i['real_spending_change_pct']:+.1f}%" if i["real_spending_change_pct"] is not None else ""
+        facts.append(
+            f"③ {i['visitor_type']} {s} {lp['season_year'] - 1}→{lp['season_year']}: 소비 {i['spending_change_pct']:+.1f}% = "
+            f"입도객 {i['visitors_change_pct']:+.1f}% × 1인당 {i['per_capita_change_pct']:+.1f}%"
+            f"(1인당 {i['base_per_capita_krw'] / 1e4:.1f}만 → {i['target_per_capita_krw'] / 1e4:.1f}만 원){real}"
+        )
+    data["decompose"] = ds
+    # ④ 계절은 관광객이 만든다: BC카드 소비자 유형별 쏠림 (가장 센 계절 − 가장 약한 계절)
     con = _plain(spending_season_consumer(conn, None, DEFAULT_START, DEFAULT_END))["items"]
-    facts.append("BC카드 소비자 유형별 쏠림(최대−최소 계절 지수): " + ", ".join(f"{i['consumer_type']} {i['spread']:.1f}" for i in con))
-    per = next((p for p in _plain(spending_per_visitor(conn, DEFAULT_START, DEFAULT_END))["seasons"] if p["season"] == s), None)
-    if per:
-        facts.append(f"{s} 1인당 관광 소비(최근 3년 평균): 내국인 {per['domestic_krw'] / 1e4:.1f}만 원, 외국인 {per['foreign_krw'] / 1e4:.1f}만 원")
+    facts.append("④ BC카드 소비의 계절 쏠림(가장 센 계절 − 가장 약한 계절, 1년 평균 = 100 기준, 최근 3년): " + ", ".join(f"{i['consumer_type']} {i['spread']:.1f}" for i in con))
+    data["consumer"] = [{"type": i["consumer_type"], "spread": i["spread"]} for i in con]
     return facts, data
 
 
@@ -946,9 +1090,10 @@ def season_insight(
         f"{season}에 제주를 찾는 사람을 화면 순서대로 ① 어디서 오나(외국인 국적·내국인 출발 권역) ② 얼마나 오나(전년 대비·2018년 이후 월별 추이) "
         f"③ 누가 오나(방문 목적·여행 형태·연령 비중) 짚고, 지자체·관광공사가 할 일 1~2개를 제안해."
         if tab == "who"
-        else f"{season} 관광 소비가 실제로(물가 반영) 늘었는지, 어느 업종에 돈이 몰리는지 핵심 3가지를 짚고, 지자체·관광공사가 할 일을 제안해."
+        else f"{season} 관광 소비를 화면 순서대로 ① 얼마나 쓰나(전년 대비·월별 추이) ② 어디에 쓰나(업종 비중) "
+        f"③ 실제로 늘었나(사람 수·1인당·물가로 나눈 전년 대비 변화) ④ 관광객 vs 도민 짚고, 지자체·관광공사가 할 일 1~2개를 제안해."
     )
-    caution = INSIGHT_CAUTION + (WHO_BASIS if tab == "who" else "")
+    caution = INSIGHT_CAUTION + (WHO_BASIS if tab == "who" else WHAT_BASIS)
     prompt = "\n".join([INSIGHT_ROLE, "", f"[할 일] {task}", "", "[근거 데이터: 집계값]", *[f"- {f}" for f in facts], "", caution, "", OUTPUT_RULE])
     out = answer(f"season-{tab}", {"tab": tab, "season": season, "question": q or None}, data, prompt, preview)
     out["facts"] = facts

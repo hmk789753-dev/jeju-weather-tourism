@@ -163,6 +163,32 @@ def test_who_insight_matches_screen():
     assert "① 어디서 오나" in d["prompt"] and "코로나 전(2019) 대비 비율은 쓰지 마" in d["prompt"]
 
 
+def test_spending_country():
+    r = client.get("/api/spending/season/country", params={"start": "2025-03", "end": "2026-02"})
+    assert r.status_code == 200
+    d = r.json()
+    assert len(d["industries"]) == 5 and all(v == 3 for v in d["months_per_season"].values())
+    names = [i["country"] for i in d["items"]]
+    assert "중국" in names and "그 외 나라" in names and "기타" not in names
+    for s in ["봄", "여름", "가을", "겨울"]:
+        assert abs(sum(i["share_pct"][s] or 0 for i in d["items"]) - 100) < 0.5   # 나라 비중 합 = 100
+    cn = next(i for i in d["items"] if i["country"] == "중국")
+    assert abs(sum(v["여름"] for v in cn["industry_share_pct"].values()) - 100) < 0.5   # 업종 구성 합 = 100
+    assert cn["per_use_krw"]["여름"] > 0
+    assert client.get("/api/spending/season/country", params={"start": "2018-03", "end": "2019-02"}).status_code == 404  # 2020년부터
+
+
+def test_what_insight_matches_screen():
+    """뭐에 쓰젠 AI 근거 = 화면 기준: 전년 대비 · 월별 소비 · 업종 비중 % · 소비 분해 전년→최근 · 관광객 vs 도민 (코로나 전 비교 없음)."""
+    d = client.get("/api/insights/season", params={"tab": "what", "season": "여름", "preview": "true"}).json()
+    text = "\n".join(d["facts"])
+    assert "전년 여름 대비" in text and "년 같은 달" in text and "소비 비중(최근 3년, 큰 순)" in text
+    assert "여름 2024→2025" in text and "④ BC카드" in text and "카드 발급 국가 기준" in text and "중분류" in text  # 기본 기간 안 최근 완료 여름 = 2025 (외국인 집계 변화 전)
+    assert "2019" not in text and "코로나 전" not in text
+    assert [f[0] for f in d["facts"][1:]] == sorted(f[0] for f in d["facts"][1:])  # ①②③④ 화면 순서
+    assert "① 얼마나 쓰나" in d["prompt"] and "코로나 전(2019) 대비 비율은 쓰지 마" in d["prompt"]
+
+
 def test_season_insight_needs_token(monkeypatch):
     monkeypatch.setenv("AI_TEAM_TOKEN", "")
     r = client.get("/api/insights/season", params={"tab": "what", "season": "봄"})
