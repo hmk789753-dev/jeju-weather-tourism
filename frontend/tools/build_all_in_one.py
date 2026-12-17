@@ -29,6 +29,8 @@ API_URLS = [
     *[f'/api/season/recovery?season=전체&visitor_type={v}' for v in ['전체', '내국인', '외국인']],
     *[f'/api/season/weather-impact?season={s}&visitor_type={v}' for s in ['전체', *SEASONS] for v in ['내국인', '외국인']],
     *[f'/api/season/region-change?season={s}&limit=5' for s in ['전체', *SEASONS]],
+    *[f'/api/season/region-change?season={s}&limit=5&compare=기간 처음' for s in ['전체', *SEASONS]],
+    *[f'/api/season/attractions?season={s}&visitor_type={v}&limit=5' for s in SEASONS for v in ['전체', '외국인']],
     '/api/season/weather-kind?weather=avg_temp_c',
     '/api/visitors/season/trend', '/api/visitors/season/cruise', '/api/visitors/monthly?start=2016-01&end=2026-12',
     *[f'/api/visitors/season/segments?dim={d}' for d in ['purpose', 'travel_type', 'age']],
@@ -37,6 +39,23 @@ API_URLS = [
     *[f'/api/spending/season?visitor_type={v}' for v in ['내국인', '외국인']],
     *[f'/api/spending/season/trend?industry_large={i}' for i in ['숙박업', '식음료업', '쇼핑업', '여가서비스업', '운송업', '여행업']],
 ]
+# 기간 달력의 빠른 선택(코로나 전 · 전체)도 서버 없이 보이게 저장. 직접 고른 다른 기간은 서버가 켜져 있어야 함
+# api.js 의 withPeriod 와 같은 규칙: 기간을 받는 API 에 start·end 를 뒤에 붙이고, offpeak 은 start_year·end_year
+PRESETS = [('2018-03', '2020-02'), ('2018-03', '2026-11')]
+PERIOD_API = re.compile(r'^/api/(season/(summary|when|where|region|recovery|region-change|spots|weather-impact|attractions)|visitors/season/(trend|segments)|spending/season(/(trend|per-visitor))?)$')
+
+
+def with_period(u, a, b):
+    path, _, q = u.partition('?')
+    if path == '/api/season/offpeak':
+        return u + ('&' if q else '?') + f'start_year={a[:4]}&end_year={min(2026, int(b[:4]))}'
+    if PERIOD_API.match(path) and 'start=' not in q:
+        return u + ('&' if q else '?') + f'start={a}&end={b}'
+    if path in ('/api/weather/jeju/monthly', '/api/region/marine/monthly'):   # 메인이 기간으로 직접 부름
+        return f'{path}?start={a}&end={b}'
+    return None
+
+
 # 어디 감나 지역 정보(/api/season/region)는 지도 핀 지역 + 지역 변화에 나오는 지역 × 계절 4개
 MAP_REGIONS = ['구좌읍', '남원읍', '한림읍', '성산읍', '조천읍', '한경면', '대정읍', '표선면', '안덕면', '애월읍',
                '이호동', '예래동', '연동', '송산동', '봉개동', '천지동', '건입동', '대륜동', '삼양동', '노형동']
@@ -49,9 +68,14 @@ def fetch_snapshot(api):
         with urllib.request.urlopen(full, timeout=60) as r:
             return json.load(r)
     snap, regions = {}, set(MAP_REGIONS)
-    for u in API_URLS:
+    urls = list(API_URLS) + [v for a, b in PRESETS for u in API_URLS if (v := with_period(u, a, b))]
+    for u in dict.fromkeys(urls):
         assert 'insight' not in u
-        snap[u] = get(u)
+        try:
+            snap[u] = get(u)
+        except Exception as e:   # 예: 아직 적재 전인 표(503) → 저장하지 않음 (화면은 '불러오지 못함')
+            print('저장 못 함:', u, e)
+            continue
         if 'region-change' in u:
             regions |= set(re.findall(r'"region(?:_name)?": "([^"]+)"', json.dumps(snap[u], ensure_ascii=False)))
     for r in sorted(regions):
@@ -72,6 +96,7 @@ def js(t):  # 스크립트 안의 </script 가 태그를 닫지 않게
 # 화면 안에 넣는 작은 스크립트: 시작 계절 받기 + 메뉴를 누르면 바깥 틀에 알림
 BRIDGE = """<script>
 window.__SEASON = '__SEASON__' || null;
+window.__QUERY = '__QUERY__';   // 기간 달력의 from·to (원래는 주소창 ?from=&to=)
 document.addEventListener('click', function (e) {
   var a = e.target.closest && e.target.closest('a[href^="#p:"]');
   if (!a) return;
@@ -79,7 +104,7 @@ document.addEventListener('click', function (e) {
   var h = a.getAttribute('href').slice(3).split('?');
   var st = document.getElementById('stage');
   var s = new URLSearchParams(h[1] || '').get('season') || (st && st.dataset.season);
-  parent.postMessage({ go: h[0], season: s || window.__SEASON }, '*');
+  parent.postMessage({ go: h[0], season: s || window.__SEASON, q: h[1] || '' }, '*');
 });
 </script>"""
 
@@ -106,10 +131,12 @@ def patch_js(rel, t, page, day):
         a = "var q = new URLSearchParams(location.search).get('season');"
         assert a in t
         t = t.replace(a, "var q = window.__SEASON || new URLSearchParams(location.search).get('season');")
-    if rel.endswith('season_kit.js'):   # 묶은 파일 안에서는 주소창 기록을 못 할 수 있음
-        a = "history.replaceState(null, '', u);"
-        assert a in t
-        t = t.replace(a, "try { history.replaceState(null, '', u); } catch (e) {}")
+    if rel.endswith('period.js'):   # 기간 달력: 주소창 대신 바깥 틀이 넘겨준 값을 읽고, 적용하면 바깥 틀에 다시 그려 달라고 함
+        for a, b in [("var q = new URLSearchParams(location.search);", "var q = new URLSearchParams(window.__QUERY || '');"),
+                     ("var p = new URLSearchParams(location.search);", "var p = new URLSearchParams(window.__QUERY || '');"),
+                     ("location.href = location.pathname + (s ? '?' + s : '');", f"parent.postMessage({{ go: '{page}', season: season, q: s }}, '*');")]:
+            assert a in t, a
+            t = t.replace(a, b)
     if rel.endswith(f'pages/{page}.js') and page in ('when', 'where'):   # 따로 불러오던 파일은 앞에 미리 넣음
         t, n = re.subn(r"const dir = document\.currentScript[\s\S]*?\}\)\(0\);", 'start();', t, count=1)
         assert n == 1
@@ -131,6 +158,9 @@ def build(page, logo, sd, day):
             for f in ['season_sd.js', 'season_sd3.js']:
                 if sd and (sd / f).exists():
                     pre += f'<script>\n{js((sd / f).read_text(encoding="utf-8"))}\n</script>\n'
+            if page == 'where':   # 제주 해안선 (GitHub 에 있는 공개 경계 파일)
+                coast = 'assets/js/pages/jeju_coast.js'
+                pre += f'<script>\n{js((ROOT / coast).read_text(encoding="utf-8"))}\n</script>\n'
             kit = 'assets/js/pages/season_kit.js'
             pre += f'<script>\n{js(patch_js(kit, (ROOT / kit).read_text(encoding="utf-8"), page, day))}\n</script>\n'
         return pre + f'<script>\n{js(t)}\n</script>'
@@ -172,15 +202,18 @@ def main():
 var D = {data};
 window.__SNAP = {snap_js};
 var f = document.getElementById('f');
-function go(p, s) {{
+function go(p, s, q) {{
   if (!D.pages[p]) p = 'index';
-  f.srcdoc = D.pages[p].replace('__SEASON__', s || '').replace(/__IMG_([a-z]+)__/g, function (m, k) {{ return D.img[k]; }});
-  history.replaceState(null, '', '#' + p + (s ? '?season=' + s : ''));
+  // q = 기간 달력 값(from·to·d1·d2, season 포함일 수 있음). 메뉴를 옮겨도 그대로 넘김
+  var u = new URLSearchParams(q || ''); s = s || u.get('season'); u.delete('season');
+  var qs = u.toString().replace(/[^A-Za-z0-9=&_.-]/g, '');
+  f.srcdoc = D.pages[p].replace('__SEASON__', s || '').replace('__QUERY__', qs).replace(/__IMG_([a-z]+)__/g, function (m, k) {{ return D.img[k]; }});
+  history.replaceState(null, '', '#' + p + '?' + (s ? 'season=' + s : '') + (qs ? '&' + qs : ''));
 }}
-addEventListener('message', function (e) {{ if (e.data && e.data.go) go(e.data.go, e.data.season); }});
+addEventListener('message', function (e) {{ if (e.data && e.data.go) go(e.data.go, e.data.season, e.data.q); }});
 f.addEventListener('load', function () {{ try {{ document.title = f.contentDocument.title; }} catch (e) {{}} }});
 var h = location.hash.slice(1).split('?');
-go(h[0] || 'index', new URLSearchParams(h[1] || '').get('season'));
+go(h[0] || 'index', null, h[1] || '');
 </script>
 </body>
 </html>
