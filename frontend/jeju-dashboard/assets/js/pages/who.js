@@ -9,6 +9,8 @@
    · 서버가 꺼져 있으면 data 가 null → 아래 fallback() 이 data.js 예시값으로 그림
    ───────────────────────────────────────────────────────────── */
 (function () {
+  // 화면 문구의 기간: 상단 기간 달력에서 고른 기간 (안 고르면 '최근 3년') — 2026-12-17 최글라라, 기간을 바꿔도 '최근 3년'으로 고정돼 보이던 문제
+  function PT() { return window.JejuPeriod ? JejuPeriod.text() : '최근 3년'; }
   var D = JEJU, P = JejuSub.parts;
   var DIMS = { purpose: '방문 목적', travel_type: '여행 형태', age: '연령' };
   // 지도: 권역 화살표 시작점(경도·위도)과 휘는 정도 · 오른쪽 기둥에 둘 나라 (나머지는 왼쪽)
@@ -87,7 +89,7 @@
         var dom = org.map(function (o) {
           var at = REGION_AT[o.name] || {};
           return { name: o.name, lon: at.lon, lat: at.lat, bend: at.bend, dx: at.dx, dy: at.dy, anchor: at.anchor, share: o.share[ko],
-            tip: o.name + ' → 제주 · ' + ko + '\n내국인 관광객 중 ' + P.f1(o.share[ko]) + '% (최근 3년)\n4계절 평균 ' + P.f1(o.mean) + '% · 이 계절은 평소의 ' + Math.round(o.rel(ko)) + '%' };
+            tip: o.name + ' → 제주 · ' + ko + '\n내국인 관광객 중 ' + P.f1(o.share[ko]) + '% (' + PT() + ')\n4계절 평균 ' + P.f1(o.mean) + '% · 이 계절은 평소의 ' + Math.round(o.rel(ko)) + '%' };
         }).filter(function (r) { return r.lon != null; });
         var fr = crow.map(function (c) {
           var dd = c.b - c.a;
@@ -95,7 +97,7 @@
             tip: c.name + ' → 제주 · ' + ko + '\n외국인 입도객 중 ' + P.f1(c.b) + '% (' + cy + ' ' + ko + ')\n전년(' + (cy - 1) + ') ' + P.f1(c.a) + '% → ' + pp(dd) + '\n하루 평균 ' + C.n0(c.da) + '명 → ' + C.n0(c.db) + '명' };
         });
         return P.head('어디서 제주로 오나? — ' + ko, '화살표 굵기 = 비중 · 계절은 위 계절 버튼으로') +
-          C.legend([['sw', '내국인 출발 권역 · 내국인 관광객 중 비중 (최근 3년)', '#fff'], ['sw', '외국인 국적 · 외국인 입도객 중 비중 (' + cy + ' ' + ko + ')', 'var(--accent)']]) +
+          C.legend([['sw', '내국인 출발 권역 · 내국인 관광객 중 비중 (' + PT() + ')', '#fff'], ['sw', '외국인 국적 · 외국인 입도객 중 비중 (' + cy + ' ' + ko + ')', 'var(--accent)']]) +
           C.flowMap(window.JEJU_MAP, dom, fr) +
           '<div class="jc-how">국기 옆 작은 숫자 = 전년(' + (cy - 1) + ') 같은 계절 대비 비중 변화. 내국인 출발 권역은 통신 기반 방문 건수라 사람 수가 아니라 비중으로만 봅니다. 화살표에 마우스를 올리면 자세한 수치.</div>' +
           C.table(['구분', '출발', ko + ' 비중', '비교'],
@@ -127,7 +129,7 @@
       P.kpi('flag', ko + ' 가장 늘어난 국적', grow.name, '',
         '외국인 중 ' + P.f1(grow.a) + '% → ' + P.f1(grow.b) + '% (' + (lp.season_year - 1) + '→' + lp.season_year + ')'),
       P.kpi('pin', ko + ' 내국인 중 ' + org[0].name, P.f1(org[0].share[ko]), '%',
-        '다음: ' + org[1].name + ' ' + P.f1(org[1].share[ko]) + '% · 최근 3년'),
+        '다음: ' + org[1].name + ' ' + P.f1(org[1].share[ko]) + '% · ' + PT()),
 
       mapTile(ko, d, org),
       { col: 7, row: '3', html: function () {
@@ -143,7 +145,7 @@
           var k = dimOf(), avg = function (i) { return C.SEASONS.reduce(function (t, x) { return t + (i.share_pct[x] || 0); }, 0) / 4; };
           var items = d.seg[k].items.filter(function (i) { return i.share_pct[ko] != null; }).sort(k === 'age' ? function (a, b) { return a.name < b.name ? -1 : 1; } : function (a, b) { return avg(b) - avg(a); });   // 연령은 나이 순
           var top = items.slice().sort(function (a, b) { return b.share_pct[ko] - a.share_pct[ko]; })[0];
-          return P.head('이 계절엔 누가 오나? — ' + ko, DIMS[k] + '별 비중 · 최근 3년') +
+          return P.head('이 계절엔 누가 오나? — ' + ko, DIMS[k] + '별 비중 · ' + PT()) +
             C.chips('dim', Object.keys(DIMS).map(function (x) { return [x, DIMS[x]]; }), k) +
             C.donut(items.map(function (i) {
               return { name: i.name, v: i.share_pct[ko], tip: i.name + ' · ' + ko + '\n' + DIMS[k] + ' 중 ' + i.share_pct[ko] + '%\n4계절 평균 ' + P.f1(avg(i)) + '%' };
@@ -181,7 +183,7 @@
       } },
       { col: 12, row: '5', cls: 'more', html: function () { return C.live('ai', function () { return C.aiPanel('who', ko, AIQ(ko)); }); } },
       { col: 12, row: '6', cls: 'more', html: function () {
-        return '<div class="jc-note"><b>해석할 때 주의</b> · 입도객 수 기준이며 원인을 단정하지 않습니다. · 겨울은 12월 + 다음 해 1·2월, 연도는 12월이 속한 해입니다. · 비교는 전년 같은 계절 기준이며, 그래프의 어두운 띠는 코로나 기간(2020~2022)입니다. · 출발 권역은 통신 기반 방문 건수(사람 수 아님)이며 2019년부터, 연령은 2019년부터 집계됩니다. · 원그래프 비중은 최근 3년 해당 계절 합계 기준입니다.<br>출처: 제주관광공사 입도객(국적·목적·형태·연령·거주지) · 지도: 통계청 2013 행정구역 경계(southkorea-maps, 단순화) · API /api/visitors/season/*</div>';
+        return '<div class="jc-note"><b>해석할 때 주의</b> · 입도객 수 기준이며 원인을 단정하지 않습니다. · 겨울은 12월 + 다음 해 1·2월, 연도는 12월이 속한 해입니다. · 비교는 전년 같은 계절 기준이며, 그래프의 어두운 띠는 코로나 기간(2020~2022)입니다. · 출발 권역은 통신 기반 방문 건수(사람 수 아님)이며 2019년부터, 연령은 2019년부터 집계됩니다. · 원그래프 비중은 ' + PT() + ' 해당 계절 합계 기준입니다.<br>출처: 제주관광공사 입도객(국적·목적·형태·연령·거주지) · 지도: 통계청 2013 행정구역 경계(southkorea-maps, 단순화) · API /api/visitors/season/*</div>';
       } }
     ];
   }
