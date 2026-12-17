@@ -36,7 +36,7 @@ PAID = {'LN_03_012_001_001': ('전체', 'ALL_TOU_NUM'), 'LN_03_012_001_002': ('�
 DDL = {
     'datalab_popular_spot_monthly': ("""
         CREATE TABLE IF NOT EXISTS datalab_popular_spot_monthly (
-            year_month   text    NOT NULL REFERENCES dim_month(year_month),
+            year_month   char(7) NOT NULL REFERENCES dim_month(year_month),
             visitor_type text    NOT NULL,
             poi_id       text    NOT NULL,
             rank         integer NOT NULL,
@@ -50,7 +50,7 @@ DDL = {
          'search_count': '그 달 내비게이션 목적지 검색 수'}),
     'datalab_paid_attraction_monthly': ("""
         CREATE TABLE IF NOT EXISTS datalab_paid_attraction_monthly (
-            year_month      text    NOT NULL REFERENCES dim_month(year_month),
+            year_month      char(7) NOT NULL REFERENCES dim_month(year_month),
             visitor_type    text    NOT NULL,
             attraction_name text    NOT NULL,
             sigungu         text,
