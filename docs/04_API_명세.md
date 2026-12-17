@@ -195,7 +195,7 @@
 |---|---|
 | 담당 | 김경철 |
 | Method / URL | `GET /api/visitors/season/trend` |
-| 설명 | 계절연도 × 계절별 내·외국인 1일 평균, 외국인 비율, 전년 같은 계절 대비(`total_yoy_pct`, `foreign_ratio_yoy_pp`), 2019 같은 계절 대비(`vs_2019_pct`) |
+| 설명 | 계절연도 × 계절별 내·외국인 1일 평균, 외국인 비율, 전년 같은 계절 대비(`total_yoy_pct`, `foreign_ratio_yoy_pp`), 2019 같은 계절 대비(`vs_2019_pct`), 그 계절연도 안의 계절 몫(`share_pct`·`domestic_share_pct`·`foreign_share_pct`, 네 계절이 다 찬 해만) |
 | 요청 파라미터 | `start`, `end` (선택, 그 연월이 걸친 계절까지. 대비 값은 전체 데이터로 계산) |
 | 사용 테이블 | `visitor_island_monthly` |
 
@@ -245,6 +245,42 @@
 | 설명 | 계절연도 × 계절별 소비 합계·1일 평균·그해 안 계절 비중(`share_pct`, 네 계절이 다 찬 해만)·전년 대비·2019 대비 |
 | 요청 파라미터 | `visitor_type`(`내국인`·`외국인`·`전체`, 기본 전체), `industry_large` 또는 `industry_mid`(비우면 관광총소비), `start`, `end` |
 | 사용 테이블 | `datalab_tour_spending_industry_monthly` |
+
+### 관광 소비 변화 분해 (사람 수 × 1인당 × 물가)
+| 항목 | 내용 |
+|---|---|
+| 담당 | 김경철 |
+| Method / URL | `GET /api/spending/season/decompose` |
+| 설명 | 기준·비교 계절연도의 같은 계절끼리 관광 소비 변화를 입도객 수 변화와 1인당 소비 변화로 나눔 ((1+소비) = (1+사람) × (1+1인당)). 물가(제주 외식 메뉴 8개 평균 가격)로 나눈 실질 1인당·실질 소비도 함께 |
+| 요청 파라미터 | `base_year`(기본 2019), `target_year`(기본 2025 = 2025.03~2026.02) |
+| 사용 테이블 | `visitor_island_monthly`, `datalab_tour_spending_industry_monthly`, `ijto_dining_price_monthly` |
+
+```json
+{ "base_year": 2019, "target_year": 2025, "items": [
+  { "season": "여름", "visitor_type": "외국인", "spending_change_pct": -0.0, "visitors_change_pct": 51.9, "per_capita_change_pct": -34.2,
+    "price_change_pct": 27.7, "real_per_capita_change_pct": -48.5, "real_spending_change_pct": -21.7 } ] }
+```
+
+> 데이터랩 외국인 소비는 2026-03부터 전월의 약 1.8배로 뛰어(같은 기간 입도객 1.2배) 집계 변화가 의심되므로, 비교 기준 해는 2025 계절연도까지 쓰는 것을 권합니다.
+
+### 외국인 중 크루즈 몫과 외국인 1인당 소비
+| 항목 | 내용 |
+|---|---|
+| 담당 | 김경철 |
+| Method / URL | `GET /api/visitors/season/cruise` |
+| 설명 | 계절연도 × 계절별 외국인 입도객, 크루즈 외국인 승객, 크루즈 몫(%), 외국인 1인당 카드 관광 소비. 크루즈 국가별 승객은 2024-01부터 값이 있음 (그 전은 0으로 적재돼 있어 제외) |
+| 요청 파라미터 | 없음 |
+| 사용 테이블 | `ijto_cruise_foreign_country_monthly`, `visitor_island_monthly`, `datalab_tour_spending_industry_monthly` |
+
+### 계절 AI 인사이트
+| 항목 | 내용 |
+|---|---|
+| 담당 | 김경철 |
+| Method / URL | `GET /api/insights/season` |
+| 설명 | 선택한 계절의 집계값(계절 지수·2019 비교·소비 분해·크루즈)을 숫자 요약(`facts`)으로 만들어 교육용 AI 서버에 해설을 요청. 원본 행은 보내지 않음. 호출·응답 정리는 팀 공통 `ai_client`·`insights.answer` 재사용 |
+| 요청 파라미터 | `tab`(who·what), `season`(봄·여름·가을·겨울), `question`(선택, 200자 이내), `preview`(true 면 AI 없이 근거 숫자와 프롬프트만) |
+| 응답 | 공통 인사이트 형식(`topic`, `params`, `data`, `prompt`, `result{summary, risks, actions, parsed}`, `is_mock`) + `facts`(AI에게 보낸 근거 숫자 줄) |
+| 오류 | `.env`의 `AI_TEAM_TOKEN`이 비면 503, AI 서버 연결 실패·토큰 오류는 502 |
 
 ## 날씨 (최글라라)
 

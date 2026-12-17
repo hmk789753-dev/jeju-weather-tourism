@@ -99,3 +99,48 @@ def test_spending_trend_shares():
     assert len(full) == 4 and abs(sum(p["share_pct"] for p in full) - 100) < 0.5
     assert all(p["share_pct"] is None for p in pts if not p["is_complete"])
     assert client.get("/api/spending/season/trend", params={"industry_mid": "없는업종"}).status_code == 404
+
+
+def test_visitor_trend_shares():
+    pts = client.get("/api/visitors/season/trend").json()
+    y = [p for p in pts if p["season_year"] == 2024]
+    for k in ("share_pct", "domestic_share_pct", "foreign_share_pct"):
+        assert abs(sum(p[k] for p in y) - 100) < 0.5
+    assert all(p["share_pct"] is None for p in pts if not p["is_complete"])
+
+
+def test_decompose_identity():
+    """(1+소비) = (1+사람) × (1+1인당), 실질 1인당 = 1인당 ÷ 물가."""
+    d = client.get("/api/spending/season/decompose").json()
+    assert len(d["items"]) == 8  # 4계절 × 내·외국인
+    for i in d["items"]:
+        lhs = 1 + i["spending_change_pct"] / 100
+        rhs = (1 + i["visitors_change_pct"] / 100) * (1 + i["per_capita_change_pct"] / 100)
+        assert abs(lhs - rhs) < 0.002
+        real = (1 + i["per_capita_change_pct"] / 100) / (1 + i["price_change_pct"] / 100)
+        assert abs(real - (1 + i["real_per_capita_change_pct"] / 100)) < 0.002
+    assert client.get("/api/spending/season/decompose", params={"base_year": 2025, "target_year": 2019}).status_code == 422
+
+
+def test_cruise():
+    pts = client.get("/api/visitors/season/cruise").json()
+    assert pts[0]["start_month"] >= "2023-12" and not pts[0]["is_complete"]
+    full = [p for p in pts if p["is_complete"]]
+    assert full and all(0 < p["cruise_share_pct"] < 100 for p in full)
+
+
+def test_season_insight_preview():
+    for tab in ["who", "what"]:
+        r = client.get("/api/insights/season", params={"tab": tab, "season": "겨울", "preview": "true"})
+        assert r.status_code == 200
+        d = r.json()
+        assert d["result"] is None and d["facts"]
+        assert "[근거 데이터: 집계값]" in d["prompt"] and "JSON" in d["prompt"]
+    r = client.get("/api/insights/season", params={"tab": "who", "season": "여름", "question": "여름 외국인 유치 방안?", "preview": "true"})
+    assert "여름 외국인 유치 방안?" in r.json()["prompt"]
+
+
+def test_season_insight_needs_token(monkeypatch):
+    monkeypatch.setenv("AI_TEAM_TOKEN", "")
+    r = client.get("/api/insights/season", params={"tab": "what", "season": "봄"})
+    assert r.status_code == 503
