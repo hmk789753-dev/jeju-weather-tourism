@@ -83,7 +83,12 @@ window.SK = (function () {
     const avgPd = (s, y0, y1) => { const xs = YEARS.filter(y => y >= y0 && y <= y1 && full(y, s)).map(y => G(y, s)); return xs.length ? xs.reduce((a, o) => a + o.v, 0) / xs.reduce((a, o) => a + o.d, 0) : null; };
     // VY = 화면 그래프의 연도 축: 상단 기간 달력의 기간(계절연도 R0~R1)만 (2026-12-17, 달력 반영)
     const VY = YEARS.filter(y => y >= R0 && y <= R1);
-    return { D, W: D.where, src, R0, R1, RL: `${R0}~${R1}`, VY, MON, G, full, lastFull, share, avgPd };
+    // 그 계절(석 달)이 고른 계산 기간 안에 모두 들어가는지 (예: 2019.06~2021.08 이면 2021 겨울은 밖)
+    const P = (window.JejuPeriod && (JejuPeriod.range || JejuPeriod.DEFAULT)) || { start: '2023-03', end: '2026-02' };
+    const SM = { 봄: [3, 5], 여름: [6, 8], 가을: [9, 11], 겨울: [12, 14] };
+    const ymOf = (y, m) => (m > 12 ? `${y + 1}-${String(m - 12).padStart(2, '0')}` : `${y}-${String(m).padStart(2, '0')}`);
+    const inP = (y, s) => ymOf(y, SM[s][0]) >= P.start && ymOf(y, SM[s][1]) <= P.end;
+    return { D, W: D.where, src, R0, R1, RL: `${R0}~${R1}`, VY, MON, G, full, lastFull, share, avgPd, inP };
   }
 
   /* ── 분석 기간 (상단 기간 달력 period.js → /api/season/when 의 recent = [첫 계절연도, 끝 계절연도]) ──
@@ -91,7 +96,7 @@ window.SK = (function () {
   const ptxt = M => (window.JejuPeriod && JejuPeriod.range ? JejuPeriod.text() : `최근 3년(${M.RL})`);
   // 계절 s 의 기간 안 첫해·마지막 해 (석 달이 다 있는 계절만). 기간이 1년뿐이면 첫해 = 그 전년
   function span(M, s) {
-    const ys = YEARS.filter(y => y >= M.R0 && y <= M.R1 && M.full(y, s));
+    const ys = YEARS.filter(y => M.inP(y, s) && M.full(y, s));
     const l = ys.length ? ys[ys.length - 1] : M.lastFull(s);
     const f = ys.length > 1 ? ys[0] : (M.full(l - 1, s) ? l - 1 : l);
     return [f, l];
@@ -99,7 +104,7 @@ window.SK = (function () {
   // 4계절이 다 있는 해 기준 첫해·마지막 해 (1년 중 비중 비교용)
   function spanYear(M) {
     const all = YEARS.filter(y => SS.every(s => M.full(y, s)));
-    const ys = all.filter(y => y >= M.R0 && y <= M.R1);
+    const ys = all.filter(y => SS.every(s => M.inP(y, s)));
     const l = ys.length ? ys[ys.length - 1] : all.filter(y => y <= M.R1).pop() || all[all.length - 1];
     const f = ys.length > 1 ? ys[0] : (all.includes(l - 1) ? l - 1 : l);
     return [f, l];
