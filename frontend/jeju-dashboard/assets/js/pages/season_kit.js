@@ -4,7 +4,9 @@
      이 대시보드 톤(유리 패널 · 흰 글자 · 계절 사진)에 맞게 옮긴 것
    · 공통 파일(sub.js · css · html · data.js)은 고치지 않음.
      필요한 스타일은 아래 <style>로 붙이고, 패널 안 칸 배치는 sub.js 와 같은 방식으로 직접 다시 그림
-   · 패널은 한 화면 고정(스크롤 없음)이라, v3 내용을 '보기' 탭으로 나눠 담음
+   · 2026-12-17 최글라라: '보기' 탭 대신 한 페이지를 스크롤하며 보는 구성으로 바꿈 (sub.js long 모드)
+       KPI 4개 → 섹션(번호·제목·질문 + 칸) 여러 개. 오른쪽 위 목차 칩을 누르면 그 섹션으로 이동
+       순위·비중은 표 대신 그래프: 순위 막대(hrank) · 순위 흐름(bump) · 도넛(donut) · 링(ring)
    · 서버가 꺼져 있으면 season_sd.js · season_sd3.js (v3 와 같은 DB 추출값)로 그림
    · AI 인사이트(교육용 AI 서버) 버튼은 넣지 않음 — 팀 토큰 사용 규칙을 정한 뒤 붙임
    ───────────────────────────────────────────────────────────── */
@@ -168,7 +170,7 @@ window.SK = (function () {
   // 0 을 가운데 둔 묶음 막대 (음수 = 아래)
   function gbars(cats, series, { w, h }) {
     const pad = { l: 36, r: 4, t: 10, b: 30 }, iw = w - pad.l - pad.r, ih = h - pad.t - pad.b, cw = iw / cats.length;
-    const mx = Math.max(5, ...series.flatMap(s => s.vals).filter(v => v != null).map(Math.abs)) * 1.55, Y = v => pad.t + ih / 2 - (ih / 2) * v / mx;
+    const mx = Math.max(5, ...series.flatMap(s => s.vals).filter(v => v != null).map(Math.abs)) * 1.3, Y = v => pad.t + ih / 2 - (ih / 2) * v / mx;
     let stp = mx > 60 ? 25 : mx > 16 ? 10 : 5;
     while ((ih / 2) * stp / mx < 13) stp *= 2;   // 칸이 낮으면 눈금 간격을 넓힘
     let g = '';
@@ -182,6 +184,76 @@ window.SK = (function () {
     });
     return svg(w, h, g);
   }
+  // 순위 막대: 순위 동그라미 · 이름(+작은 설명) · 막대 · 값 · 오른쪽 칩(순위 변화 등)
+  // items = [{ name, sub, v, vlab, c, chip: { t, c }, tip, rg }]
+  function hrank(items, { w, rowH = 34, nameW = 170, c = '#fff', chipW = 52 }) {
+    const h = items.length * rowH + 4, mx = Math.max(...items.map(x => x.v)) || 1;
+    const x0 = 34 + nameW, x1 = w - chipW - 64, bw = x1 - x0;
+    let g = '';
+    items.forEach((x, i) => {
+      const y = i * rowH + 2, cy = y + rowH / 2, col = x.c || c, len = Math.max(3, bw * x.v / mx);
+      g += `<g data-tip="${esc(x.tip || `${x.name}\n${x.vlab}`)}"${x.rg ? ` data-rg="${esc(x.rg)}" style="cursor:pointer"` : ''}>`;
+      g += `<circle cx="13" cy="${cy}" r="11" fill="${i === 0 ? col : 'rgba(255,255,255,.14)'}" stroke="${col}" stroke-width="1.2"/>`;
+      g += tx(13, cy + 4, i + 1, 'middle', `fill:${i === 0 ? '#0a2233' : '#fff'};font-weight:800;font-size:11px`);
+      const mxc = Math.max(3, Math.floor((nameW - 4) / 12.5)), nm = x.name.length > mxc ? x.name.slice(0, mxc - 1) + '…' : x.name;   // 이름이 길면 막대와 겹치지 않게 자름 (전체 이름은 툴팁)
+      g += tx(32, x.sub ? cy - 1 : cy + 4, esc(nm), 'start', 'fill:#fff;font-weight:700;font-size:12.5px');
+      if (x.sub) g += tx(32, cy + 12, esc(x.sub), 'start', 'font-size:10px');
+      g += `<rect x="${x0}" y="${cy - 7}" width="${bw}" height="14" rx="7" fill="rgba(255,255,255,.08)"/>`;
+      g += `<rect x="${x0}" y="${cy - 7}" width="${len}" height="14" rx="7" fill="${col}" opacity="${i === 0 ? 1 : 0.78}"/>`;
+      g += tx(x1 + 8, cy + 4, x.vlab, 'start', 'fill:#fff;font-weight:700;font-size:12px');
+      if (x.chip) g += `<rect x="${w - chipW}" y="${cy - 10}" width="${chipW}" height="20" rx="10" fill="none" stroke="${x.chip.c}" stroke-width="1.2"/>` + tx(w - chipW / 2, cy + 4, x.chip.t, 'middle', `fill:${x.chip.c};font-weight:800;font-size:11px`);
+      g += '</g>';
+    });
+    return svg(w, h, g);
+  }
+  // 순위 변화 칩: 첫해 순위 → 지금 순위
+  const rchip = (now, before) => before == null ? { t: 'NEW', c: '#ffd54f' } : before === now ? { t: '–', c: 'rgba(255,255,255,.6)' } : before > now ? { t: `▲${before - now}`, c: UP } : { t: `▼${now - before}`, c: DOWN };
+  // 도넛: parts = [{ k, v, c }] · center = [큰 글자, 작은 글자] · 오른쪽 범례(값 %)
+  function donut(parts, { w, h, center = ['', ''], hl = null }) {
+    const tot = parts.reduce((a, x) => a + x.v, 0) || 1, r = h / 2 - 12, cx = h / 2, cy = h / 2, sw = r * 0.36, C = 2 * Math.PI * r;
+    let g = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="rgba(255,255,255,.1)" stroke-width="${sw}"/>`, acc = 0;
+    parts.forEach(x => {
+      const L = C * x.v / tot, on = !hl || x.k === hl;
+      g += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${x.c}" stroke-width="${on ? sw : sw * 0.7}" opacity="${on ? 1 : 0.55}" stroke-dasharray="${Math.max(0, L - 2)} ${C}" stroke-dashoffset="${-acc}" transform="rotate(-90 ${cx} ${cy})" data-tip="${esc(`${x.k} ${(100 * x.v / tot).toFixed(1)}%`)}"/>`;
+      acc += L;
+    });
+    g += tx(cx, cy + 3, center[0], 'middle', 'fill:#fff;font-weight:800;font-size:20px') + tx(cx, cy + 19, center[1], 'middle', 'font-size:10.5px');
+    const lx = h + 10, lh = Math.min(24, (h - 10) / parts.length), ly = cy - lh * parts.length / 2 + lh / 2;
+    parts.forEach((x, i) => {
+      const y = ly + i * lh, on = !hl || x.k === hl;
+      g += `<rect x="${lx}" y="${y - 5}" width="10" height="10" rx="2" fill="${x.c}"/>` + tx(lx + 16, y + 4, esc(x.k), 'start', `fill:#fff;font-size:12px;font-weight:${on ? 700 : 500};opacity:${on ? 1 : 0.75}`)
+        + tx(w - 4, y + 4, (100 * x.v / tot).toFixed(1) + '%', 'end', `fill:#fff;font-weight:700;font-size:12px;opacity:${on ? 1 : 0.75}`);
+    });
+    return svg(w, h, g);
+  }
+  // 링(진행률 원): p = 0~100
+  function ring(p, { size = 92, c = '#fff', label = '', sub = '' }) {
+    const r = size / 2 - 8, C = 2 * Math.PI * r, cx = size / 2;
+    return svg(size, size, `<circle cx="${cx}" cy="${cx}" r="${r}" fill="none" stroke="rgba(255,255,255,.14)" stroke-width="8"/>
+      <circle cx="${cx}" cy="${cx}" r="${r}" fill="none" stroke="${c}" stroke-width="8" stroke-linecap="round" stroke-dasharray="${C * Math.min(100, Math.max(0, p)) / 100} ${C}" transform="rotate(-90 ${cx} ${cx})"/>
+      ${tx(cx, cx + (sub ? 2 : 6), label, 'middle', 'fill:#fff;font-weight:800;font-size:17px')}${sub ? tx(cx, cx + 16, sub, 'middle', 'font-size:9.5px') : ''}`).replace('class="ch"', 'class="ch sk-ring"');
+  }
+  // 순위 흐름(bump): rows = [{ name, c, ranks: { 연도: 순위 } }] · 순위 1 이 맨 위, cap 밖은 아래 'cap+'
+  function bump(rows, years, { w, h, cap = 12 }) {
+    const pad = { l: 34, r: 150, t: 14, b: 22 }, iw = w - pad.l - pad.r, ih = h - pad.t - pad.b;
+    const X = i => pad.l + (years.length < 2 ? iw / 2 : iw * i / (years.length - 1)), Y = r => pad.t + ih * (Math.min(r, cap + 1) - 1) / cap;
+    let g = '';
+    [1, 5, 10].filter(r => r <= cap).forEach(r => { g += gl(pad.l - 6, w - pad.r + 6, Y(r)) + tx(pad.l - 10, Y(r) + 4, r + '위', 'end'); });
+    g += tx(pad.l - 10, Y(cap + 1) + 4, cap + '+', 'end');
+    const cv = covidOn(years);
+    if (cv.length && years.length > 1) { const a = X(cv[0]) - iw / (years.length - 1) / 2, b = X(cv[cv.length - 1]) + iw / (years.length - 1) / 2; g += `<rect x="${Math.max(pad.l - 6, a)}" y="${pad.t - 10}" width="${Math.min(w - pad.r + 6, b) - Math.max(pad.l - 6, a)}" height="${ih + 14}" fill="${COV}"/>` + tx((a + b) / 2, h - 3 - 12, '코로나로 감소', 'middle', 'font-size:9.5px'); }
+    years.forEach((y, i) => { g += tx(X(i), h - 3, y); });
+    const ends = [];
+    rows.forEach(rw => {
+      const pts = years.map((y, i) => (rw.ranks[y] ? { x: X(i), y: Y(rw.ranks[y]), r: rw.ranks[y], yr: y } : { x: X(i), y: Y(cap + 1), r: null, yr: y }));
+      g += `<path d="${pts.map((p, i) => (i ? 'L' : 'M') + p.x + ',' + p.y).join('')}" fill="none" stroke="${rw.c}" stroke-width="3" stroke-linejoin="round" opacity=".9"/>`;
+      pts.forEach(p => { g += `<circle cx="${p.x}" cy="${p.y}" r="9" fill="${p.r ? rw.c : 'rgba(10,34,51,.8)'}" stroke="${rw.c}" stroke-width="1.5" data-tip="${esc(`${rw.name} · ${p.yr}\n${p.r ? p.r + '위' : cap + '위 밖'}`)}"/>` + (p.r ? tx(p.x, p.y + 4, p.r, 'middle', 'fill:#0a2233;font-weight:800;font-size:10px') : ''); });
+      ends.push({ y: pts[pts.length - 1].y, rw });
+    });
+    ends.sort((a, b) => a.y - b.y).forEach((e, i, a) => { if (i && e.y - a[i - 1].y < 14) e.y = a[i - 1].y + 14; g += tx(X(years.length - 1) + 16, e.y + 4, esc(e.rw.name), 'start', `fill:${e.rw.c};font-weight:700;font-size:12px`); });
+    return svg(w, h, g);
+  }
+
   // 좌우로 갈리는 가로 막대 (+ 오른쪽 / − 왼쪽)
   function dbars(items, { w, h }) {
     const rh = Math.min(24, (h - 6) / items.length), l = 76, x0 = l + (w - l - 12) / 2, mx = Math.max(...items.map(x => Math.abs(x.v))) || 1, k = (w - l - 12) / 2 * 0.72 / mx;
@@ -228,6 +300,13 @@ window.SK = (function () {
   // 오른쪽 세로 칸 (그래서 · 자동 요약)
   const rail = html => T(3, '2 / 4', html.includes('sk-ai') ? html : html + ai(), 'sk-rail');
 
+  /* ── 스크롤 페이지 부품 (2026-12-17): KPI 카드 · 칸 · 섹션 ── */
+  const kp = (icon, label, value, sub, cls = '', side = '') => `<div class="skp-k ${cls}"><div class="lb">${use(icon)}${label}</div><div class="kv"><div class="v">${value}</div>${side}</div><div class="s">${sub}</div></div>`;
+  const cell = (span, html, cls = '') => `<div class="skc c${span} ${cls}">${html}</div>`;
+  // 섹션: id · 제목 · 이 섹션이 답하는 질문 · 칸들
+  const TOC = { trend: '흐름', share: '1년 중 몫', inside: '달·요일', weather: '궂은 날', q: '4계절 비교', ai: 'AI', map: '지도·Top 5', rank: '순위 흐름', region: '지역 변화', kind: '뜨는 곳·유형', age: '연령대', visit: '입장객', q12: '날씨×유형', all: '4계절' };
+  const sec = (id, title, q, cells) => ({ id, title, short: TOC[id] || title, html: `<header class="skp-h"><b>${title}</b><span>${q}</span></header><div class="skp-g">${cells.join('')}</div>` });
+
   /* ── 12칸 × 3줄 배치 (sub.js 의 layout 과 같은 규칙) ── */
   function layout(tiles) {
     const used = [[], [], []];
@@ -245,62 +324,64 @@ window.SK = (function () {
     }).join('');
   }
 
-  /* ── 보기 탭 · 방문객 · 코로나 표시 (페이지 제목 오른쪽) ── */
-  function controls(views, cur, opt, M) {
-    const meta = document.querySelector('.page-meta');
-    if (!meta) return;
-    let tabs = '';
-    views.forEach(([id, n, g], i) => {
-      if (i && g !== views[i - 1][2]) tabs += '<i class="sk-div" aria-hidden="true"></i>';
-      tabs += `<button type="button" data-skv="${id}" class="${id === cur ? 'on' : ''}" role="tab" aria-selected="${id === cur}" tabindex="${id === cur ? 0 : -1}" data-tip="${n} · ${g === 'all' ? '4계절을 한 번에 비교' : '위에서 고른 계절만'}">${n}</button>`;
-    });
-    meta.innerHTML = `<div class="sk-ctl">
-      <div class="sk-seg sk-tabs" role="tablist" aria-label="보기">${tabs}</div>
-      <div class="sk-meta" title="${esc(opt.meta)}">분석 기간 ${M ? ptxt(M) : ''} · ${opt.meta}</div></div>`;
+  /* ── 오른쪽 위: 분석 기간 + 섹션 목차 칩 (누르면 그 섹션으로 스크롤) ── */
+  function controls(secs, M, meta) {
+    const box = document.querySelector('.page-meta');
+    if (!box) return;
+    box.innerHTML = `<div class="sk-ctl">
+      <nav class="sk-seg sk-toc" aria-label="이 페이지 목차">${secs.map((x, i) => `<button type="button" data-skgo="${x.id}"${i ? '' : ' class="on"'}>${x.short}</button>`).join('')}</nav>
+      <div class="sk-meta">분석 기간 ${ptxt(M)} · ${meta}</div></div>`;
   }
 
-  /* ── 페이지 등록: JejuSub.page 를 감싸서 '보기' 탭을 바꿀 때도 다시 그림 ── */
-  let cur = null, def = null, pageName = '';
-  const urlView = new URLSearchParams(location.search).get('view');
-  function saveView() {   // 새로고침·링크 공유해도 같은 보기가 열리게 주소창에 기록
-    const u = new URL(location.href); u.searchParams.set('view', st.view[pageName]);
-    const k = cur && Object.keys(JEJU.seasons).find(x => JEJU.seasons[x].ko === cur.s.ko); if (k) u.searchParams.set('season', k);
-    history.replaceState(null, '', u);
-  }
+  /* ── 페이지 등록: JejuSub.page(long) 를 감싸서, 지도 버튼 등으로 다시 그릴 때도 같은 틀로 ── */
+  let cur = null, def = null;
   function page(name, d) {
-    def = d; pageName = name;
-    if (urlView) st.view[name] = urlView;
+    def = d;
     const need = s => Promise.all(def.need(s).map(([p, o]) => qget(p, o)));
     JejuSub.page(name, {
+      long: true,
       load: key => base().then(M => (M ? need(JEJU.seasons[key].ko).then(() => M) : null)),
       tiles: (s, M) => {
         if (!M) { cur = null; return [T(12, '1 / 4', none('계절 관광 추이'))]; }
         cur = { s, M };
         afterDraw();
-        return build();
+        return [{ col: 12, row: '1', cls: 'sk-page', html: build }];
       }
     });
+    document.getElementById('tiles').classList.add('sk-long');
     SK.redraw = () => {
       if (!cur) return;
-      const box = document.getElementById('tiles');
-      const t = setTimeout(() => box.classList.add('sk-busy'), 150);   // 오래 걸릴 때만 '불러오는 중'
       need(cur.s.ko).then(() => {
-        clearTimeout(t); box.classList.remove('sk-busy');
-        // 보기 탭을 바꿀 때는 머리글은 그대로 두고 칸만 짧게 바뀌는 효과
-        document.getElementById('stage').classList.remove('intro', 'swap');
-        box.classList.remove('sk-in'); box.innerHTML = layout(build()); void box.offsetWidth; box.classList.add('sk-in');
+        const pg = document.querySelector('.tile.sk-page');
+        if (pg) pg.innerHTML = build();
         afterDraw();
       });
     };
   }
   function build() {
-    const S = cur.s.ko, views = def.views(S);
-    if (!views.some(v => v[0] === st.view[pageName])) st.view[pageName] = views[0][0];
-    const v = st.view[pageName], vd = def.opts(v);
-    controls(views, v, vd, cur.M);
-    saveView();
-    return def.tiles(v, S, cur.M);
+    const S = cur.s.ko, P = def.page(S, cur.M);
+    controls(P.secs, cur.M, P.meta || '');
+    return `<div class="skp-kpis">${P.kpis.join('')}</div>` + P.secs.map((x, i) => `<section class="skp-sec" id="sk-${x.id}"><i class="no">${String(i + 1).padStart(2, '0')}</i>${x.html}</section>`).join('');
   }
+  // 목차 칩: 누르면 이동, 스크롤하면 지금 보는 섹션에 불
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-skgo]');
+    if (!b) return;
+    const t = document.getElementById('sk-' + b.dataset.skgo), pn = document.querySelector('.panel');
+    if (t && pn && pn.scrollHeight > pn.clientHeight + 4) pn.scrollTo({ top: t.offsetTop - 8, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    else if (t) t.scrollIntoView({ behavior: 'smooth' });
+  });
+  setTimeout(() => {
+    const pn = document.querySelector('.panel');
+    if (!pn) return;
+    const mark = () => {
+      const ss = [...document.querySelectorAll('.skp-sec')];
+      let on = ss[0];
+      ss.forEach(x => { if (x.offsetTop - pn.scrollTop < pn.clientHeight * 0.35) on = x; });
+      document.querySelectorAll('[data-skgo]').forEach(b => b.classList.toggle('on', on && 'sk-' + b.dataset.skgo === on.id));
+    };
+    pn.addEventListener('scroll', mark, { passive: true });
+  }, 0);
   function afterDraw() {
     setTimeout(() => {
       const foot = document.querySelector('.sub-foot');
@@ -313,16 +394,6 @@ window.SK = (function () {
   }
 
   /* ── 클릭 · 툴팁 ── */
-  document.addEventListener('click', e => {
-    const v = e.target.closest('[data-skv]');
-    if (v) { st.view[pageName] = v.dataset.skv; SK.redraw(); }
-  });
-  document.addEventListener('keydown', e => {
-    const b = e.target.closest && e.target.closest('[data-skv]');
-    if (!b || (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft')) return;
-    const all = [...document.querySelectorAll('[data-skv]')], i = all.indexOf(b), n = all[(i + (e.key === 'ArrowRight' ? 1 : all.length - 1)) % all.length];
-    st.view[pageName] = n.dataset.skv; SK.redraw(); setTimeout(() => { const f = document.querySelector(`[data-skv="${n.dataset.skv}"]`); if (f) f.focus(); }, 60);
-  });
   const tip = document.createElement('div');
   tip.className = 'sk-tip';
   document.body.appendChild(tip);
@@ -370,6 +441,43 @@ window.SK = (function () {
   .sk-lab{font-size:calc(12*var(--u));color:rgba(255,255,255,.75)}
   .sk-meta{font-size:calc(11.5*var(--u));color:rgba(255,255,255,.7)}
   .tile svg.ch{display:block;width:100%;flex:1;min-height:0;overflow:visible}
+  /* 스크롤 페이지 */
+  .tiles.long.sk-long{grid-template-rows:auto}
+  .tile.sk-page{display:block;padding:calc(4*var(--u)) calc(6*var(--u)) calc(20*var(--u))}
+  .sk-page svg.ch{flex:none;height:auto}
+  .sk-page svg.sk-ring{width:calc(84*var(--u));flex:none}
+  .skp-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:calc(28*var(--u));padding:calc(6*var(--u)) 0 calc(18*var(--u))}
+  .skp-k{position:relative;display:flex;flex-direction:column;gap:calc(5*var(--u));min-width:0}
+  .skp-k+.skp-k::before{content:"";position:absolute;left:calc(-14*var(--u));top:calc(4*var(--u));bottom:calc(4*var(--u));width:1px;background:rgba(255,255,255,.22)}
+  .skp-k .lb{display:flex;align-items:center;gap:calc(7*var(--u));font-size:calc(13*var(--u));color:rgba(255,255,255,.88)}
+  .skp-k .kv{display:flex;align-items:center;justify-content:space-between;gap:calc(8*var(--u))}
+  .skp-k .v{font-size:calc(32*var(--u));line-height:1.05;font-weight:500;letter-spacing:calc(-1*var(--u));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .skp-k .v small{font-size:calc(15*var(--u));margin-left:calc(4*var(--u));letter-spacing:0}
+  .skp-k .s{font-size:calc(11.5*var(--u));line-height:1.4;color:rgba(255,255,255,.78)}
+  .skp-k.up .v{color:#ffd0c2}.skp-k.down .v{color:#cde9ff}
+  .skp-sec{position:relative;padding:calc(22*var(--u)) 0 calc(10*var(--u)) calc(52*var(--u));border-top:1px solid rgba(255,255,255,.22);scroll-margin-top:calc(8*var(--u))}
+  .skp-sec .no{position:absolute;left:0;top:calc(20*var(--u));font-style:normal;font-size:calc(26*var(--u));font-weight:700;color:var(--accent);letter-spacing:calc(-1*var(--u));line-height:1}
+  .skp-h{display:flex;align-items:baseline;gap:calc(14*var(--u));margin-bottom:calc(14*var(--u));flex-wrap:wrap}
+  .skp-h b{font-size:calc(20*var(--u));font-weight:600;letter-spacing:calc(-.3*var(--u))}
+  .skp-h span{font-size:calc(13*var(--u));color:rgba(255,255,255,.75)}
+  .skp-g{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:calc(28*var(--u));row-gap:calc(22*var(--u));align-items:start}
+  .skc{position:relative;min-width:0;display:flex;flex-direction:column;gap:calc(8*var(--u))}
+  .skc.c3{grid-column:span 3}.skc.c4{grid-column:span 4}.skc.c5{grid-column:span 5}.skc.c6{grid-column:span 6}.skc.c7{grid-column:span 7}.skc.c8{grid-column:span 8}.skc.c12{grid-column:span 12}
+  .skc.box{border-left:1px solid rgba(255,255,255,.18);padding-left:calc(16*var(--u))}
+  .sk-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:calc(12*var(--u)) calc(16*var(--u))}
+  .sk-stat .l{font-size:calc(11.5*var(--u));color:rgba(255,255,255,.72)}
+  .sk-stat .n{font-size:calc(24*var(--u));font-weight:600;letter-spacing:calc(-.6*var(--u))}
+  .sk-stat .n small{font-size:calc(12*var(--u));font-weight:500;margin-left:calc(3*var(--u))}
+  .sk-ages{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:calc(16*var(--u))}
+  .sk-age h4{margin:0 0 calc(6*var(--u));font-size:calc(14*var(--u));color:var(--accent)}
+  .sk-age ol{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:calc(5*var(--u))}
+  .sk-age li{display:flex;align-items:center;gap:calc(8*var(--u));font-size:calc(12.5*var(--u))}
+  .sk-age li i{flex:none;width:calc(20*var(--u));height:calc(20*var(--u));border-radius:50%;border:1px solid rgba(255,255,255,.5);display:grid;place-items:center;font-style:normal;font-size:calc(10.5*var(--u));font-weight:800}
+  .sk-age li:first-child i{background:#fff;color:#0a2233;border-color:#fff}
+  .sk-rings{display:flex;flex-wrap:wrap;align-items:center;gap:calc(14*var(--u))}
+  .sk-rings .ar{font-size:calc(20*var(--u));color:rgba(255,255,255,.6)}
+  .sk-toc{flex-wrap:nowrap;max-width:calc(720*var(--u));overflow-x:auto;scrollbar-width:none}
+  .sk-toc button{font-size:calc(12*var(--u));padding:calc(5*var(--u)) calc(10*var(--u))}
   .tile svg.ch text{fill:${TX};font-size:11px;font-family:inherit}
   .tile{gap:calc(6*var(--u))}
   .sk-d{font-size:calc(11*var(--u));line-height:1.35;color:rgba(255,255,255,.68);margin-top:calc(-2*var(--u))}
@@ -411,13 +519,23 @@ window.SK = (function () {
     .tile svg.ch{min-height:calc(190*var(--u))}
     .sk-rail{overflow:visible}
     .sk-cols{grid-template-columns:repeat(2,1fr)}
+    .skp-kpis{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:calc(16*var(--u))}
+    .skp-k:nth-child(3)::before{display:none}
+    .skp-sec{padding-left:0}.skp-sec .no{position:static;display:block;margin-bottom:calc(6*var(--u))}
+    .skp-g{grid-template-columns:minmax(0,1fr)}
+    .skc[class*=" c"]{grid-column:1 / -1}
+    .skc.box{border-left:0;padding-left:0}
+    .sk-page svg.ch{min-height:0}
+    .sk-ages{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .sk-toc{max-width:100%}
+    .skp-k .sk-ring{display:none}
   }`;
   document.head.appendChild(css);
 
   return {
     SS, YEARS, B, SB, PR, PERIODS, ptxt, span, spanYear, HEX, VC, KC, UP, DOWN,
     fmt, pct, sgn, pp, esc, seasonOf, use, st, vtl, qget, Q, qkey,
-    lines, stack, groups, gbars, dbars, mlines, svg, tx, gl,
+    lines, stack, groups, gbars, dbars, mlines, svg, tx, gl, hrank, rchip, donut, ring, bump, kp, cell, sec, covidOn,
     H, T, K, so, auto, ai, note, none, rail, layout, page,
     redraw: () => {}
   };
