@@ -1,0 +1,116 @@
+/* 메인 대시보드 전용 스타일 (index.html) */
+/* ── hero ── */
+.hero{position:absolute;left:calc(40*var(--u));top:calc(128*var(--u));max-width:calc(560*var(--u))}
+h1{margin:calc(18*var(--u)) 0 0;font-family:'Inter Tight','Inter','Pretendard Variable','Pretendard','Noto Sans KR',sans-serif;font-weight:500;
+  font-size:calc(63*var(--u));line-height:calc(78*var(--u));letter-spacing:calc(.25*var(--u))}
+h1 .ln{display:block;overflow:hidden;padding-bottom:calc(2*var(--u))}
+h1 .ln>span{display:block}
+.blurb{margin:calc(18*var(--u)) 0 0;width:calc(480*var(--u));font-size:calc(15.2*var(--u));line-height:calc(24*var(--u));font-weight:500;
+  letter-spacing:calc(-.3*var(--u));color:rgba(255,255,255,.95)}
+.blurb b{font-weight:700;color:#fff}
+
+/* ── forecast strip (monthly) ── */
+.forecast{position:absolute;left:calc(40*var(--u));right:calc(396*var(--u));bottom:calc(99*var(--u))}
+.fhead{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:calc(14*var(--u));font-size:calc(13*var(--u));color:rgba(255,255,255,.8)}
+.fhead strong{font-size:calc(15*var(--u));font-weight:600;color:#fff;letter-spacing:calc(-.2*var(--u))}
+.cols{display:grid;grid-template-columns:repeat(12,1fr)}
+.temps .t{display:flex;flex-direction:column;align-items:center;gap:calc(6*var(--u))}
+.temps svg{font-size:calc(24*var(--u));opacity:.95}
+.temps b{font-size:calc(22*var(--u));font-weight:400;letter-spacing:calc(-.5*var(--u))}
+.chartbox{position:relative;height:calc(200*var(--u));margin-top:calc(26*var(--u))}
+.chartbox svg.wave{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.band{position:absolute;top:calc(-6*var(--u));bottom:calc(-34*var(--u));border-radius:calc(16*var(--u));
+  background:linear-gradient(180deg,rgba(255,255,255,.16),rgba(255,255,255,.04));transition:left .6s var(--e-out),width .6s var(--e-out)}
+.dot{position:absolute;width:0;height:0}
+.dot::before{content:"";position:absolute;left:calc(-5*var(--u));top:calc(-5*var(--u));width:calc(10*var(--u));height:calc(10*var(--u));border-radius:50%;
+  background:#fff;box-shadow:0 0 0 calc(4*var(--u)) rgba(255,255,255,.22),0 0 calc(12*var(--u)) rgba(255,255,255,.7)}
+.dot span{position:absolute;left:50%;bottom:calc(12*var(--u));transform:translateX(-50%);white-space:nowrap;font-size:calc(13*var(--u));font-weight:600;
+  padding:calc(3*var(--u)) calc(8*var(--u));border-radius:calc(10*var(--u));background:rgba(255,255,255,.2);
+  -webkit-backdrop-filter:blur(calc(10*var(--u)));backdrop-filter:blur(calc(10*var(--u)))}
+.days{margin-top:calc(4*var(--u))}
+.days span{text-align:center;font-size:calc(16*var(--u));font-weight:500;color:rgba(255,255,255,.78)}
+.days span.on{color:#fff;font-weight:700}
+.wline{stroke-dasharray:1.6;stroke-dashoffset:0}
+#wclipr{transform-box:fill-box;transform-origin:left center}
+
+.foot{position:absolute;left:calc(40*var(--u));bottom:calc(32*var(--u));font-size:calc(11.5*var(--u));color:rgba(255,255,255,.62);letter-spacing:calc(-.1*var(--u))}
+
+/* ── right rail ── */
+.rail{position:absolute;right:calc(38*var(--u));top:calc(134*var(--u));bottom:calc(95*var(--u));width:calc(310*var(--u));
+  display:flex;flex-direction:column;gap:calc(20*var(--u))}
+.card.big{flex:1;border-radius:calc(26*var(--u));display:flex;flex-direction:column}
+.place{display:flex;align-items:center;justify-content:space-between;font-size:calc(15*var(--u));font-weight:500}
+.place span{display:inline-flex;align-items:center;gap:calc(7*var(--u))}
+.place svg{font-size:calc(17*var(--u))}
+.trend{font-size:calc(12.5*var(--u));font-weight:600;padding:calc(4*var(--u)) calc(10*var(--u));border-radius:calc(12*var(--u));background:rgba(255,255,255,.2)}
+.big-temp{margin-top:calc(12*var(--u));font-size:calc(72*var(--u));line-height:1;font-weight:500;letter-spacing:calc(-3.2*var(--u));white-space:nowrap}
+.big-temp i{font-style:normal;font-size:calc(26*var(--u));letter-spacing:0;margin-left:calc(8*var(--u));font-weight:500}
+.big-sub{margin-top:calc(6*var(--u));font-size:calc(13*var(--u));color:rgba(255,255,255,.85)}
+.metrics{margin-top:auto;display:grid;grid-template-columns:repeat(3,1fr);gap:calc(8*var(--u));padding-top:calc(14*var(--u));border-top:1px solid rgba(255,255,255,.2)}
+.metrics div{display:flex;flex-direction:column;gap:calc(3*var(--u))}
+.metrics b{display:inline-flex;align-items:center;gap:calc(6*var(--u));font-size:calc(16*var(--u));font-weight:600;letter-spacing:calc(-.3*var(--u))}
+.metrics b svg{font-size:calc(16*var(--u))}
+.metrics small{font-size:calc(11.5*var(--u));color:rgba(255,255,255,.78)}
+.card.row{height:calc(112*var(--u));flex:none;display:flex;align-items:center;justify-content:space-between}
+.row .l{display:flex;flex-direction:column;gap:calc(4*var(--u));min-width:0}
+.row .l small{font-size:calc(13*var(--u));color:rgba(255,255,255,.85)}
+.row .l strong{font-size:calc(20*var(--u));font-weight:700;letter-spacing:calc(-.4*var(--u));white-space:nowrap}
+.row .l em{font-style:normal;font-size:calc(12.5*var(--u));color:rgba(255,255,255,.78)}
+.row .r{display:flex;align-items:center;gap:calc(10*var(--u))}
+.row .r svg{font-size:calc(30*var(--u))}
+.row .r b{font-size:calc(30*var(--u));font-weight:400;letter-spacing:calc(-.8*var(--u))}
+
+/* intro choreography */
+.intro .chip{animation:wipeRight .8s var(--e-out) .44s both}
+.intro h1 .ln:nth-child(1)>span{animation:lineUp 1.05s var(--e-out) .56s both}
+.intro h1 .ln:nth-child(2)>span{animation:lineUp 1.05s var(--e-out) .67s both}
+.intro .blurb{animation:wipeDown .9s var(--e-soft) .90s both}
+.intro .card{animation:slideR .95s var(--e-out) both}
+.intro .card:nth-child(1){animation-delay:.80s}.intro .card:nth-child(2){animation-delay:.92s}
+.intro .card:nth-child(3){animation-delay:1.03s}.intro .card:nth-child(4){animation-delay:1.14s}
+.intro .place{animation:riseIn .6s var(--e-out) 1.04s both}
+.intro .big-temp{animation:riseIn .7s var(--e-out) 1.12s both}
+.intro .big-sub{animation:riseIn .6s var(--e-out) 1.2s both}
+.intro .metrics{animation:riseIn .6s var(--e-out) 1.28s both}
+.intro .row .l,.intro .row .r{animation:riseIn .6s var(--e-out) both}
+.intro .card:nth-child(2) .l{animation-delay:1.12s}.intro .card:nth-child(2) .r{animation-delay:1.2s}
+.intro .card:nth-child(3) .l{animation-delay:1.22s}.intro .card:nth-child(3) .r{animation-delay:1.28s}
+.intro .card:nth-child(4) .l{animation-delay:1.3s}.intro .card:nth-child(4) .r{animation-delay:1.36s}
+.intro .fhead{animation:riseIn .6s var(--e-out) 1.2s both}
+.intro .temps .t{animation:riseIn .6s var(--e-out) both;animation-delay:calc(1.26s + var(--i) * .03s)}
+.intro .wline{animation:drawLine 1.6s var(--e-pen) 1.5s both}
+.intro #wclipr{animation:wipeX 1.42s var(--e-pen) 1.72s both}
+.intro .band{animation:fadeIn .8s var(--e-soft) 1.9s both}
+.intro .dot{animation:popIn .5s var(--e-out) both;animation-delay:calc(2.3s + var(--k) * .08s)}
+.intro .days span{animation:riseIn .55s var(--e-out) both;animation-delay:calc(2.1s + var(--i) * .03s)}
+.intro .foot{animation:fadeIn .8s var(--e-soft) 2.3s both}
+
+/* season swap (quick re-play) */
+.swap .chip{animation:wipeRight .6s var(--e-out) both}
+.swap h1 .ln:nth-child(1)>span{animation:lineUp .8s var(--e-out) .05s both}
+.swap h1 .ln:nth-child(2)>span{animation:lineUp .8s var(--e-out) .13s both}
+.swap .blurb{animation:wipeDown .7s var(--e-soft) .25s both}
+.swap .place,.swap .big-temp,.swap .big-sub,.swap .metrics,.swap .row .l,.swap .row .r{--ry:8px;animation:riseIn .55s var(--e-out) both}
+.swap .big-temp{animation-delay:.06s}.swap .big-sub{animation-delay:.1s}.swap .metrics{animation-delay:.14s}
+.swap .card:nth-child(2) .l,.swap .card:nth-child(2) .r{animation-delay:.12s}
+.swap .card:nth-child(3) .l,.swap .card:nth-child(3) .r{animation-delay:.18s}
+.swap .card:nth-child(4) .l,.swap .card:nth-child(4) .r{animation-delay:.24s}
+.swap .dot{animation:popIn .45s var(--e-out) both;animation-delay:calc(.3s + var(--k) * .07s)}
+
+@media (prefers-reduced-motion:reduce){.wline{stroke-dashoffset:0}#wclipr{transform:none}}
+
+/* ── mobile ── */
+@media (max-width:860px){
+  .hero,.forecast,.rail,.foot{position:static;max-width:none;width:auto}
+  .blurb{width:auto}
+  h1{font-size:calc(44*var(--u));line-height:calc(56*var(--u))}
+  .rail{order:3;height:auto}
+  .card.big{min-height:calc(230*var(--u))}
+  .forecast{order:4}
+  .foot{order:5}
+  .temps b{font-size:calc(15*var(--u))}.temps svg{font-size:calc(18*var(--u))}
+  .days span{font-size:calc(12*var(--u))}
+  .fhead span{display:none}
+  .dot span{font-size:calc(11*var(--u))}
+  .intro .card{animation:riseIn .8s var(--e-out) both}
+}
