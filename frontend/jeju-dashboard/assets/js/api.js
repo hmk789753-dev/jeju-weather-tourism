@@ -11,7 +11,23 @@ window.JejuAPI = (function () {
   var TIMEOUT_MS = 8000;
   var cache = {};
 
+  /* 상단 기간 달력(period.js)에서 기간을 골랐으면, 기간을 받는 API에 자동으로 붙임
+     · 이미 start·end 를 직접 준 호출(예: 2019 비교용)은 그대로 둠
+     · 아래 목록에 없는 API(크루즈·물가 분해·AI 해설 등)는 기간과 상관없이 기본값
+     · /api/spending/season/consumer(BC카드)는 자료가 2020년부터라 기간을 붙이지 않음 (2018~19를 고르면 비어 버림) */
+  var PERIOD_API = /^\/api\/(season\/(summary|when|where|region|recovery|region-change|spots|weather-impact)|visitors\/season\/(trend|segments)|spending\/season(\/(trend|per-visitor))?)$/;
+  function withPeriod(path, params) {
+    var r = window.JejuPeriod && JejuPeriod.range;
+    if (!r) return params;
+    var p = {};
+    Object.keys(params || {}).forEach(function (k) { p[k] = params[k]; });
+    if (PERIOD_API.test(path) && p.start == null && p.end == null) { p.start = r.start; p.end = r.end; }
+    if (path === '/api/season/offpeak' && p.start_year == null) { p.start_year = +r.start.slice(0, 4); p.end_year = Math.min(2026, +r.end.slice(0, 4)); }
+    return p;
+  }
+
   function url(path, params) {
+    params = withPeriod(path, params);
     var q = new URLSearchParams();
     Object.keys(params || {}).forEach(function (k) {
       if (params[k] != null) q.append(k, params[k]);
