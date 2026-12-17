@@ -354,6 +354,270 @@ def region(
     }
 
 
+# ---------------------------------------------------------------------------
+# 기관 질문 API (v3 대시보드). 비교 기준 = 2019 (코로나 직전 마지막 정상 연도)
+# Q1 offpeak · Q2 recovery · Q7 region-change · Q9 spots · Q11 weather-impact · Q12 weather-kind
+# ---------------------------------------------------------------------------
+BASE_YEAR = 2019
+VisitorParam = Annotated[Literal["전체", "내국인", "외국인"], Query(description="전체 | 내국인 | 외국인")]
+AgeParam = Annotated[Literal["전체", "20대", "30대", "40대", "50대", "60대이상"], Query(description="인기관광지 검색 연령대")]
+SEARCH_NOTE = "인기관광지 검색 수(월별 연령대별 Top 30) 기준 관심도이며 실제 방문객 수가 아님"
+
+
+def visitors_of(r: dict, vt: str) -> int:
+    d, f = r["domestic_visitors"], r["foreign_visitors"]
+    return d if vt == "내국인" else f if vt == "외국인" else d + f
+
+
+def season_totals(rows: list[dict], vt: str) -> dict[tuple, dict]:
+    """(계절연도, 계절) → {v: 입도객 합, d: 일수, n: 달 수}"""
+    agg: dict[tuple, dict] = {}
+    for r in rows:
+        y, m = int(r["year_month"][:4]), int(r["year_month"][5:])
+        o = agg.setdefault((season_year(y, m), season_of(m)), {"v": 0, "d": 0, "n": 0})
+        o["v"] += visitors_of(r, vt); o["d"] += r["days_in_month"]; o["n"] += 1
+    return agg
+
+
+def pearson(a: list[float], b: list[float]) -> float | None:
+    n = len(a)
+    if n < 3:
+        return None
+    ma, mb = sum(a) / n, sum(b) / n
+    sa = sum((x - ma) ** 2 for x in a) ** 0.5; sb = sum((y - mb) ** 2 for y in b) ** 0.5
+    return round(sum((x - ma) * (y - mb) for x, y in zip(a, b)) / (sa * sb), 2) if sa and sb else None
+
+
+def detrend(v: list[float]) -> list[float]:
+    n = len(v); mt, mv = (n - 1) / 2, sum(v) / n
+    k = sum((t - mt) * (x - mv) for t, x in enumerate(v)) / sum((t - mt) ** 2 for t in range(n))
+    return [x - (mv + k * (t - mt)) for t, x in enumerate(v)]
+
+
+@router.get(
+    "/offpeak",
+    summary="Q1 비수기가 더 깊어지고 있나 (가장 붐비는 달 ÷ 가장 한산한 달)",
+    description="연도별 월 1일 평균 입도객의 최대·최소 달과 배수(peak_low_ratio), 겨울 비중. 배수가 커질수록 성수기·비수기 차이가 큼. 2026은 1~10월만이라 is_partial.",
+)
+def offpeak(conn: Conn, visitor_type: VisitorParam = "전체",
+            start_year: Annotated[int, Query(ge=2018, le=2026)] = 2018,
+            end_year: Annotated[int, Query(ge=2018, le=2026)] = 2026) -> dict[str, Any]:
+    if start_year > end_year:
+        raise HTTPException(status_code=422, detail="start_year 가 end_year 보다 늦습니다.")
+    rows = monthly_rows(conn)
+    sea = season_totals(rows, visitor_type)
+    years = []
+    for y in range(start_year, end_year + 1):
+        pd = {int(r["year_month"][5:]): visitors_of(r, visitor_type) / r["days_in_month"] for r in rows if r["year_month"][:4] == str(y)}
+        if not pd:
+            continue
+        hi, lo = max(pd, key=pd.get), min(pd, key=pd.get)
+        full = all(sea.get((y, s), {}).get("n") == 3 for s in SEASONS)
+        tot = sum(sea[(y, s)]["v"] for s in SEASONS) if full else None
+        years.append({
+            "year": y, "peak_month": hi, "peak_per_day": round(pd[hi]), "low_month": lo, "low_per_day": round(pd[lo]),
+            "peak_low_ratio": round(pd[hi] / pd[lo], 2), "winter_share_pct": round(100 * sea[(y, "겨울")]["v"] / tot, 1) if tot else None,
+            "is_partial": len(pd) < 12,
+        })
+    full_years = [x for x in years if not x["is_partial"]]
+    base = next((x for x in years if x["year"] == BASE_YEAR), None)
+    latest = full_years[-1] if full_years else None
+    return {
+        "params": {"visitor_type": visitor_type, "start_year": start_year, "end_year": end_year, "base_year": BASE_YEAR},
+        "years": years, "base": base, "latest": latest,
+        "ratio_change": round(latest["peak_low_ratio"] - base["peak_low_ratio"], 2) if base and latest else None,
+        "note": "월 1일 평균 입도객 기준. 2020~2022는 코로나 구간",
+    }
+
+
+@router.get(
+    "/recovery",
+    summary="Q2 코로나 전(2019) 대비 계절별 회복률",
+    description="계절마다 가장 최근의 완전한 계절(3개월 모두)의 1일 평균을 2019 같은 계절과 비교. recovery_pct 100 = 2019 수준.",
+)
+def recovery(conn: Conn, season: SeasonParam = "전체", visitor_type: VisitorParam = "전체") -> dict[str, Any]:
+    rows = monthly_rows(conn)
+    sea = season_totals(rows, visitor_type)
+    pdv = lambda k: sea[k]["v"] / sea[k]["d"]  # noqa: E731
+    out = []
+    for s in pick(season):
+        keys = sorted(k for k in sea if k[1] == s and k[0] >= 2018)
+        full = [k for k in keys if sea[k]["n"] == 3]
+        last, prev, base = full[-1], (full[-1][0] - 1, s), (BASE_YEAR, s)
+        out.append({
+            "season": s, "latest_season_year": last[0], "per_day": round(pdv(last)), "base_per_day": round(pdv(base)),
+            "recovery_pct": round(100 * pdv(last) / pdv(base), 1),
+            "vs_prev_pct": pct(pdv(last), pdv(prev)) if prev in sea and sea[prev]["n"] == 3 else None,
+            "series": [{"season_year": k[0], "per_day": round(pdv(k)), "recovery_pct": round(100 * pdv(k) / pdv(base), 1), "is_partial": sea[k]["n"] < 3} for k in keys],
+        })
+    out.sort(key=lambda x: x["recovery_pct"])
+    return {"params": {"season": season, "visitor_type": visitor_type, "base_year": BASE_YEAR}, "seasons": out,
+            "slowest": out[0]["season"], "note": "1일 평균 입도객 기준, 12월은 다음 해 겨울"}
+
+
+@router.get(
+    "/region-change",
+    summary="Q7 관심이 늘어난·줄어든 지역 (읍면동 검색 비중, 2019 → 최근 3년)",
+    description="인기관광지 검색 수를 읍면동별로 합쳐 제주 전체 중 비중(%)을 내고, 2019와 최근(2023~2025)을 비교. 상위 3개 지역 비중으로 쏠림 정도도 함께.",
+)
+def region_change(conn: Conn, season: SeasonParam = "전체", limit: Annotated[int, Query(ge=1, le=31)] = 5) -> dict[str, Any]:
+    agg, _, region_of = spot_agg(conn)
+    ss = pick(season)
+
+    def share(years):
+        t: dict[str, float] = defaultdict(float)
+        for s in ss:
+            for y in years:
+                for n, v in agg[(y, s, "전체")].items():
+                    if region_of[n] != "-":
+                        t[region_of[n]] += v
+        tot = sum(t.values())
+        return {k: 100 * v / tot for k, v in t.items()} if tot else {}
+
+    b, r = share([BASE_YEAR]), share(range(RECENT[0], RECENT[1] + 1))
+    items = sorted(({"region_name": k, "share_pct": round(r.get(k, 0), 1), "base_share_pct": round(b.get(k, 0), 1),
+                     "change_pp": round(r.get(k, 0) - b.get(k, 0), 1)} for k in set(b) | set(r)), key=lambda x: -x["change_pp"])
+    top3 = lambda d: round(sum(sorted(d.values(), reverse=True)[:3]), 1)  # noqa: E731
+    return {
+        "params": {"season": season, "base_year": BASE_YEAR, "recent": list(RECENT), "limit": limit},
+        "top3_share_pct": {"base": top3(b), "recent": top3(r)},
+        "rising": [x for x in items if x["change_pp"] > 0][:limit],
+        "falling": sorted([x for x in items if x["change_pp"] < 0], key=lambda x: x["change_pp"])[:limit],
+        "regions": sorted(items, key=lambda x: -x["share_pct"]),
+        "note": SEARCH_NOTE,
+    }
+
+
+@router.get(
+    "/spots",
+    summary="Q9 계절마다 뜨는 관광지 (검색 Top + 계절 특화도)",
+    description="최근 3년 그 계절 검색 Top. lift = 그 계절 검색 비중 ÷ 4계절 합계 비중 (그 연령대 4계절 합계 상위 60곳 기준). rank_2019 = 2019 같은 계절 순위, is_new = 2019엔 Top limit 밖.",
+)
+def spots(conn: Conn, season: SeasonParam = "전체", age_group: AgeParam = "전체",
+          limit: Annotated[int, Query(ge=1, le=30)] = 10) -> dict[str, Any]:
+    agg, _, region_of = spot_agg(conn)
+    allt: dict[str, float] = defaultdict(float)
+    for s in SEASONS:
+        for n, v in recent_sum(agg, s, age_group).items():
+            allt[n] += v
+    top60 = set(sorted(allt, key=lambda n: -allt[n])[:60])
+    tot_all = sum(allt[n] for n in top60)
+    res = {}
+    for s in pick(season):
+        rs = recent_sum(agg, s, age_group)
+        ts = sum(rs.get(n, 0) for n in top60)
+        o19 = sorted(agg[(BASE_YEAR, s, age_group)].items(), key=lambda x: -x[1])
+        r19 = {n: i + 1 for i, (n, _) in enumerate(o19)}
+
+        def row(n, v):
+            lift = round((rs.get(n, 0) / ts) / (allt[n] / tot_all), 2) if n in top60 and ts else None
+            return {"name": n, "region_name": region_of[n], "kind": kind_of(n), "search": round(v), "lift": lift,
+                    "rank_2019": r19.get(n), "is_new": r19.get(n) is None or r19[n] > limit}
+
+        top = [row(n, v) for n, v in sorted(rs.items(), key=lambda x: -x[1])[:limit]]
+        rising = sorted((row(n, rs[n]) for n in top60 if rs.get(n, 0) > 0), key=lambda x: -(x["lift"] or 0))[:6]
+        res[s] = {"top": top, "seasonal": rising}
+    return {"params": {"season": season, "age_group": age_group, "limit": limit, "base_year": BASE_YEAR, "recent": list(RECENT)},
+            "seasons": res, "note": SEARCH_NOTE + ". 관광지 유형(kind)은 이름으로 나눈 임시 분류"}
+
+
+WEATHER_CONDITIONS = {
+    # 이름: (설명, 날씨 값 키, 기준) — 제주 관측소 4곳 평균 강수·최고기온, 4곳 중 최대 순간풍속
+    "rain": ("비 온 날 (강수 1mm 이상)", "rain", 1),
+    "heavy_rain": ("많은 비 (강수 30mm 이상)", "rain", 30),
+    "strong_wind": ("강풍 (최대 순간풍속 20m/s 이상)", "gust", 20),
+    "heat": ("폭염 (최고기온 33℃ 이상)", "tmax", 33),
+}
+
+
+@router.get(
+    "/weather-impact",
+    summary="Q11 어떤 날씨에 관광객이 얼마나 빠지나",
+    description="그날 입도객을 '같은 연·월·요일 평균'(기대값)과 비교. 날씨는 제주 관측소 4곳 평균(순간풍속은 4곳 중 최대). 코로나 구간(2020-02 ~ 2022-12)과 빈칸을 채운 날은 뺌. 기간 2018-01-01 ~ 2026-10-31.",
+)
+def weather_impact(conn: Conn, season: SeasonParam = "전체", visitor_type: VisitorParam = "전체") -> dict[str, Any]:
+    wd = {r["d"]: r for r in conn.execute(
+        """SELECT obs_date d, avg(rain_mm) rain, max(max_gust_ms) gust, avg(max_temp_c) tmax FROM weather_station_daily
+           WHERE obs_date BETWEEN '2018-01-01' AND '2026-10-31' GROUP BY 1""")}
+    days = [r for r in conn.execute(
+        """SELECT visit_date d, domestic_visitors, foreign_visitors FROM visitor_island_daily
+           WHERE visit_date BETWEEN '2018-01-01' AND '2026-10-31' AND NOT coalesce(is_interpolated, false)""")
+        if not is_covid(r["d"].isoformat()[:7]) and r["d"] in wd]
+    cell: dict[tuple, list] = defaultdict(list)
+    for r in days:
+        cell[(r["d"].year, r["d"].month, r["d"].weekday())].append(visitors_of(r, visitor_type))
+    base = {k: st.mean(v) for k, v in cell.items()}
+    ss = pick(season)
+    sel = [r for r in days if season_of(r["d"].month) in ss]
+    out = []
+    for name, (label, key, th) in WEATHER_CONDITIONS.items():
+        hit, miss = [], []
+        for r in sel:
+            b = base[(r["d"].year, r["d"].month, r["d"].weekday())]
+            if not b:
+                continue
+            dev = 100 * (visitors_of(r, visitor_type) / b - 1)
+            v = wd[r["d"]][key]
+            (hit if v is not None and float(v) >= th else miss).append(dev)
+        out.append({
+            "condition": name, "label": label, "days": len(hit),
+            "vs_expected_pct": round(st.mean(hit), 1) if hit else None,
+            "others_vs_expected_pct": round(st.mean(miss), 1) if miss else None,
+            "difference_pct": round(st.mean(hit) - st.mean(miss), 1) if hit and miss else None,
+        })
+    return {"params": {"season": season, "visitor_type": visitor_type}, "total_days": len(sel), "conditions": out,
+            "note": "같은 연·월·요일 평균 대비 %. 날이 적은 조건(days 10일 미만)은 참고만. 공휴일 효과는 빠지지 않음"}
+
+
+WEATHER_KIND_METRIC = {"avg_temp_c": ("평균기온", "℃", 5), "rain_mm": ("월 강수량", "mm", 100), "max_gust_ms": ("최대 순간풍속", "m/s", 5)}
+
+
+@router.get(
+    "/weather-kind",
+    summary="Q12 날씨에 따라 찾는 관광지 유형이 바뀌나",
+    description="월별 날씨(제주 관측소 4곳 평균)와 관광지 유형별 검색 비중(코로나 제외 2018~2026). r_season = 12개월 평균끼리 상관(계절 패턴), r_dev = 같은 달 평균 대비 편차끼리 상관(계절 효과를 뺀 값). per_step_pp = 날씨가 한 단계(step) 오를 때 비중이 몇 %p 달라지는지 (12개월 평균 기준 직선 기울기).",
+)
+def weather_kind(conn: Conn,
+                 weather: Annotated[Literal["avg_temp_c", "rain_mm", "max_gust_ms"], Query(description="날씨 지표")] = "avg_temp_c",
+                 age_group: AgeParam = "전체") -> dict[str, Any]:
+    label, unit, step = WEATHER_KIND_METRIC[weather]
+    wm = {r["ym"]: float(r["v"]) for r in conn.execute(
+        f"SELECT year_month ym, avg({weather}) v FROM weather_station_monthly WHERE year_month BETWEEN %(s)s AND %(e)s GROUP BY 1",
+        {"s": START, "e": END}) if r["v"] is not None}
+    ks: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
+    for r in conn.execute(
+        "SELECT year_month ym, spot_name n, search_count c FROM popular_spot_monthly WHERE age_group = %(a)s AND year_month BETWEEN %(s)s AND %(e)s",
+        {"a": age_group, "s": START, "e": END}):
+        ks[r["ym"]][kind_of(r["n"])] += r["c"]
+    yms = sorted(ym for ym in ks if ym in wm and not is_covid(ym))
+    share = {ym: {k: 100 * ks[ym][k] / sum(ks[ym].values()) for k in KINDS} for ym in yms}
+    kinds4 = KINDS[:4]
+    prof = lambda f: [st.mean(f(ym) for ym in yms if int(ym[5:]) == m) for m in range(1, 13)]  # noqa: E731
+    wprof = prof(lambda ym: wm[ym])
+
+    def dev(f):
+        mm = {m: st.mean(f(ym) for ym in yms if int(ym[5:]) == m) for m in range(1, 13)}
+        return detrend([f(ym) - mm[int(ym[5:])] for ym in yms])
+
+    wdev = dev(lambda ym: wm[ym])
+    res = []
+    for k in kinds4:
+        kp = prof(lambda ym, k=k: share[ym][k])
+        mw, mk = st.mean(wprof), st.mean(kp)
+        slope = sum((x - mw) * (y - mk) for x, y in zip(wprof, kp)) / sum((x - mw) ** 2 for x in wprof)
+        res.append({"kind": k, "r_season": pearson(wprof, kp), "r_dev": pearson(wdev, dev(lambda ym, k=k: share[ym][k])),
+                    "per_step_pp": round(slope * step, 1), "monthly_share_pct": [round(v, 1) for v in kp]})
+    top = max(res, key=lambda x: abs(x["per_step_pp"]))
+    return {
+        "params": {"weather": weather, "age_group": age_group}, "label": label, "unit": unit, "step": step,
+        "months": list(range(1, 13)), "monthly_weather": [round(v, 1) for v in wprof], "n_months": len(yms), "kinds": res,
+        "summary": f"{label}이 {step}{unit} 오를 때 {top['kind']} 검색 비중 {top['per_step_pp']:+.1f}%p (12개월 평균 기준)"
+                   + ("" if top["r_dev"] is not None and abs(top["r_dev"]) >= 0.2 and (top["r_dev"] > 0) == (top["per_step_pp"] > 0)
+                      else " · 다만 계절 효과를 빼면 관계가 약하거나 반대라, 날씨보다 계절(휴가철)이 겹친 결과로 봐야 함"),
+        "note": "r_season 은 계절이 함께 움직인 결과가 섞여 있음. r_dev 가 0에 가까우면 날씨 자체보다 계절(방학·휴가) 영향일 수 있음. " + SEARCH_NOTE,
+    }
+
+
 SEASON_ROLE = "너는 제주 관광 데이터 분석가야. 계절에 따라 제주 관광(입도객, 찾는 관광지)이 어떻게 달라지는지 관광업계 실무자에게 쉽게 설명해."
 SEASON_CAUTION = "주의: 2020-02 ~ 2022-12는 코로나 구간이라 수준이 낮다. 진행 중인 계절은 일부 달만 있다. 원인(방학·연휴·항공편·환율 등)은 단정하지 말고, 아래 숫자에 없는 내용은 지어내지 마."
 

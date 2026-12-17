@@ -586,6 +586,12 @@
 | `GET /api/season/where` | '어디 가나' 화면: 계절 검색 Top 10, 계절 특화도(`lift` = 그 계절 검색 비중 ÷ 1년 평균 비중, 4계절 합계 상위 60곳), 연령대별 Top 3, 관광지 유형 비중, 순위 변화, 읍면동 비중(최근 vs 2019), 관광지 좌표 | `season` | `popular_spot_monthly`, `popular_spot`, `visitjeju_place`, `dim_month` |
 | `GET /api/season/region` | 지도에서 고른 읍면동: 제주 전체 검색 중 비중(최근 vs 2019), 그 계절 인기 관광지 8곳, 유형 비중, 최근 3년 그 계절 평균기온·월 강수량 | `region_name`(필수), `season` | 위 + `dim_region`, `marine_region_coastal_type`, `weather_region_monthly` |
 | `GET /api/season/insight` | 'AI 인사이트 생성' 버튼: 화면과 같은 집계값만 프롬프트에 넣어 교육용 AI 서버 호출. 응답 모양은 위 AI 인사이트와 같음 | `tab`(`when` \| `where`), `season`, `preview` | 위와 같음 |
+| `GET /api/season/offpeak` | **Q1 비수기가 깊어지나:** 연도별 가장 붐비는 달 ÷ 가장 한산한 달(`peak_low_ratio`), `winter_share_pct`, 2019 대비 `ratio_change` | `visitor_type`, `start_year`, `end_year` | `visitor_island_monthly` |
+| `GET /api/season/recovery` | **Q2 회복률:** 계절별 최근 완전한 계절의 1일 평균 ÷ 2019 같은 계절(`recovery_pct`, 2019 = 100), `series`, 가장 느린 계절 `slowest` | `season`, `visitor_type` | `visitor_island_monthly` |
+| `GET /api/season/region-change` | **Q7 관심이 늘어난·줄어든 지역:** 읍면동 검색 비중 2019 → 최근 3년 `change_pp`, `rising`·`falling`, 상위 3개 지역 비중 | `season`, `limit`(기본 5) | `popular_spot_monthly`, `dim_month` |
+| `GET /api/season/spots` | **Q9 계절마다 뜨는 관광지:** 검색 Top + 계절 특화도 `lift`, `rank_2019`, `is_new` | `season`, `age_group`, `limit`(기본 10) | `popular_spot_monthly` |
+| `GET /api/season/weather-impact` | **Q11 날씨 충격:** 비(1mm↑)·큰비(30mm↑)·강풍(20m/s↑)·폭염(33℃↑) 날 입도객이 같은 연·월·요일 평균보다 몇 % (`vs_expected_pct`). 코로나 구간 제외, 관측소 4곳 | `season`, `visitor_type` | `visitor_island_daily`, `weather_station_daily` |
+| `GET /api/season/weather-kind` | **Q12 날씨 × 관광지 유형:** 12개월 날씨와 유형별 검색 비중, 한 단계 오를 때 변화 `per_step_pp`, 계절 패턴 `r_season`, 계절 효과 뺀 `r_dev`, 설명 `summary` | `weather`(`avg_temp_c`·`rain_mm`·`max_gust_ms`), `age_group` | `weather_station_monthly`, `popular_spot_monthly` |
 
 ```json
 // GET /api/season/summary?season=여름 (한 행)
@@ -601,6 +607,8 @@
 ```
 - 인기관광지는 **검색 수** 기준(월별 연령대별 Top 30)이라 실제 방문객 수가 아닙니다.
 - 관광지 유형(`kind`)은 원본에 없어 이름 규칙으로 나눈 임시 분류입니다.
+- 질문 API(`offpeak`~`weather-kind`)의 비교 기준 연도는 **2019 고정**(코로나 직전 마지막 정상 연도). 설계 근거: `docs/members/최글라라/계절대시보드_v3_설계.md`
+- `weather-kind`의 `r_dev`가 0에 가깝거나 `r_season`과 방향이 반대면 날씨보다 계절(휴가철)이 겹친 결과로 봄
 - 없는 읍면동은 `404`, AI 토큰이 없으면 `/insight`가 `503` (위 AI 인사이트 오류표와 같음)
 
 ## 양식

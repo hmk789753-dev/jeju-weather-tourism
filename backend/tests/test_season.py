@@ -74,3 +74,54 @@ def test_insight_preview_has_only_aggregates():
     assert d["result"] is None and "봄 검색 Top 5" in d["prompt"] and "JSON" in d["prompt"]
     d = get("/api/season/insight", tab="when", season="전체", preview="true")
     assert all(s in d["prompt"] for s in ["봄:", "여름:", "가을:", "겨울:"])
+
+
+# ---------- 기관 질문 API (v3) ----------
+def test_q1_offpeak_ratio():
+    d = get("/api/season/offpeak")
+    assert d["base"]["year"] == 2019 and d["base"]["peak_low_ratio"] > 1
+    assert d["latest"]["year"] == 2025 and not d["latest"]["is_partial"]
+    assert d["years"][-1]["is_partial"]  # 2026 은 1~10월
+    assert d["ratio_change"] == round(d["latest"]["peak_low_ratio"] - d["base"]["peak_low_ratio"], 2)
+    get("/api/season/offpeak", status=422, start_year=2025, end_year=2019)
+
+
+def test_q2_recovery():
+    d = get("/api/season/recovery", visitor_type="외국인")
+    assert len(d["seasons"]) == 4 and d["slowest"] == d["seasons"][0]["season"]
+    for s in d["seasons"]:
+        base = next(x for x in s["series"] if x["season_year"] == 2019)
+        assert base["recovery_pct"] == 100.0 and s["base_per_day"] == base["per_day"]
+    assert len(get("/api/season/recovery", season="겨울")["seasons"]) == 1
+
+
+def test_q7_region_change():
+    d = get("/api/season/region-change", limit=3)
+    assert len(d["rising"]) == 3 and all(x["change_pp"] > 0 for x in d["rising"])
+    assert all(x["change_pp"] < 0 for x in d["falling"])
+    assert abs(sum(x["share_pct"] for x in d["regions"]) - 100) < 1
+    assert abs(d["top3_share_pct"]["recent"] - sum(x["share_pct"] for x in d["regions"][:3])) < 0.3
+
+
+def test_q9_spots():
+    d = get("/api/season/spots", season="가을", age_group="20대", limit=5)
+    top = d["seasons"]["가을"]["top"]
+    assert len(top) == 5 and [x["search"] for x in top] == sorted((x["search"] for x in top), reverse=True)
+    assert all(x["is_new"] == (x["rank_2019"] is None or x["rank_2019"] > 5) for x in top)
+
+
+def test_q11_weather_impact():
+    d = get("/api/season/weather-impact", visitor_type="내국인")
+    c = {x["condition"]: x for x in d["conditions"]}
+    assert set(c) == {"rain", "heavy_rain", "strong_wind", "heat"}
+    assert c["heavy_rain"]["days"] < c["rain"]["days"]          # 30mm 이상은 1mm 이상의 일부
+    assert c["heavy_rain"]["vs_expected_pct"] < 0               # 큰비 오는 날은 평소보다 적음
+    assert get("/api/season/weather-impact", season="겨울")["total_days"] < d["total_days"]
+
+
+def test_q12_weather_kind():
+    d = get("/api/season/weather-kind")
+    assert len(d["monthly_weather"]) == 12 and d["n_months"] > 60
+    beach = next(x for x in d["kinds"] if x["kind"] == "해변·바다")
+    assert beach["r_season"] > 0.5 and beach["per_step_pp"] > 0  # 더울수록 해변 검색 비중이 큼
+    get("/api/season/weather-kind", status=422, weather="snow")
