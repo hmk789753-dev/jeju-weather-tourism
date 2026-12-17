@@ -81,11 +81,30 @@ window.SK = (function () {
     return { D, W: D.where, src, R0, R1, RL: `${R0}~${R1}`, MON, G, full, lastFull, share, avgPd };
   }
 
+  /* ── 분석 기간 (상단 기간 달력 period.js → /api/season/when 의 recent = [첫 계절연도, 끝 계절연도]) ──
+     회의(2026-12) 결정: 코로나 전 비교 대신 '기간 첫해 → 마지막 해' 비교. 코로나는 추이 그래프의 '코로나로 감소' 띠로만 표시 */
+  const ptxt = M => (window.JejuPeriod && JejuPeriod.range ? JejuPeriod.text() : `최근 3년(${M.RL})`);
+  // 계절 s 의 기간 안 첫해·마지막 해 (석 달이 다 있는 계절만). 기간이 1년뿐이면 첫해 = 그 전년
+  function span(M, s) {
+    const ys = YEARS.filter(y => y >= M.R0 && y <= M.R1 && M.full(y, s));
+    const l = ys.length ? ys[ys.length - 1] : M.lastFull(s);
+    const f = ys.length > 1 ? ys[0] : (M.full(l - 1, s) ? l - 1 : l);
+    return [f, l];
+  }
+  // 4계절이 다 있는 해 기준 첫해·마지막 해 (1년 중 비중 비교용)
+  function spanYear(M) {
+    const all = YEARS.filter(y => SS.every(s => M.full(y, s)));
+    const ys = all.filter(y => y >= M.R0 && y <= M.R1);
+    const l = ys.length ? ys[ys.length - 1] : all.filter(y => y <= M.R1).pop() || all[all.length - 1];
+    const f = ys.length > 1 ? ys[0] : (all.includes(l - 1) ? l - 1 : l);
+    return [f, l];
+  }
+
   /* ── 차트 (SVG). viewBox 크기 = 칸의 실제 크기(기준 화면 1357×871)에 맞춰 넘김 ── */
   const svg = (w, h, body) => `<svg class="ch" viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid meet">${body}</svg>`;
   const gl = (x1, x2, y, c = GRID) => `<line x1="${x1}" x2="${x2}" y1="${y}" y2="${y}" stroke="${c}"/>`;
   const tx = (x, y, s, a = 'middle', style = '') => `<text x="${x}" y="${y}" text-anchor="${a}"${style ? ` style="${style}"` : ''}>${s}</text>`;
-  const covidBand = (X, pad, ih, i0, i1, label = true) => (st.covid ? `<rect x="${X(i0) - (X(1) - X(0)) / 2}" y="${pad.t}" width="${X(i1) - X(i0) + (X(1) - X(0))}" height="${ih}" fill="${COV}"/>${label ? tx((X(i0) + X(i1)) / 2, pad.t + 11, '코로나', 'middle', 'font-size:10px') : ''}` : '');
+  const covidBand = (X, pad, ih, i0, i1, label = true) => (st.covid ? `<rect x="${X(i0) - (X(1) - X(0)) / 2}" y="${pad.t}" width="${X(i1) - X(i0) + (X(1) - X(0))}" height="${ih}" fill="${COV}"/>${label ? tx((X(i0) + X(i1)) / 2, pad.t + 11, '코로나로 감소', 'middle', 'font-size:10px') : ''}` : '');
 
   // 연도별 선 (계절연도 2018~2026)
   function lines(series, { w, h, yMin, yMax, step, yf = v => fmt(v), pf, labelsFor = null }) {
@@ -221,10 +240,9 @@ window.SK = (function () {
   }
 
   /* ── 보기 탭 · 방문객 · 코로나 표시 (페이지 제목 오른쪽) ── */
-  function controls(views, cur, opt) {
+  function controls(views, cur, opt, M) {
     const meta = document.querySelector('.page-meta');
     if (!meta) return;
-    const off = '이 보기에서는 쓰지 않아요';
     let tabs = '';
     views.forEach(([id, n, g], i) => {
       if (i && g !== views[i - 1][2]) tabs += '<i class="sk-div" aria-hidden="true"></i>';
@@ -232,9 +250,7 @@ window.SK = (function () {
     });
     meta.innerHTML = `<div class="sk-ctl">
       <div class="sk-seg sk-tabs" role="tablist" aria-label="보기">${tabs}</div>
-      <div class="sk-row">
-        <button type="button" class="sk-chk${st.covid ? ' on' : ''}${opt.covid ? '' : ' off'}" data-skcv aria-pressed="${st.covid}"${opt.covid ? '' : ' disabled'} title="${opt.covid ? '2020~2022 코로나 구간을 회색 띠로 표시' : off}">코로나 구간 표시</button></div>
-      <div class="sk-meta" title="${esc(opt.meta)}">자료 2018.01 – 2026.10 · ${opt.meta}</div></div>`;
+      <div class="sk-meta" title="${esc(opt.meta)}">분석 기간 ${M ? ptxt(M) : ''} · ${opt.meta}</div></div>`;
   }
 
   /* ── 페이지 등록: JejuSub.page 를 감싸서 '보기' 탭을 바꿀 때도 다시 그림 ── */
@@ -275,7 +291,7 @@ window.SK = (function () {
     const S = cur.s.ko, views = def.views(S);
     if (!views.some(v => v[0] === st.view[pageName])) st.view[pageName] = views[0][0];
     const v = st.view[pageName], vd = def.opts(v);
-    controls(views, v, vd);
+    controls(views, v, vd, cur.M);
     saveView();
     return def.tiles(v, S, cur.M);
   }
@@ -292,9 +308,8 @@ window.SK = (function () {
 
   /* ── 클릭 · 툴팁 ── */
   document.addEventListener('click', e => {
-    const v = e.target.closest('[data-skv]'), cv = e.target.closest('[data-skcv]');
+    const v = e.target.closest('[data-skv]');
     if (v) { st.view[pageName] = v.dataset.skv; SK.redraw(); }
-    else if (cv) { st.covid = !st.covid; SK.redraw(); }
   });
   document.addEventListener('keydown', e => {
     const b = e.target.closest && e.target.closest('[data-skv]');
@@ -394,7 +409,7 @@ window.SK = (function () {
   document.head.appendChild(css);
 
   return {
-    SS, YEARS, B, SB, PR, PERIODS, HEX, VC, KC, UP, DOWN,
+    SS, YEARS, B, SB, PR, PERIODS, ptxt, span, spanYear, HEX, VC, KC, UP, DOWN,
     fmt, pct, sgn, pp, esc, seasonOf, use, st, vtl, qget, Q, qkey,
     lines, stack, groups, gbars, dbars, mlines, svg, tx, gl,
     H, T, K, so, auto, ai, note, none, rail, layout, page,

@@ -747,14 +747,14 @@
 |---|---|---|---|
 | `GET /api/season/summary` | 계절연도 × 계절 요약: `per_day`, `foreign_pct`, `share_pct`(그해 네 계절 중 비중, 진행 중인 해는 `null`), `vs_prev_pct`, `vs_2019_pct`, `is_partial` | `season` | `visitor_island_monthly` |
 | `GET /api/season/when` | '언제 오나' 화면: 월별 입도객(2017-12 ~ 2026-10), 계절 요약, 요일 지수(코로나 제외, 평균 = 100), 최근 3년 계절 날씨, 코로나 전·코로나·회복기 1일 평균 | `season` | `visitor_island_monthly`, `visitor_island_daily`, `weather_station_monthly` |
-| `GET /api/season/where` | '어디 가나' 화면: 계절 검색 Top 10, 계절 특화도(`lift` = 그 계절 검색 비중 ÷ 1년 평균 비중, 4계절 합계 상위 60곳), 연령대별 Top 3, 관광지 유형 비중, 순위 변화, 읍면동 비중(회복기 vs 코로나 전), 코로나 전 순위 `rank_pre`, 비교 구간 `periods`, 관광지 좌표 | `season` | `popular_spot_monthly`, `popular_spot`, `visitjeju_place`, `dim_month` |
-| `GET /api/season/region` | 지도에서 고른 읍면동: 제주 전체 검색 중 비중(회복기 vs 코로나 전), 그 계절 인기 관광지 8곳, 유형 비중, 2023~2026 그 계절 평균기온·월 강수량 | `region_name`(필수), `season` | 위 + `dim_region`, `marine_region_coastal_type`, `weather_region_monthly` |
+| `GET /api/season/where` | '어디 가나' 화면: 계절 검색 Top 10(기간 합계), 계절 특화도(`lift` = 그 계절 검색 비중 ÷ 1년 평균 비중, 4계절 합계 상위 60곳), 연령대별 Top 3, 관광지 유형 비중, 순위 변화, 읍면동 비중(`region.recent`·`pre`, 기간 첫해·마지막 해 `first`·`last`), 기간 안 석 달이 다 있는 계절연도 `span`, 첫해 순위 `rank_first`, 관광지 좌표 | `season`, `start`, `end` | `popular_spot_monthly`, `popular_spot`, `visitjeju_place`, `dim_month` |
+| `GET /api/season/region` | 지도에서 고른 읍면동: 제주 전체 검색 중 비중(기간 vs 2019), 그 계절 인기 관광지 8곳, 유형 비중, 기간 안 그 계절 평균기온·월 강수량 | `region_name`(필수), `season`, `start`, `end` | 위 + `dim_region`, `marine_region_coastal_type`, `weather_region_monthly` |
 | `GET /api/season/insight` | 'AI 인사이트 생성' 버튼: 화면과 같은 집계값만 프롬프트에 넣어 교육용 AI 서버 호출. 응답 모양은 위 AI 인사이트와 같음 | `tab`(`when` \| `where`), `season`, `preview` | 위와 같음 |
 | `GET /api/season/offpeak` | **Q1 비수기가 깊어지나:** 연도별 가장 붐비는 달 ÷ 가장 한산한 달(`peak_low_ratio`), `winter_share_pct`, 2019 대비 `ratio_change` | `visitor_type`, `start_year`, `end_year` | `visitor_island_monthly` |
 | `GET /api/season/recovery` | **Q2 회복률:** 계절별 최근 완전한 계절의 1일 평균 ÷ 2019 같은 계절(`recovery_pct`, 2019 = 100), `series`, 가장 느린 계절 `slowest` | `season`, `visitor_type` | `visitor_island_monthly` |
-| `GET /api/season/region-change` | **Q7 관심이 늘어난·줄어든 지역:** 읍면동 검색 비중 코로나 전 → 회복기 `change_pp`, `rising`·`falling`, 상위 3개 지역 비중, 비교 구간 `periods` | `season`, `limit`(기본 5) | `popular_spot_monthly`, `dim_month` |
-| `GET /api/season/spots` | **Q9 계절마다 뜨는 관광지:** 회복기 검색 Top(`search` = 계절 1개 평균) + 계절 특화도 `lift`, 코로나 전 순위 `rank_2019`, `is_new`, `periods` | `season`, `age_group`, `limit`(기본 10) | `popular_spot_monthly` |
-| `GET /api/season/datalab-spots` | **Q9-2 외지인·현지인이 찾는 곳 · 실제 입장객 (2018~2026):** 데이터랩 내비 검색 Top(전체·외지인·현지인, 교통시설 뺌, `rank_pre`·`is_new`), 외지인 Top에만 있는 곳 `외지인만`, 유료관광지 입장객(전체·내국인·외국인) `top`·`rising`·`falling`, 두 구간 다 있는 곳 합계 변화 `total_both_pct`, 계절연도별 `yearly` | `season`, `limit`(기본 10) | `datalab_popular_spot_monthly`, `datalab_paid_attraction_monthly` (적재 전이면 `503`) |
+| `GET /api/season/region-change` | **Q7 관심이 늘어난·줄어든 지역:** 읍면동 검색 비중 변화 `change_pp`, `rising`·`falling`, 상위 3개 지역 비중. `compare=코로나 전`(기본) = 2019(겨울 2018) → 기간, `compare=기간 처음` = 기간 첫해 → 마지막 해(쓴 연도 `span`) | `season`, `limit`(기본 5), `start`, `end`, `compare` | `popular_spot_monthly`, `dim_month` |
+| `GET /api/season/spots` | **Q9 계절마다 뜨는 관광지:** 기간 검색 Top + 계절 특화도 `lift`, 2019(겨울 2018) 순위 `rank_2019`, `is_new` | `season`, `age_group`, `limit`(기본 10), `start`, `end` | `popular_spot_monthly` |
+| `GET /api/season/attractions` | **유료관광지 실제 입장객 (2018~, 한국관광 데이터랩):** 계절연도별 합계 `yearly`(코로나 구간 `is_covid`), 기간 계절 평균 Top `top`, 기간 첫해 → 마지막 해 `rising`·`falling`(첫해 3천 명 이상), 두 해 모두 있는 곳 합계 변화 `total_change_pct`, 쓴 연도 `span` | `season`, `visitor_type`, `limit`(기본 5), `start`, `end` | `datalab_paid_attraction_monthly` (적재 전이면 `503`) |
 | `GET /api/season/weather-impact` | **Q11 날씨 충격:** 비(1mm↑)·큰비(30mm↑)·강풍(20m/s↑)·폭염(33℃↑) 날 입도객이 같은 연·월·요일 평균보다 몇 % (`vs_expected_pct`). 코로나 구간 제외, 관측소 4곳 | `season`, `visitor_type` | `visitor_island_daily`, `weather_station_daily` |
 | `GET /api/season/weather-kind` | **Q12 날씨 × 관광지 유형:** 12개월 날씨와 유형별 검색 비중, 한 단계 오를 때 변화 `per_step_pp`, 계절 패턴 `r_season`, 계절 효과 뺀 `r_dev`, 설명 `summary` | `weather`(`avg_temp_c`·`rain_mm`·`max_gust_ms`), `age_group` | `weather_station_monthly`, `popular_spot_monthly` |
 
@@ -772,7 +772,8 @@
 ```
 - 인기관광지는 **검색 수** 기준(월별 연령대별 Top 30)이라 실제 방문객 수가 아닙니다.
 - 관광지 유형(`kind`)은 원본에 없어 이름 규칙으로 나눈 임시 분류입니다.
-- **어디 가나(`where`·`region`·`region-change`·`spots`·`datalab-spots`)는 2026-12-17부터 언제 오나와 같은 세 구간으로 비교**합니다: 코로나 전 = 봄·여름·가을 2018~2019, 겨울 2018 / 회복기 = 2023 ~ 3개월이 다 있는 마지막 계절(2026-10 기준 봄·여름 2026, 가을·겨울 2025). 구간마다 계절 수가 달라 검색 수는 **계절 1개 평균**입니다. 쓴 연도는 응답의 `periods`에 있습니다. `search_share_2019_pct`·`rank_2019`는 이름만 그대로(옛 화면 호환)이고 값은 이 코로나 전 구간 기준입니다.
+- **계절 API(`/api/season/*`)는 `start`·`end`(대시보드 기간 달력, 2026-12-17 홍미경)를 받습니다.** 계절이 잘리지 않게 `start`는 3·6·9·12월, `end`는 2·5·8·11월. 안 주면 최근 3년(2023-03 ~ 2026-02). `recent`가 그 기간의 [첫 계절연도, 끝 계절연도]입니다.
+- **어디 가나 화면은 2026-12-17 1차 회의 결정으로 '코로나 전' 대신 '기간 첫해 → 마지막 해'를 비교**합니다 (`where`의 `span`·`rank_first`·`region.first/last`, `region-change?compare=기간 처음`). 코로나는 추이 그래프에 '코로나로 감소'로만 표시합니다. `compare`를 안 주면 예전과 같이 2019(겨울 2018) 기준.
 - 언제 오나 쪽(`summary`·`recovery`)의 코로나 전 비교 기준은 **봄·여름·가을 2019, 겨울 2018 겨울**(2019 겨울 = 2019.12~2020.02에 코로나 시작이 섞여서). `vs_2019_pct` 이름은 그대로지만 겨울 값은 2018 겨울 기준. `offpeak`은 달력 연도 2019, `recovery`는 계절마다 `base_season_year`를 함께 줌. 설계 근거: `docs/members/최글라라/계절대시보드_v3_설계.md`
 - `weather-kind`의 `r_dev`가 0에 가깝거나 `r_season`과 방향이 반대면 날씨보다 계절(휴가철)이 겹친 결과로 봄
 - 없는 읍면동은 `404`, AI 토큰이 없으면 `/insight`가 `503` (위 AI 인사이트 오류표와 같음)
