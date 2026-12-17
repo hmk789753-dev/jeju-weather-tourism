@@ -20,14 +20,20 @@ window.JejuAPI = (function () {
     return BASE + path + (s ? '?' + s : '');
   }
 
-  function get(path, params) {
+  // opt.timeout: 기다릴 시간(ms). AI 해설처럼 오래 걸리는 요청만 늘려서 씀
+  function get(path, params, opt) {
     var u = url(path, params);
     if (!cache[u]) {
       var ctrl = new AbortController();
-      var timer = setTimeout(function () { ctrl.abort(); }, TIMEOUT_MS);
+      var timer = setTimeout(function () { ctrl.abort(); }, (opt && opt.timeout) || TIMEOUT_MS);
       cache[u] = fetch(u, { signal: ctrl.signal })
         .then(function (res) {
-          if (!res.ok) throw new Error(res.status + ' ' + u);
+          if (!res.ok) {
+            // 서버가 준 이유(detail)를 오류에 담아 둠 (예: AI 토큰이 비어 있음)
+            return res.json().catch(function () { return {}; }).then(function (b) {
+              var e = new Error(res.status + ' ' + u); e.status = res.status; e.detail = b && b.detail; throw e;
+            });
+          }
           return res.json();
         })
         .finally(function () { clearTimeout(timer); })

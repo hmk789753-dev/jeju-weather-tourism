@@ -1,0 +1,80 @@
+/* 누게 오맨 · 무에 쓰젠 — 아래로 스크롤하는 자세한 분석 (김경철)
+   · 유리 박스(.panel) 안쪽만 스크롤, 첫 화면(3줄)은 기존 배치 그대로
+   · 색은 흰색 농도 + 계절 강조색(--accent)만 사용 */
+
+/* ── 유리 박스 안 스크롤 ── */
+.panel.scroll{overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.35) transparent}
+.panel.scroll::-webkit-scrollbar{width:calc(8*var(--u))}
+.panel.scroll::-webkit-scrollbar-thumb{background:rgba(255,255,255,.3);border-radius:calc(4*var(--u))}
+.tiles.long{height:auto;grid-template-rows:calc(124*var(--u)) calc(190*var(--u)) calc(190*var(--u));grid-auto-rows:auto}
+.tiles.long .tile.more{gap:calc(10*var(--u))}
+
+/* 첫 화면 아래 '더 보기' 안내 줄 */
+.jc-sec{display:flex;align-items:baseline;gap:calc(12*var(--u));padding-top:calc(6*var(--u))}
+.jc-sec h2{margin:0;font-size:calc(19*var(--u));font-weight:600;letter-spacing:calc(-.3*var(--u))}
+.jc-sec small{font-size:calc(12.5*var(--u));color:rgba(255,255,255,.72)}
+.jc-sec b{font-weight:600;color:var(--accent)}
+
+/* ── 차트 공통 ── */
+svg.jc{display:block;width:100%;height:auto;overflow:visible}
+svg.jc text{font-family:inherit}
+.jc-how{font-size:calc(12*var(--u));line-height:1.55;color:rgba(255,255,255,.78)}
+.jc-how b{color:#fff;font-weight:600}
+.jc-lg{display:flex;flex-wrap:wrap;gap:calc(6*var(--u)) calc(16*var(--u));font-size:calc(12*var(--u));color:rgba(255,255,255,.85)}
+.jc-lg span{display:inline-flex;align-items:center;gap:calc(6*var(--u))}
+.jc-lg .sw{width:calc(14*var(--u));height:calc(10*var(--u));border-radius:calc(3*var(--u))}
+.jc-lg .mk{width:calc(16*var(--u));height:0;border-top:calc(3*var(--u)) solid var(--accent)}
+.jc-lg .dash{width:calc(16*var(--u));height:0;border-top:calc(2*var(--u)) dashed var(--accent)}
+.jc-lg .ring{width:calc(10*var(--u));height:calc(10*var(--u));border-radius:50%;border:calc(2*var(--u)) solid var(--accent)}
+.jc-lg .open{width:calc(14*var(--u));height:calc(10*var(--u));border-radius:calc(3*var(--u));border:1px dashed rgba(255,255,255,.8)}
+
+/* 고르기 버튼 (집단·연도·업종) */
+.jc-chips{display:flex;flex-wrap:wrap;gap:calc(6*var(--u))}
+.jc-chips button{height:calc(28*var(--u));padding:0 calc(12*var(--u));border-radius:calc(14*var(--u));font-size:calc(12.5*var(--u));font-weight:500;
+  background:rgba(255,255,255,.12);transition:background .25s,color .25s}
+.jc-chips button:hover{background:rgba(255,255,255,.22)}
+.jc-chips button.on{background:rgba(255,255,255,.92);color:#0a2233}
+
+/* 마우스를 올렸을 때 수치 */
+.jc-tip{position:fixed;z-index:50;pointer-events:none;display:none;max-width:calc(300*var(--u));padding:calc(8*var(--u)) calc(11*var(--u));
+  border-radius:calc(10*var(--u));font-size:calc(12.5*var(--u));line-height:1.55;color:#fff;background:rgba(6,22,34,.82);
+  -webkit-backdrop-filter:blur(calc(12*var(--u)));backdrop-filter:blur(calc(12*var(--u)))}
+svg.jc .hit{cursor:default}
+
+/* 근거 데이터 표 */
+details.jc-t summary{cursor:pointer;font-size:calc(12*var(--u));color:rgba(255,255,255,.72)}
+details.jc-t[open] summary{margin-bottom:calc(6*var(--u))}
+details.jc-t{min-width:0;max-width:100%}
+.jc-t .wrap{max-height:calc(220*var(--u));max-width:100%;overflow:auto}
+.jc-t table{width:100%;border-collapse:collapse;font-size:calc(11.5*var(--u));font-variant-numeric:tabular-nums}
+.jc-t th,.jc-t td{padding:calc(4*var(--u)) calc(6*var(--u));border-bottom:1px solid rgba(255,255,255,.14);text-align:right;white-space:nowrap}
+.jc-t th:first-child,.jc-t td:first-child{text-align:left}
+.jc-t th{color:rgba(255,255,255,.75);font-weight:600}
+
+/* ── AI 인사이트 ── */
+.jc-ai .top{display:flex;align-items:center;gap:calc(10*var(--u));flex-wrap:wrap}
+.jc-ai .top h3{margin:0;font-size:calc(15*var(--u));font-weight:600;display:inline-flex;align-items:center;gap:calc(7*var(--u))}
+.jc-ai .top h3 i{font-style:normal;color:var(--accent)}
+.jc-ai form{margin-left:auto;display:flex;gap:calc(6*var(--u));flex:1 1 calc(380*var(--u));max-width:calc(560*var(--u))}
+.jc-ai input{flex:1;min-width:0;height:calc(34*var(--u));padding:0 calc(12*var(--u));border-radius:calc(17*var(--u));border:1px solid rgba(255,255,255,.3);
+  background:rgba(255,255,255,.1);color:#fff;font:inherit;font-size:calc(13*var(--u))}
+.jc-ai input::placeholder{color:rgba(255,255,255,.6)}
+.jc-ai .go{height:calc(34*var(--u));padding:0 calc(16*var(--u));border-radius:calc(17*var(--u));background:rgba(255,255,255,.92);color:#0a2233;font-weight:600;font-size:calc(13*var(--u));white-space:nowrap}
+.jc-ai .go:disabled{opacity:.6;cursor:wait}
+.jc-ai .msg{font-size:calc(12.5*var(--u));color:rgba(255,255,255,.8)}
+.jc-ai .res{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:calc(22*var(--u))}
+.jc-ai .res h4{margin:0 0 calc(4*var(--u));font-size:calc(12*var(--u));font-weight:600;color:var(--accent)}
+.jc-ai .res p{margin:0;font-size:calc(13.5*var(--u));line-height:1.6}
+.jc-ai .res ul{margin:0;padding-left:calc(18*var(--u));font-size:calc(13*var(--u));line-height:1.55}
+.jc-ai pre{white-space:pre-wrap;margin:calc(6*var(--u)) 0 0;font:inherit;font-size:calc(11.5*var(--u));color:rgba(255,255,255,.75)}
+.jc-spin{display:inline-block;width:calc(12*var(--u));height:calc(12*var(--u));border:2px solid rgba(255,255,255,.3);border-top-color:#fff;border-radius:50%;animation:jcspin .8s linear infinite;vertical-align:-2px;margin-right:calc(6*var(--u))}
+@keyframes jcspin{to{transform:rotate(360deg)}}
+
+/* 해석 주의 */
+.jc-note{font-size:calc(12*var(--u));line-height:1.6;color:rgba(255,255,255,.78)}
+.jc-note b{color:#fff}
+
+@media (max-width:860px){
+  .jc-ai .res{grid-template-columns:1fr}
+  .jc-ai form{max-width:none}
+}

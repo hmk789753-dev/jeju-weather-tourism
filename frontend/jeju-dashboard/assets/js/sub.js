@@ -47,12 +47,14 @@ window.JejuSub = (function () {
     return D.seasonOrder.map(function (k) { var x = D.seasons[k]; return { n: x.ko + ' (' + x.range + ')', v: pick(x), label: pick(x).toFixed(1), on: x === s }; });
   }
 
-  /* ── 12칸 × 3줄 자리 배치 → 섹션 사이 구분선(sepL: 왼쪽 세로선, sepT: 위쪽 가로선) 결정 ── */
+  /* ── 12칸 × N줄 자리 배치 → 섹션 사이 구분선(sepL: 왼쪽 세로선, sepT: 위쪽 가로선) 결정
+     · 기본은 3줄(한 화면). 페이지 정의에 long: true 를 주면 4줄부터는 유리 박스 안에서 스크롤 ── */
   function layout(tiles, s) {
-    var used = [[], [], []];
+    var used = [];
     return tiles.map(function (t, i) {
       var r = String(t.row).split('/').map(function (x) { return parseInt(x, 10); });
       var r0 = r[0] - 1, r1 = (r[1] || r[0] + 1) - 1, start = 0;
+      for (var y0 = r0; y0 < r1; y0++) used[y0] = used[y0] || [];
       for (var c = 0; c <= 12 - t.col; c++) {
         var free = true;
         for (var y = r0; y < r1; y++) for (var x = c; x < c + t.col; x++) if (used[y][x]) free = false;
@@ -81,6 +83,7 @@ window.JejuSub = (function () {
     var box = document.getElementById('tiles');
     var foot = document.querySelector('.sub-foot');
     var seq = 0; // 계절 버튼을 빠르게 여러 번 눌렀을 때, 마지막으로 누른 계절의 응답만 그림
+    if (def.long) { box.classList.add('long'); box.parentElement.classList.add('scroll'); }
 
     function draw(s, data) {
       try {

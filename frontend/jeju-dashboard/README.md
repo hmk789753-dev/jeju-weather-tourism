@@ -24,7 +24,8 @@ jeju-dashboard/
 │  ├─ css/
 │  │  ├─ base.css   ← 모든 페이지 공통 (색·유리 효과·상단 바·배경·애니메이션)
 │  │  ├─ main.css   ← 메인 페이지 전용
-│  │  └─ sub.css    ← 메뉴 4개 페이지 공통 (유리 타일 레이아웃)
+│  │  ├─ sub.css    ← 메뉴 4개 페이지 공통 (유리 타일 레이아웃)
+│  │  └─ charts.css ← 스크롤 구역 차트 (누게 오맨·무에 쓰젠)
 │  ├─ js/
 │  │  ├─ icons.js   ← 아이콘 모음 (<use href="#i-이름">)
 │  │  ├─ data.js    ← ★ 모든 수치가 모여 있는 파일
@@ -32,6 +33,7 @@ jeju-dashboard/
 │  │  ├─ api.js     ← 팀 백엔드(FastAPI) 부르기 (서버 주소·캐시·시간 초과)
 │  │  ├─ main.js    ← 메인 페이지 그리기 (API 연결됨)
 │  │  ├─ sub.js     ← 메뉴 4개 페이지 공통 (타일 부품·배치·계절 전환)
+│  │  ├─ charts.js  ← 차트 모음 JejuCharts (막대·점·폭포·AI 인사이트 칸)
 │  │  └─ pages/     ← ★ 페이지별 내용 (담당자가 자기 파일만 수정)
 │  │     ├─ when.js   ← 언제 왐서 (API 연결됨)
 │  │     ├─ who.js    ← 누게 오맨 (API 연결됨)
@@ -78,6 +80,7 @@ JejuSub.page('who', { load: load, tiles: tiles });
 
 - 타일 = `{ col: 칸 수(12칸 중), row: '줄', cls, html: 함수 }`, 1줄째는 숫자 카드(KPI), 2~3줄은 그래프
 - 부품: `P.kpi` 숫자 카드, `P.vbars` 세로 막대, `P.hbars` 가로 막대, `P.head` 제목, `P.empty` 연결 예정 자리
+- 4줄부터 더 넣고 싶으면 `JejuSub.page('who', { load, tiles, long: true })` → 첫 화면(1~3줄)은 그대로, 4줄부터는 유리 박스 안에서 스크롤 (누게 오맨·무에 쓰젠이 사용)
 - 계절 버튼을 누를 때마다 `load`가 다시 불림 (같은 주소는 기억해 두므로 두 번째부터는 바로 그려짐)
 
 ## 수치 바꾸기
