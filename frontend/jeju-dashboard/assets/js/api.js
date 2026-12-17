@@ -15,7 +15,7 @@ window.JejuAPI = (function () {
      · 이미 start·end 를 직접 준 호출(예: 2019 비교용)은 그대로 둠
      · 아래 목록에 없는 API(크루즈·물가 분해·AI 해설 등)는 기간과 상관없이 기본값
      · /api/spending/season/consumer(BC카드)는 자료가 2020년부터라 기간을 붙이지 않음 (2018~19를 고르면 비어 버림) */
-  var PERIOD_API = /^\/api\/(season\/(summary|when|where|region|recovery|region-change|spots|weather-impact)|visitors\/season\/(trend|segments)|spending\/season(\/(trend|per-visitor))?)$/;
+  var PERIOD_API = /^\/api\/(season\/(summary|when|where|region|recovery|region-change|spots|weather-impact|attractions)|visitors\/season\/(trend|segments)|spending\/season(\/(trend|per-visitor|consumer))?)$/;   // 2026-12-17 최글라라: attractions·consumer 추가 (빠져 있어 늘 최근 3년으로 나오던 문제)
   function withPeriod(path, params) {
     var r = window.JejuPeriod && JejuPeriod.range;
     if (!r) return params;

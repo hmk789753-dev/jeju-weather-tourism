@@ -9,6 +9,8 @@
    · 서버가 꺼져 있으면 data 가 null → 아래 fallback() 이 data.js 예시값으로 그림
    ───────────────────────────────────────────────────────────── */
 (function () {
+  // 화면 문구의 기간: 상단 기간 달력에서 고른 기간 (안 고르면 '최근 3년') — 2026-12-17 최글라라, 기간을 바꿔도 '최근 3년'으로 고정돼 보이던 문제
+  function PT() { return window.JejuPeriod ? JejuPeriod.text() : '최근 3년'; }
   var D = JEJU, P = JejuSub.parts;
   var DIMS = { purpose: '방문 목적', travel_type: '여행 형태', age: '연령' };
   // 지도: 권역 화살표 시작점(경도·위도)·휘는 정도·이름표 위치 (국기는 오른쪽 한 줄)
@@ -75,8 +77,6 @@
       return { name: i.name, share: i.share_pct, rel: function (ko) { return i.share_pct[ko] / m * 100; }, mean: m };
     });
   }
-  // 고른 기간 글자 (기간 달력, period.js) — 기본은 '최근 3년'
-  var PT = function () { return window.JejuPeriod ? JejuPeriod.text() : '최근 3년'; };
 
   // 지도에 그릴 국적: 비중 큰 7개 + 그 외 나라
   function foreignRows(d, ko) {
@@ -93,7 +93,7 @@
         var dom = org.map(function (o) {
           var at = REGION_AT[o.name] || {};
           return { name: o.name, lon: at.lon, lat: at.lat, bend: at.bend, dx: at.dx, dy: at.dy, anchor: at.anchor, share: o.share[ko],
-            tip: o.name + ' → 제주 · ' + ko + '\n내국인 관광객 중 ' + P.f1(o.share[ko]) + '% (' + PT() + ')\n계절 평균 ' + P.f1(o.mean) + '% · 이 계절은 평소의 ' + Math.round(o.rel(ko)) + '%' };
+            tip: o.name + ' → 제주 · ' + ko + '\n내국인 관광객 중 ' + P.f1(o.share[ko]) + '% (' + PT() + ')\n4계절 평균 ' + P.f1(o.mean) + '% · 이 계절은 평소의 ' + Math.round(o.rel(ko)) + '%' };
         }).filter(function (r) { return r.lon != null; });
         var fr = crow.map(function (c) {
           var dd = c.b - c.a;

@@ -24,7 +24,13 @@ jeju-weather-tourism/
 ├─ region/       # 지역 데이터 수집·정리·DB 업로드 (홍미경)
 ├─ spending/     # 소비 데이터 수집·정리·DB 업로드 (김경철)
 ├─ rentcar/      # 렌트카 데이터 수집·정리·DB 업로드 (강경식)
-├─ frontend/     # 대시보드 화면 (메인 페이지 와이어프레임)
+├─ backend/      # FastAPI 백엔드 (API 명세: docs/04_API_명세.md)
+├─ etl/          # 공용 적재 스크립트 (임시표 → UPSERT, 데이터랩 수집)
+├─ frontend/     # 대시보드 화면
+│  ├─ jeju-dashboard/   # 팀 대시보드 (메인 + 언제 왐서 · 누게 오맨 · 뭐에 쓰젠 · 어디 감나)
+│  ├─ who_what/         # 김경철 '누가 오나'·'무엇에 쓰나' 단독 화면
+│  ├─ tools/            # 한 파일 묶음(build_all_in_one.py) 등 도구
+│  └─ index.html        # 처음 만든 메인 와이어프레임
 ├─ data/         # 내 PC에만 두는 데이터 파일 (GitHub에 안 올라감)
 ├─ docs/         # 제출용 문서
 │  ├─ README.md                 # 문서 목차·제출 체크리스트
@@ -41,8 +47,8 @@ jeju-weather-tourism/
 └─ .gitignore
 ```
 
-> `weather/` 폴더는 최글라라 님의 `choi` 브랜치에 있고, main에 병합되면 생깁니다.
-> `frontend/index.html` 을 브라우저로 열면 메인 페이지 와이어프레임을 볼 수 있습니다.
+> 2026-12-17 choi·hong·kkc 브랜치를 main에 병합했습니다 ([문서관리_로테이션](docs/06_문서관리_로테이션.md)).
+> 대시보드는 백엔드를 켠 뒤(`backend/README.md`) `frontend/jeju-dashboard/index.html` 을 브라우저로 엽니다.
 
 ## 시작하기 (각자 내 PC에서)
 

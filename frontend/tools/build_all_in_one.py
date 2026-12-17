@@ -42,7 +42,7 @@ API_URLS = [
 # 기간 달력의 빠른 선택(코로나 전 · 전체)도 서버 없이 보이게 저장. 직접 고른 다른 기간은 서버가 켜져 있어야 함
 # api.js 의 withPeriod 와 같은 규칙: 기간을 받는 API 에 start·end 를 뒤에 붙이고, offpeak 은 start_year·end_year
 PRESETS = [('2018-03', '2020-02'), ('2018-03', '2026-11')]
-PERIOD_API = re.compile(r'^/api/(season/(summary|when|where|region|recovery|region-change|spots|weather-impact|attractions)|visitors/season/(trend|segments)|spending/season(/(trend|per-visitor))?)$')
+PERIOD_API = re.compile(r'^/api/(season/(summary|when|where|region|recovery|region-change|spots|weather-impact|attractions)|visitors/season/(trend|segments)|spending/season(/(trend|per-visitor|consumer))?)$')
 
 
 def with_period(u, a, b):
@@ -123,6 +123,13 @@ def patch_js(rel, t, page, day):
           var S = null; try { S = parent.__SNAP; } catch (e) {}
           var k = decodeURIComponent(u.slice(BASE.length).replace(/\\+/g, ' '));
           if (S && path.indexOf('insight') < 0 && Object.prototype.hasOwnProperty.call(S, k)) { window.__SNAPUSED = true; return S[k]; }
+          // 서버가 꺼져 있고(응답 자체가 없음, err.status 없음), 고른 기간이 이 파일에 저장되지 않았으면 알려 줌
+          if (S && !err.status && /[?&]start=/.test(k) && !document.getElementById('snap-miss')) {
+            var bn = document.createElement('div'); bn.id = 'snap-miss';
+            bn.style.cssText = 'position:fixed;left:50%;bottom:calc(14*var(--u));transform:translateX(-50%);z-index:50;padding:calc(10*var(--u)) calc(18*var(--u));border-radius:calc(14*var(--u));background:rgba(10,34,51,.82);backdrop-filter:blur(10px);color:#fff;font-size:calc(13*var(--u));line-height:1.5;text-align:center;max-width:92vw';
+            bn.innerHTML = '서버(백엔드)가 꺼져 있어 이 기간 값은 이 파일에 없어요.<br>저장된 기간: <b>최근 3년 · 코로나 전 · 전체</b> — 다른 기간은 백엔드를 켜면 바로 계산돼요.';
+            (document.body || document.documentElement).appendChild(bn);
+          }
           delete cache[u];""")
         a = "    base: BASE,"
         assert a in t
@@ -158,6 +165,9 @@ def build(page, logo, sd, day):
             for f in ['season_sd.js', 'season_sd3.js']:
                 if sd and (sd / f).exists():
                     pre += f'<script>\n{js((sd / f).read_text(encoding="utf-8"))}\n</script>\n'
+            if page == 'where':   # 제주 해안선 (GitHub 에 있는 공개 경계 파일)
+                coast = 'assets/js/pages/jeju_coast.js'
+                pre += f'<script>\n{js((ROOT / coast).read_text(encoding="utf-8"))}\n</script>\n'
             kit = 'assets/js/pages/season_kit.js'
             pre += f'<script>\n{js(patch_js(kit, (ROOT / kit).read_text(encoding="utf-8"), page, day))}\n</script>\n'
         return pre + f'<script>\n{js(t)}\n</script>'

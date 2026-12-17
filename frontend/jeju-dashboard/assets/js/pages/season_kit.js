@@ -62,8 +62,9 @@ window.SK = (function () {
     const off = window.SD;
     baseP = Promise.all([JejuAPI.get('/api/season/when'), JejuAPI.get('/api/season/where')]).then(([w, h]) => {
       const where = Object.assign({}, h); delete where.season; delete where.recent;
-      // 해안선은 DB 에 없는 지도 모양이라 season_sd.js 것을 씀
-      where.coast = off && off.where.coast; where.islets = off && off.where.islets;
+      // 해안선은 DB 에 없는 지도 모양 → jeju_coast.js (없으면 로컬 season_sd.js)
+      const C = window.JEJU_COAST || (off && off.where) || {};
+      where.coast = C.coast; where.islets = C.islets;
       return prep({ monthly: w.monthly, weekday: w.weekday, weather: w.weather, meta: { recent: w.recent }, where }, 'api');
     }, () => (off ? prep(off, 'file') : null));
     return baseP;
@@ -82,7 +83,12 @@ window.SK = (function () {
     const avgPd = (s, y0, y1) => { const xs = YEARS.filter(y => y >= y0 && y <= y1 && full(y, s)).map(y => G(y, s)); return xs.length ? xs.reduce((a, o) => a + o.v, 0) / xs.reduce((a, o) => a + o.d, 0) : null; };
     // VY = 화면 그래프의 연도 축: 상단 기간 달력의 기간(계절연도 R0~R1)만 (2026-12-17, 달력 반영)
     const VY = YEARS.filter(y => y >= R0 && y <= R1);
-    return { D, W: D.where, src, R0, R1, RL: `${R0}~${R1}`, VY, MON, G, full, lastFull, share, avgPd };
+    // 그 계절(석 달)이 고른 계산 기간 안에 모두 들어가는지 (예: 2019.06~2021.08 이면 2021 겨울은 밖)
+    const P = (window.JejuPeriod && (JejuPeriod.range || JejuPeriod.DEFAULT)) || { start: '2023-03', end: '2026-02' };
+    const SM = { 봄: [3, 5], 여름: [6, 8], 가을: [9, 11], 겨울: [12, 14] };
+    const ymOf = (y, m) => (m > 12 ? `${y + 1}-${String(m - 12).padStart(2, '0')}` : `${y}-${String(m).padStart(2, '0')}`);
+    const inP = (y, s) => ymOf(y, SM[s][0]) >= P.start && ymOf(y, SM[s][1]) <= P.end;
+    return { D, W: D.where, src, R0, R1, RL: `${R0}~${R1}`, VY, MON, G, full, lastFull, share, avgPd, inP };
   }
 
   /* ── 분석 기간 (상단 기간 달력 period.js → /api/season/when 의 recent = [첫 계절연도, 끝 계절연도]) ──
@@ -90,7 +96,7 @@ window.SK = (function () {
   const ptxt = M => (window.JejuPeriod && JejuPeriod.range ? JejuPeriod.text() : `최근 3년(${M.RL})`);
   // 계절 s 의 기간 안 첫해·마지막 해 (석 달이 다 있는 계절만). 기간이 1년뿐이면 첫해 = 그 전년
   function span(M, s) {
-    const ys = YEARS.filter(y => y >= M.R0 && y <= M.R1 && M.full(y, s));
+    const ys = YEARS.filter(y => M.inP(y, s) && M.full(y, s));
     const l = ys.length ? ys[ys.length - 1] : M.lastFull(s);
     const f = ys.length > 1 ? ys[0] : (M.full(l - 1, s) ? l - 1 : l);
     return [f, l];
@@ -98,7 +104,7 @@ window.SK = (function () {
   // 4계절이 다 있는 해 기준 첫해·마지막 해 (1년 중 비중 비교용)
   function spanYear(M) {
     const all = YEARS.filter(y => SS.every(s => M.full(y, s)));
-    const ys = all.filter(y => y >= M.R0 && y <= M.R1);
+    const ys = all.filter(y => SS.every(s => M.inP(y, s)));
     const l = ys.length ? ys[ys.length - 1] : all.filter(y => y <= M.R1).pop() || all[all.length - 1];
     const f = ys.length > 1 ? ys[0] : (all.includes(l - 1) ? l - 1 : l);
     return [f, l];
@@ -110,7 +116,7 @@ window.SK = (function () {
   const tx = (x, y, s, a = 'middle', style = '') => `<text x="${x}" y="${y}" text-anchor="${a}"${style ? ` style="${style}"` : ''}>${s}</text>`;
   // 코로나 띠: 연도 축에 2020~2022 가 있을 때만 (기간 달력으로 그 해들을 빼면 띠도 없음)
   const covidOn = ys => ys.map((y, i) => (y >= 2020 && y <= 2022 ? i : -1)).filter(i => i >= 0);
-  const covidBand = (X, pad, ih, i0, i1, label = true) => (st.covid && i0 != null ? `<rect x="${X(i0) - (X(1) - X(0)) / 2}" y="${pad.t}" width="${X(i1) - X(i0) + (X(1) - X(0))}" height="${ih}" fill="${COV}"/>${label ? tx((X(i0) + X(i1)) / 2, pad.t + 11, '코로나로 감소', 'middle', 'font-size:10px') : ''}` : '');
+  const covidBand = (X, pad, ih, i0, i1, label = true) => (st.covid && i0 != null ? `<rect x="${X(i0) - (X(1) - X(0)) / 2}" y="${pad.t}" width="${X(i1) - X(i0) + (X(1) - X(0))}" height="${ih}" fill="${COV}"/>${label ? tx((X(i0) + X(i1)) / 2, pad.t + 11, '코로나로 감소', 'middle', 'font-size:11.5px') : ''}` : '');
 
   // 연도별 선 (계절연도 2018~2026)
   // series[].pts 는 years 와 같은 순서 (기본 = 전체 연도, 화면에서는 M.VY = 기간 달력의 연도)
@@ -129,7 +135,7 @@ window.SK = (function () {
       pts.forEach(p => { g += `<circle cx="${p.x}" cy="${p.y}" r="${dim ? 2.5 : 3.8}" fill="${p.part ? 'rgba(10,34,51,.6)' : se.c}" stroke="${se.c}" stroke-width="1.8" opacity="${dim ? 0.4 : 1}" data-tip="${esc(p.tip)}"/>`; });
       const l = solid[solid.length - 1];
       if (l) g += tx(l.x + 8, l.y + 4, se.key, 'start', `fill:${se.c};font-weight:700;opacity:${dim ? 0.55 : 1}`);
-      if (se.key === labelsFor) solid.forEach(p => { g += tx(p.x, p.y - 8, pf(p.v), 'middle', 'fill:#fff;font-weight:700;font-size:10.5px'); });
+      if (se.key === labelsFor) solid.forEach(p => { g += tx(p.x, p.y - 8, pf(p.v), 'middle', 'fill:#fff;font-weight:700;font-size:12px'); });
     });
     return svg(w, h, g);
   }
@@ -145,7 +151,7 @@ window.SK = (function () {
       keys.forEach((k, j) => {
         const v = 100 * (c.v[k] || 0) / tot, hh = ih * v / 100, y = pad.t + ih - acc - hh;
         g += `<rect x="${x}" y="${y + 1}" width="${ww}" height="${Math.max(0, hh - 2)}" fill="${colors[j]}" opacity="${c.part ? 0.45 : 0.9}" data-tip="${esc(tipOf(c, k, v))}"/>`;
-        if (hh > 13 && ww > 22) g += tx(x + ww / 2, y + hh / 2 + 4, v.toFixed(0), 'middle', 'fill:#0a2233;font-weight:700;font-size:10px');
+        if (hh > 13 && ww > 22) g += tx(x + ww / 2, y + hh / 2 + 4, v.toFixed(0), 'middle', 'fill:#0a2233;font-weight:700;font-size:11.5px');
         acc += hh;
       });
       g += tx(x + ww / 2, h - 3, c.label);
@@ -179,8 +185,8 @@ window.SK = (function () {
       const bw = cw * 0.7 / series.length;
       series.forEach((se, j) => { const v = se.vals[i]; if (v == null) return; const x = pad.l + i * cw + cw * 0.15 + j * bw;
         g += `<rect x="${x}" y="${Y(Math.max(v, 0))}" width="${Math.max(1, bw - 3)}" height="${Math.abs(Y(v) - Y(0))}" rx="2" fill="${se.c}" opacity="${se.op || 0.92}" data-tip="${esc(se.tip(c, v))}"/>`;
-        g += tx(x + (bw - 3) / 2, v >= 0 ? Y(v) - 3 : Y(v) + 11, (v > 0 ? '+' : '') + v.toFixed(1), 'middle', `fill:#fff;font-weight:700;font-size:10px`); });
-      g += tx(pad.l + i * cw + cw / 2, h - 15, c.label, 'middle', `fill:#fff;font-weight:600${c.on ? ';text-decoration:underline' : ''}`) + tx(pad.l + i * cw + cw / 2, h - 3, c.sub || '', 'middle', 'font-size:10px');
+        g += tx(x + (bw - 3) / 2, v >= 0 ? Y(v) - 3 : Y(v) + 11, (v > 0 ? '+' : '') + v.toFixed(1), 'middle', `fill:#fff;font-weight:700;font-size:11.5px`); });
+      g += tx(pad.l + i * cw + cw / 2, h - 15, c.label, 'middle', `fill:#fff;font-weight:600${c.on ? ';text-decoration:underline' : ''}`) + tx(pad.l + i * cw + cw / 2, h - 3, c.sub || '', 'middle', 'font-size:11.5px');
     });
     return svg(w, h, g);
   }
@@ -195,12 +201,12 @@ window.SK = (function () {
       g += `<g data-tip="${esc(x.tip || `${x.name}\n${x.vlab}`)}"${x.rg ? ` data-rg="${esc(x.rg)}" style="cursor:pointer"` : ''}>`;
       g += `<circle cx="13" cy="${cy}" r="11" fill="${i === 0 ? col : 'rgba(255,255,255,.14)'}" stroke="${col}" stroke-width="1.2"/>`;
       g += tx(13, cy + 4, i + 1, 'middle', `fill:${i === 0 ? '#0a2233' : '#fff'};font-weight:800;font-size:11px`);
-      const mxc = Math.max(3, Math.floor((nameW - 4) / 12.5)), nm = x.name.length > mxc ? x.name.slice(0, mxc - 1) + '…' : x.name;   // 이름이 길면 막대와 겹치지 않게 자름 (전체 이름은 툴팁)
-      g += tx(32, x.sub ? cy - 1 : cy + 4, esc(nm), 'start', 'fill:#fff;font-weight:700;font-size:12.5px');
-      if (x.sub) g += tx(32, cy + 12, esc(x.sub), 'start', 'font-size:10px');
+      const mxc = Math.max(3, Math.floor((nameW - 4) / 14)), nm = x.name.length > mxc ? x.name.slice(0, mxc - 1) + '…' : x.name;   // 이름이 길면 막대와 겹치지 않게 자름 (전체 이름은 툴팁)
+      g += tx(32, x.sub ? cy - 1 : cy + 4, esc(nm), 'start', 'fill:#fff;font-weight:700;font-size:14px');
+      if (x.sub) g += tx(32, cy + 13, esc(x.sub), 'start', 'font-size:11.5px');
       g += `<rect x="${x0}" y="${cy - 7}" width="${bw}" height="14" rx="7" fill="rgba(255,255,255,.08)"/>`;
       g += `<rect x="${x0}" y="${cy - 7}" width="${len}" height="14" rx="7" fill="${col}" opacity="${i === 0 ? 1 : 0.78}"/>`;
-      g += tx(x1 + 8, cy + 4, x.vlab, 'start', 'fill:#fff;font-weight:700;font-size:12px');
+      g += tx(x1 + 8, cy + 5, x.vlab, 'start', 'fill:#fff;font-weight:700;font-size:13.5px');
       if (x.chip) g += `<rect x="${w - chipW}" y="${cy - 10}" width="${chipW}" height="20" rx="10" fill="none" stroke="${x.chip.c}" stroke-width="1.2"/>` + tx(w - chipW / 2, cy + 4, x.chip.t, 'middle', `fill:${x.chip.c};font-weight:800;font-size:11px`);
       g += '</g>';
     });
@@ -217,12 +223,12 @@ window.SK = (function () {
       g += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${x.c}" stroke-width="${on ? sw : sw * 0.7}" opacity="${on ? 1 : 0.55}" stroke-dasharray="${Math.max(0, L - 2)} ${C}" stroke-dashoffset="${-acc}" transform="rotate(-90 ${cx} ${cy})" data-tip="${esc(`${x.k} ${(100 * x.v / tot).toFixed(1)}%`)}"/>`;
       acc += L;
     });
-    g += tx(cx, cy + 3, center[0], 'middle', 'fill:#fff;font-weight:800;font-size:20px') + tx(cx, cy + 19, center[1], 'middle', 'font-size:10.5px');
+    g += tx(cx, cy + 4, center[0], 'middle', 'fill:#fff;font-weight:800;font-size:24px') + tx(cx, cy + 19, center[1], 'middle', 'font-size:12px');
     const lx = h + 10, lh = Math.min(24, (h - 10) / parts.length), ly = cy - lh * parts.length / 2 + lh / 2;
     parts.forEach((x, i) => {
       const y = ly + i * lh, on = !hl || x.k === hl;
-      g += `<rect x="${lx}" y="${y - 5}" width="10" height="10" rx="2" fill="${x.c}"/>` + tx(lx + 16, y + 4, esc(x.k), 'start', `fill:#fff;font-size:12px;font-weight:${on ? 700 : 500};opacity:${on ? 1 : 0.75}`)
-        + tx(w - 4, y + 4, (100 * x.v / tot).toFixed(1) + '%', 'end', `fill:#fff;font-weight:700;font-size:12px;opacity:${on ? 1 : 0.75}`);
+      g += `<rect x="${lx}" y="${y - 5}" width="10" height="10" rx="2" fill="${x.c}"/>` + tx(lx + 16, y + 5, esc(x.k), 'start', `fill:#fff;font-size:13.5px;font-weight:${on ? 700 : 500};opacity:${on ? 1 : 0.75}`)
+        + tx(w - 4, y + 5, (100 * x.v / tot).toFixed(1) + '%', 'end', `fill:#fff;font-weight:700;font-size:13.5px;opacity:${on ? 1 : 0.75}`);
     });
     return svg(w, h, g);
   }
@@ -231,7 +237,7 @@ window.SK = (function () {
     const r = size / 2 - 8, C = 2 * Math.PI * r, cx = size / 2;
     return svg(size, size, `<circle cx="${cx}" cy="${cx}" r="${r}" fill="none" stroke="rgba(255,255,255,.14)" stroke-width="8"/>
       <circle cx="${cx}" cy="${cx}" r="${r}" fill="none" stroke="${c}" stroke-width="8" stroke-linecap="round" stroke-dasharray="${C * Math.min(100, Math.max(0, p)) / 100} ${C}" transform="rotate(-90 ${cx} ${cx})"/>
-      ${tx(cx, cx + (sub ? 2 : 6), label, 'middle', 'fill:#fff;font-weight:800;font-size:17px')}${sub ? tx(cx, cx + 16, sub, 'middle', 'font-size:9.5px') : ''}`).replace('class="ch"', 'class="ch sk-ring"');
+      ${tx(cx, cx + (sub ? 2 : 6), label, 'middle', 'fill:#fff;font-weight:800;font-size:17px')}${sub ? tx(cx, cx + 16, sub, 'middle', 'font-size:11px') : ''}`).replace('class="ch"', 'class="ch sk-ring"');
   }
   // 순위 흐름(bump): rows = [{ name, c, ranks: { 연도: 순위 } }] · 순위 1 이 맨 위, cap 밖은 아래 'cap+'
   function bump(rows, years, { w, h, cap = 12 }) {
@@ -241,13 +247,13 @@ window.SK = (function () {
     [1, 5, 10].filter(r => r <= cap).forEach(r => { g += gl(pad.l - 6, w - pad.r + 6, Y(r)) + tx(pad.l - 10, Y(r) + 4, r + '위', 'end'); });
     g += tx(pad.l - 10, Y(cap + 1) + 4, cap + '+', 'end');
     const cv = covidOn(years);
-    if (cv.length && years.length > 1) { const a = X(cv[0]) - iw / (years.length - 1) / 2, b = X(cv[cv.length - 1]) + iw / (years.length - 1) / 2; g += `<rect x="${Math.max(pad.l - 6, a)}" y="${pad.t - 10}" width="${Math.min(w - pad.r + 6, b) - Math.max(pad.l - 6, a)}" height="${ih + 14}" fill="${COV}"/>` + tx((a + b) / 2, h - 3 - 12, '코로나로 감소', 'middle', 'font-size:9.5px'); }
+    if (cv.length && years.length > 1) { const a = X(cv[0]) - iw / (years.length - 1) / 2, b = X(cv[cv.length - 1]) + iw / (years.length - 1) / 2; g += `<rect x="${Math.max(pad.l - 6, a)}" y="${pad.t - 10}" width="${Math.min(w - pad.r + 6, b) - Math.max(pad.l - 6, a)}" height="${ih + 14}" fill="${COV}"/>` + tx((a + b) / 2, h - 3 - 12, '코로나로 감소', 'middle', 'font-size:11px'); }
     years.forEach((y, i) => { g += tx(X(i), h - 3, y); });
     const ends = [];
     rows.forEach(rw => {
       const pts = years.map((y, i) => (rw.ranks[y] ? { x: X(i), y: Y(rw.ranks[y]), r: rw.ranks[y], yr: y } : { x: X(i), y: Y(cap + 1), r: null, yr: y }));
       g += `<path d="${pts.map((p, i) => (i ? 'L' : 'M') + p.x + ',' + p.y).join('')}" fill="none" stroke="${rw.c}" stroke-width="3" stroke-linejoin="round" opacity=".9"/>`;
-      pts.forEach(p => { g += `<circle cx="${p.x}" cy="${p.y}" r="9" fill="${p.r ? rw.c : 'rgba(10,34,51,.8)'}" stroke="${rw.c}" stroke-width="1.5" data-tip="${esc(`${rw.name} · ${p.yr}\n${p.r ? p.r + '위' : cap + '위 밖'}`)}"/>` + (p.r ? tx(p.x, p.y + 4, p.r, 'middle', 'fill:#0a2233;font-weight:800;font-size:10px') : ''); });
+      pts.forEach(p => { g += `<circle cx="${p.x}" cy="${p.y}" r="9" fill="${p.r ? rw.c : 'rgba(10,34,51,.8)'}" stroke="${rw.c}" stroke-width="1.5" data-tip="${esc(`${rw.name} · ${p.yr}\n${p.r ? p.r + '위' : cap + '위 밖'}`)}"/>` + (p.r ? tx(p.x, p.y + 4, p.r, 'middle', 'fill:#0a2233;font-weight:800;font-size:11.5px') : ''); });
       ends.push({ y: pts[pts.length - 1].y, rw });
     });
     ends.sort((a, b) => a.y - b.y).forEach((e, i, a) => { if (i && e.y - a[i - 1].y < 14) e.y = a[i - 1].y + 14; g += tx(X(years.length - 1) + 16, e.y + 4, esc(e.rw.name), 'start', `fill:${e.rw.c};font-weight:700;font-size:12px`); });
@@ -272,7 +278,7 @@ window.SK = (function () {
     const top = Math.ceil(Math.max(...series.flatMap(s => s.vals)) / 10) * 10, X = i => pad.l + iw * i / 11, Y = v => pad.t + ih - ih * v / top;
     let g = '';
     for (let v = 0; v <= top; v += 10) g += gl(pad.l, w - pad.r, Y(v)) + tx(pad.l - 5, Y(v) + 4, v + '%', 'end');
-    xl.forEach(([a, b], i) => { g += tx(X(i), h - 15, a, 'middle', 'fill:#fff') + tx(X(i), h - 3, b, 'middle', 'font-size:10px'); });
+    xl.forEach(([a, b], i) => { g += tx(X(i), h - 15, a, 'middle', 'fill:#fff') + tx(X(i), h - 3, b, 'middle', 'font-size:11.5px'); });
     series.forEach(se => {
       g += `<path d="${se.vals.map((v, i) => (i ? 'L' : 'M') + X(i) + ',' + Y(v)).join('')}" fill="none" stroke="${se.c}" stroke-width="2.2"/>`;
       se.vals.forEach((v, i) => { g += `<circle cx="${X(i)}" cy="${Y(v)}" r="3.4" fill="${se.c}" stroke="rgba(10,34,51,.5)" stroke-width="1" data-tip="${esc(`${i + 1}월 · ${se.key}\n검색 비중 ${v.toFixed(1)}%\n${xl[i][1]}`)}"/>`; });
@@ -280,7 +286,7 @@ window.SK = (function () {
     // 끝 이름표: 겹치지 않게 위아래로 벌림
     const ends = series.map(se => ({ se, y: Y(se.vals[11]) })).sort((a, b) => a.y - b.y);
     ends.forEach((e, i) => { if (i && e.y - ends[i - 1].y < 12) e.y = ends[i - 1].y + 12; });
-    ends.forEach(e => { g += tx(X(11) + 8, e.y + 4, e.se.key, 'start', `fill:${e.se.c};font-weight:700;font-size:10.5px`); });
+    ends.forEach(e => { g += tx(X(11) + 8, e.y + 4, e.se.key, 'start', `fill:${e.se.c};font-weight:700;font-size:12px`); });
     return svg(w, h, g);
   }
 
@@ -300,13 +306,9 @@ window.SK = (function () {
   // 오른쪽 세로 칸 (그래서 · 자동 요약)
   const rail = html => T(3, '2 / 4', html.includes('sk-ai') ? html : html + ai(), 'sk-rail');
 
-  /* ── 스크롤 페이지 부품 (2026-12-17): KPI 카드 · 칸 · 섹션 ── */
-  const kp = (icon, label, value, sub, cls = '', side = '') => `<div class="skp-k ${cls}"><div class="lb">${use(icon)}${label}</div><div class="kv"><div class="v">${value}</div>${side}</div><div class="s">${sub}</div></div>`;
-  const cell = (span, html, cls = '') => `<div class="skc c${span} ${cls}">${html}</div>`;
-  // 섹션: id · 제목 · 이 섹션이 답하는 질문 · 칸들
-  const TOC = { trend: '흐름', share: '1년 중 몫', inside: '달·요일', weather: '궂은 날', q: '4계절 비교', ai: 'AI', map: '지도·Top 5', rank: '순위 흐름', region: '지역 변화', kind: '뜨는 곳·유형', age: '연령대', visit: '입장객', q12: '날씨×유형', all: '4계절' };
-  const sec = (id, title, q, cells) => ({ id, title, short: TOC[id] || title, html: `<header class="skp-h"><b>${title}</b><span>${q}</span></header><div class="skp-g">${cells.join('')}</div>` });
-
+  /* ── 스크롤 페이지 부품 (누게 오맨과 같은 방식): 1줄 = 숫자 카드 4개, 2줄부터 한 줄에 칸 1~2개 ── */
+  const kp = (icon, label, value, sub, cls = '') => ({ col: 3, row: '1', cls: 'kpi ' + cls, html: () => `<div class="lb">${use(icon)}${label}</div><div class="v">${value}</div><div class="s">${sub}</div>` });
+  const cell = (span, html, cls = '') => ({ span, html, cls });
   /* ── 12칸 × 3줄 배치 (sub.js 의 layout 과 같은 규칙) ── */
   function layout(tiles) {
     const used = [[], [], []];
@@ -324,17 +326,21 @@ window.SK = (function () {
     }).join('');
   }
 
-  /* ── 오른쪽 위: 분석 기간 + 섹션 목차 칩 (누르면 그 섹션으로 스크롤) ── */
-  function controls(secs, M, meta) {
+  /* ── 오른쪽 위: 누게 오맨처럼 글자만 (분석 기간 · 안내) ── */
+  function controls(M, meta) {
     const box = document.querySelector('.page-meta');
-    if (!box) return;
-    box.innerHTML = `<div class="sk-ctl">
-      <nav class="sk-seg sk-toc" aria-label="이 페이지 목차">${secs.map((x, i) => `<button type="button" data-skgo="${x.id}"${i ? '' : ' class="on"'}>${x.short}</button>`).join('')}</nav>
-      <div class="sk-meta">분석 기간 ${ptxt(M)} · ${meta}</div></div>`;
+    if (box) box.innerHTML = `분석 기간 ${ptxt(M)}<br>${meta}`;
   }
 
-  /* ── 페이지 등록: JejuSub.page(long) 를 감싸서, 지도 버튼 등으로 다시 그릴 때도 같은 틀로 ── */
+  /* ── 페이지 등록: JejuSub.page(long) — 첫 화면 아래는 유리 박스 안에서 스크롤 ── */
   let cur = null, def = null;
+  function tilesOf() {
+    const S = cur.s.ko, P = def.page(S, cur.M);
+    controls(cur.M, P.meta || '');
+    const out = P.kpis.slice();
+    P.rows.forEach((r, i) => r.forEach(c => out.push({ col: c.span, row: String(i + 2), cls: ('more ' + (c.cls || '')).trim(), html: () => c.html })));
+    return out;
+  }
   function page(name, d) {
     def = d;
     const need = s => Promise.all(def.need(s).map(([p, o]) => qget(p, o)));
@@ -345,43 +351,30 @@ window.SK = (function () {
         if (!M) { cur = null; return [T(12, '1 / 4', none('계절 관광 추이'))]; }
         cur = { s, M };
         afterDraw();
-        return [{ col: 12, row: '1', cls: 'sk-page', html: build }];
+        return tilesOf();
       }
     });
-    document.getElementById('tiles').classList.add('sk-long');
+    // 지도 4계절·날씨 버튼: 스크롤 위치는 그대로 두고 칸만 다시 그림
     SK.redraw = () => {
       if (!cur) return;
       need(cur.s.ko).then(() => {
-        const pg = document.querySelector('.tile.sk-page');
-        if (pg) pg.innerHTML = build();
+        const box = document.getElementById('tiles'), pn = box.closest('.panel'), y = pn ? pn.scrollTop : 0;
+        box.innerHTML = layoutAll(tilesOf());
+        if (pn) pn.scrollTop = y;
         afterDraw();
       });
     };
   }
-  function build() {
-    const S = cur.s.ko, P = def.page(S, cur.M);
-    controls(P.secs, cur.M, P.meta || '');
-    return `<div class="skp-kpis">${P.kpis.join('')}</div>` + P.secs.map((x, i) => `<section class="skp-sec" id="sk-${x.id}"><i class="no">${String(i + 1).padStart(2, '0')}</i>${x.html}</section>`).join('');
+  // 줄 수 제한 없는 배치 (sub.js layout 과 같은 규칙: 왼쪽 칸이 아니면 sepL, 첫 줄이 아니면 sepT)
+  function layoutAll(tiles) {
+    const used = {};
+    return tiles.map((t, i) => {
+      const r = parseInt(t.row, 10); used[r] = used[r] || 0;
+      const start = used[r]; used[r] += t.col;
+      const sep = (start > 0 ? ' sepL' : '') + (r > 1 ? ' sepT' : '');
+      return `<section class="tile ${t.cls || ''}${sep}" style="grid-column:${start + 1} / span ${t.col};grid-row:${t.row};--i:${i}">${t.html()}</section>`;
+    }).join('');
   }
-  // 목차 칩: 누르면 이동, 스크롤하면 지금 보는 섹션에 불
-  document.addEventListener('click', e => {
-    const b = e.target.closest('[data-skgo]');
-    if (!b) return;
-    const t = document.getElementById('sk-' + b.dataset.skgo), pn = document.querySelector('.panel');
-    if (t && pn && pn.scrollHeight > pn.clientHeight + 4) pn.scrollTo({ top: t.offsetTop - 8, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-    else if (t) t.scrollIntoView({ behavior: 'smooth' });
-  });
-  setTimeout(() => {
-    const pn = document.querySelector('.panel');
-    if (!pn) return;
-    const mark = () => {
-      const ss = [...document.querySelectorAll('.skp-sec')];
-      let on = ss[0];
-      ss.forEach(x => { if (x.offsetTop - pn.scrollTop < pn.clientHeight * 0.35) on = x; });
-      document.querySelectorAll('[data-skgo]').forEach(b => b.classList.toggle('on', on && 'sk-' + b.dataset.skgo === on.id));
-    };
-    pn.addEventListener('scroll', mark, { passive: true });
-  }, 0);
   function afterDraw() {
     setTimeout(() => {
       const foot = document.querySelector('.sub-foot');
@@ -441,29 +434,16 @@ window.SK = (function () {
   .sk-lab{font-size:calc(12*var(--u));color:rgba(255,255,255,.75)}
   .sk-meta{font-size:calc(11.5*var(--u));color:rgba(255,255,255,.7)}
   .tile svg.ch{display:block;width:100%;flex:1;min-height:0;overflow:visible}
-  /* 스크롤 페이지 */
-  .tiles.long.sk-long{grid-template-rows:auto}
-  .tile.sk-page{display:block;padding:calc(4*var(--u)) calc(6*var(--u)) calc(20*var(--u))}
-  .sk-page svg.ch{flex:none;height:auto}
-  .sk-page svg.sk-ring{width:calc(84*var(--u));flex:none}
-  .skp-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:calc(28*var(--u));padding:calc(6*var(--u)) 0 calc(18*var(--u))}
-  .skp-k{position:relative;display:flex;flex-direction:column;gap:calc(5*var(--u));min-width:0}
-  .skp-k+.skp-k::before{content:"";position:absolute;left:calc(-14*var(--u));top:calc(4*var(--u));bottom:calc(4*var(--u));width:1px;background:rgba(255,255,255,.22)}
-  .skp-k .lb{display:flex;align-items:center;gap:calc(7*var(--u));font-size:calc(13*var(--u));color:rgba(255,255,255,.88)}
-  .skp-k .kv{display:flex;align-items:center;justify-content:space-between;gap:calc(8*var(--u))}
-  .skp-k .v{font-size:calc(32*var(--u));line-height:1.05;font-weight:500;letter-spacing:calc(-1*var(--u));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .skp-k .v small{font-size:calc(15*var(--u));margin-left:calc(4*var(--u));letter-spacing:0}
-  .skp-k .s{font-size:calc(11.5*var(--u));line-height:1.4;color:rgba(255,255,255,.78)}
-  .skp-k.up .v{color:#ffd0c2}.skp-k.down .v{color:#cde9ff}
-  .skp-sec{position:relative;padding:calc(22*var(--u)) 0 calc(10*var(--u)) calc(52*var(--u));border-top:1px solid rgba(255,255,255,.22);scroll-margin-top:calc(8*var(--u))}
-  .skp-sec .no{position:absolute;left:0;top:calc(20*var(--u));font-style:normal;font-size:calc(26*var(--u));font-weight:700;color:var(--accent);letter-spacing:calc(-1*var(--u));line-height:1}
-  .skp-h{display:flex;align-items:baseline;gap:calc(14*var(--u));margin-bottom:calc(14*var(--u));flex-wrap:wrap}
-  .skp-h b{font-size:calc(20*var(--u));font-weight:600;letter-spacing:calc(-.3*var(--u))}
-  .skp-h span{font-size:calc(13*var(--u));color:rgba(255,255,255,.75)}
-  .skp-g{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:calc(28*var(--u));row-gap:calc(22*var(--u));align-items:start}
-  .skc{position:relative;min-width:0;display:flex;flex-direction:column;gap:calc(8*var(--u))}
-  .skc.c3{grid-column:span 3}.skc.c4{grid-column:span 4}.skc.c5{grid-column:span 5}.skc.c6{grid-column:span 6}.skc.c7{grid-column:span 7}.skc.c8{grid-column:span 8}.skc.c12{grid-column:span 12}
-  .skc.box{border-left:1px solid rgba(255,255,255,.18);padding-left:calc(16*var(--u))}
+  /* 스크롤 페이지 (누게 오맨과 같은 틀) */
+  /* charts.css(누게 오맨)와 같은 스크롤 규칙 — 내 페이지 HTML 에는 charts.css 가 없어서 여기 붙임 */
+  body[data-page="when"] .panel.scroll,body[data-page="where"] .panel.scroll{overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.35) transparent}
+  body[data-page="when"] .panel.scroll::-webkit-scrollbar,body[data-page="where"] .panel.scroll::-webkit-scrollbar{width:calc(8*var(--u))}
+  body[data-page="when"] .panel.scroll::-webkit-scrollbar-thumb,body[data-page="where"] .panel.scroll::-webkit-scrollbar-thumb{background:rgba(255,255,255,.3);border-radius:calc(4*var(--u))}
+  body[data-page="when"] .tiles.long,body[data-page="where"] .tiles.long{height:auto;grid-template-rows:calc(124*var(--u));grid-auto-rows:auto;row-gap:calc(26*var(--u))}
+  .tiles.long .tile.more{gap:calc(10*var(--u));padding-bottom:calc(16*var(--u))}
+  .tiles.long .tile.more svg.ch{flex:none;height:auto}
+  .tiles.long .tile .tile-h h3{font-size:calc(16*var(--u))}
+  .tiles.long .tile svg.sk-ring{width:calc(104*var(--u));flex:none}
   .sk-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:calc(12*var(--u)) calc(16*var(--u))}
   .sk-stat .l{font-size:calc(11.5*var(--u));color:rgba(255,255,255,.72)}
   .sk-stat .n{font-size:calc(24*var(--u));font-weight:600;letter-spacing:calc(-.6*var(--u))}
@@ -476,9 +456,8 @@ window.SK = (function () {
   .sk-age li:first-child i{background:#fff;color:#0a2233;border-color:#fff}
   .sk-rings{display:flex;flex-wrap:wrap;align-items:center;gap:calc(14*var(--u))}
   .sk-rings .ar{font-size:calc(20*var(--u));color:rgba(255,255,255,.6)}
-  .sk-toc{flex-wrap:nowrap;max-width:calc(720*var(--u));overflow-x:auto;scrollbar-width:none}
-  .sk-toc button{font-size:calc(12*var(--u));padding:calc(5*var(--u)) calc(10*var(--u))}
-  .tile svg.ch text{fill:${TX};font-size:11px;font-family:inherit}
+
+  .tile svg.ch text{fill:${TX};font-size:12.5px;font-family:inherit}
   .tile{gap:calc(6*var(--u))}
   .sk-d{font-size:calc(11*var(--u));line-height:1.35;color:rgba(255,255,255,.68);margin-top:calc(-2*var(--u))}
   .sk-note{font-size:calc(11*var(--u));line-height:1.4;color:rgba(255,255,255,.7)}
@@ -519,23 +498,15 @@ window.SK = (function () {
     .tile svg.ch{min-height:calc(190*var(--u))}
     .sk-rail{overflow:visible}
     .sk-cols{grid-template-columns:repeat(2,1fr)}
-    .skp-kpis{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:calc(16*var(--u))}
-    .skp-k:nth-child(3)::before{display:none}
-    .skp-sec{padding-left:0}.skp-sec .no{position:static;display:block;margin-bottom:calc(6*var(--u))}
-    .skp-g{grid-template-columns:minmax(0,1fr)}
-    .skc[class*=" c"]{grid-column:1 / -1}
-    .skc.box{border-left:0;padding-left:0}
-    .sk-page svg.ch{min-height:0}
+    .tiles.long .tile.more svg.ch{min-height:0}
     .sk-ages{grid-template-columns:repeat(2,minmax(0,1fr))}
-    .sk-toc{max-width:100%}
-    .skp-k .sk-ring{display:none}
   }`;
   document.head.appendChild(css);
 
   return {
     SS, YEARS, B, SB, PR, PERIODS, ptxt, span, spanYear, HEX, VC, KC, UP, DOWN,
     fmt, pct, sgn, pp, esc, seasonOf, use, st, vtl, qget, Q, qkey,
-    lines, stack, groups, gbars, dbars, mlines, svg, tx, gl, hrank, rchip, donut, ring, bump, kp, cell, sec, covidOn,
+    lines, stack, groups, gbars, dbars, mlines, svg, tx, gl, hrank, rchip, donut, ring, bump, kp, cell, covidOn,
     H, T, K, so, auto, ai, note, none, rail, layout, page,
     redraw: () => {}
   };

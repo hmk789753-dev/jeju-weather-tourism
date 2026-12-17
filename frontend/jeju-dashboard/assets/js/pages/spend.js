@@ -10,6 +10,8 @@
    · 서버가 꺼져 있으면 data 가 null → 아래 fallback() 이 '데이터 연결 예정' 자리로 그림
    ───────────────────────────────────────────────────────────── */
 (function () {
+  // 화면 문구의 기간: 상단 기간 달력에서 고른 기간 (안 고르면 '최근 3년') — 2026-12-17 최글라라, 기간을 바꿔도 '최근 3년'으로 고정돼 보이던 문제
+  function PT() { return window.JejuPeriod ? JejuPeriod.text() : '최근 3년'; }
   var D = JEJU, P = JejuSub.parts;
   var VT = '외국인';         // 업종별 지수를 볼 방문객 구분 (와이어프레임 기본값)
   var JUMP = '2026-03';      // 이 달부터 외국인 소비 집계가 급증 → 비교에서 뺌
@@ -64,12 +66,12 @@
         VT + ' · 계절 지수 ' + Math.round(inds[0].index[ko]) + ' (평소 = 100)'),
 
       { col: 7, row: '2 / 4', cls: 'tall', html: function () {
-        return P.head('업종별 ' + ko + ' 계절 지수 — ' + VT, '그 업종 1년 평균 = 100 · 최근 3년') + P.hbars(inds.map(function (it) {
+        return P.head('업종별 ' + ko + ' 계절 지수 — ' + VT, '그 업종 1년 평균 = 100 · ' + PT()) + P.hbars(inds.map(function (it) {
           return { n: it.industry_large, v: it.index[ko], label: Math.round(it.index[ko]), on: it.index[ko] >= 100 };
         }), iMax * 1.05);
       } },
       { col: 5, row: '2', html: function () {
-        return P.head('1인당 관광 소비 · 내국인', '최근 3년 계절 평균 · 만 원') + P.hbars(perBy.map(function (x) {
+        return P.head('1인당 관광 소비 · 내국인', PT() + ' 계절 평균 · 만 원') + P.hbars(perBy.map(function (x) {
           return { n: x.season, v: x.domestic_krw, label: man(x.domestic_krw), on: x.season === ko };
         }), perMax * 1.05);
       } },
@@ -124,7 +126,7 @@
           C.table(['계절·구분', '소비', '입도객', '1인당', '물가', '1인당(실질)', '소비(실질)'], dec.map(function (i) { return [i.season + ' ' + i.visitor_type, C.pct(i.spending_change_pct), C.pct(i.visitors_change_pct), C.pct(i.per_capita_change_pct), C.pct(i.price_change_pct), C.pct(i.real_per_capita_change_pct), C.pct(i.real_spending_change_pct)]; }));
       } },
       { col: 5, row: '6', cls: 'more', html: function () {
-        return P.head('1인당 관광 소비 — 내국인 vs 외국인', '최근 3년 계절 평균 · 만 원') +
+        return P.head('1인당 관광 소비 — 내국인 vs 외국인', PT() + ' 계절 평균 · 만 원') +
           C.how('많이 오는 계절과 1인당 많이 쓰는 계절은 다릅니다.') +
           C.legend([['sw', '내국인', SOFT], ['sw', '외국인', '#fff']]) +
           C.groupBars(C.SEASONS.map(function (x) { return { label: x, sel: x === ko }; }), [['내국인', 'domestic_krw', SOFT], ['외국인', 'foreign_krw', '#fff']].map(function (a) {
@@ -164,7 +166,7 @@
       { col: 6, row: '8', cls: 'more', html: function () {
         var items = d.indD.items.filter(function (it) { return it.index[ko] != null; }).sort(function (a, b) { return b.index[ko] - a.index[ko]; });
         var mx = Math.max.apply(null, items.map(function (it) { return it.index[ko]; }));
-        return P.head('업종별 ' + ko + ' 계절 지수 — 내국인', '그 업종 1년 평균 = 100 · 최근 3년') +
+        return P.head('업종별 ' + ko + ' 계절 지수 — 내국인', '그 업종 1년 평균 = 100 · ' + PT()) +
           C.how('위 첫 화면은 외국인 기준입니다. 내국인은 업종 사이 차이가 훨씬 작습니다.') +
           P.hbars(items.map(function (it) { return { n: it.industry_large, v: it.index[ko], label: Math.round(it.index[ko]), on: it.index[ko] >= 100 }; }), mx * 1.05);
       } },
