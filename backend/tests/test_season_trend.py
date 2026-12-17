@@ -113,32 +113,32 @@ def test_q9_spots():
     top = d["seasons"]["가을"]["top"]
     assert len(top) == 5 and [x["search"] for x in top] == sorted((x["search"] for x in top), reverse=True)
     assert all(x["is_new"] == (x["rank_2019"] is None or x["rank_2019"] > 5) for x in top)
-    # 비교 구간 = 언제 오나와 같은 세 구간 (3개월 다 있는 계절만): 코로나 전 2018~19, 겨울만 2018
-    assert d["seasons"]["가을"]["periods"] == {"코로나 전": [2018, 2019], "회복기": [2023, 2024, 2025]}
-    w = get("/api/season/spots", season="겨울", limit=3)["seasons"]["겨울"]["periods"]
-    assert w["코로나 전"] == [2018] and w["회복기"][0] == 2023
 
 
-def test_where_periods():
+def test_where_first_last_span():
+    """어디 가나: 코로나 전 대신 기간 첫해 → 마지막 해 (석 달이 다 있는 계절만)"""
     W = get("/api/season/where")
-    assert W["periods"]["봄"]["코로나 전"] == [2018, 2019] and W["periods"]["겨울"]["코로나"] == [2019, 2020, 2021, 2022]
-    assert set(W["rank_pre"]["여름"]) <= {x["name"] for x in W["top"]["여름"]}
+    assert W["span"]["봄"] == [2023, 2024, 2025]                               # 기본 = 최근 3년
+    W = get("/api/season/where", start="2018-03", end="2026-08")
+    assert W["span"]["여름"][0] == 2018 and W["span"]["여름"][-1] == 2026 and W["span"]["겨울"][-1] == 2025
+    assert set(W["rank_first"]["여름"]) <= {x["name"] for x in W["top"]["여름"]}
+    assert abs(sum(W["region"]["여름"]["first"].values()) - 100) < 1
+    d = get("/api/season/region-change", season="여름", compare="기간 처음", start="2018-03", end="2026-08", limit=3)
+    assert d["span"] == {"여름": [2018, 2026]} and d["params"]["compare"] == "기간 처음"
+    assert all(x["change_pp"] > 0 for x in d["rising"]) and all(x["change_pp"] < 0 for x in d["falling"])
+    assert get("/api/season/region-change")["span"] is None                    # 기본은 예전과 같음 (코로나 전 비교)
 
 
-def test_datalab_spots():
-    r = client.get("/api/season/datalab-spots", params={"season": "여름", "limit": 5})
+def test_attractions():
+    r = client.get("/api/season/attractions", params={"season": "여름", "start": "2018-03", "end": "2026-08"})
     if r.status_code == 503:
-        pytest.skip("데이터랩 표 적재 전")
+        pytest.skip("유료관광지 입장객 표 적재 전")
     d = r.json()["seasons"]["여름"]
-    assert d["periods"]["외지인"]["코로나 전"] == [2018, 2019] and 2023 in d["periods"]["외지인"]["회복기"]
-    for vt in ("전체", "외지인", "현지인"):
-        top = d["spots"][vt]
-        assert len(top) == 5 and [x["search"] for x in top] == sorted((x["search"] for x in top), reverse=True)
-        assert "제주국제공항" not in {x["name"] for x in top}          # 교통시설은 뺌
-    assert set(d["spots"]["외지인만"]) <= {x["name"] for x in d["spots"]["외지인"]}
-    a = d["attractions"]["전체"]
-    assert a["n_both"] > 0 and a["yearly"][0]["season_year"] == 2018
-    assert all(x["change_pct"] > 0 for x in a["rising"][:1])
+    assert d["span"] == [2018, 2026] and d["yearly"][0]["season_year"] == 2018
+    assert any(x["is_covid"] for x in d["yearly"]) and len(d["top"]) == 5
+    assert [x["visitors"] for x in d["top"]] == sorted((x["visitors"] for x in d["top"]), reverse=True)
+    assert all(x["change_pct"] > 0 for x in d["rising"][:1]) and d["n_both"] > 0
+    assert get("/api/season/attractions", season="겨울")["seasons"]["겨울"]["span"] == [2023, 2025]
 
 
 def test_q11_weather_impact():
@@ -156,3 +156,49 @@ def test_q12_weather_kind():
     beach = next(x for x in d["kinds"] if x["kind"] == "해변·바다")
     assert beach["r_season"] > 0.5 and beach["per_step_pp"] > 0  # 더울수록 해변 검색 비중이 큼
     get("/api/season/weather-kind", status=422, weather="snow")
+
+
+# ---------------------------------------------------------------------------
+# 분석 기간 (start·end, 대시보드 기간 달력)
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize("params", [
+    {"start": "2023-04", "end": "2026-02"},   # 계절 중간에서 시작
+    {"start": "2023-03", "end": "2026-01"},   # 계절 중간에서 끝
+    {"start": "2025-03"},                     # 하나만
+    {"start": "2025-03", "end": "2024-02"},   # 거꾸로
+])
+def test_period_must_be_whole_seasons(params):
+    for url in ["/api/season/when", "/api/season/where", "/api/season/recovery", "/api/season/spots", "/api/season/region-change", "/api/season/weather-impact"]:
+        assert client.get(url, params=params).status_code == 422
+
+
+def test_period_default_is_recent_3_years():
+    # 2023-03 ~ 2026-02 = 기본 '최근 3년(2023~2025 계절연도)'과 같은 결과
+    assert get("/api/season/spots", season="여름")["seasons"] == get("/api/season/spots", season="여름", start="2023-03", end="2026-02")["seasons"]
+    assert get("/api/season/region-change", season="겨울")["rising"] == get("/api/season/region-change", season="겨울", start="2023-03", end="2026-02")["rising"]
+
+
+def test_period_when_and_summary():
+    # /when 은 recent(계절연도)만 기간으로 바뀌고 월별은 전체 그대로 (화면이 코로나 전과 비교하므로)
+    w = get("/api/season/when", season="봄", start="2018-03", end="2020-02")
+    assert w["recent"] == [2018, 2019]
+    assert len(w["monthly"]) == len(get("/api/season/when", season="봄")["monthly"])
+    assert get("/api/season/when", start="2023-03", end="2026-02")["weather"] == get("/api/season/when")["weather"]
+    rows = get("/api/season/summary", start="2024-12", end="2025-11")
+    assert [(r["season_year"], r["season"]) for r in rows] == [(2024, "겨울"), (2025, "봄"), (2025, "여름"), (2025, "가을")]
+
+
+def test_period_recovery_and_offpeak():
+    d = get("/api/season/recovery", season="여름", start="2018-03", end="2020-02")
+    s = d["seasons"][0]
+    assert s["latest_season_year"] == 2019 and s["recovery_pct"] == 100.0  # 기준(2019 여름) 자신
+    assert [x["season_year"] for x in s["series"]] == [2018, 2019]
+    # 기간에 2019가 없어도 비교 기준은 그대로 나옴
+    o = get("/api/season/offpeak", start_year=2023, end_year=2026)
+    assert o["base"]["year"] == 2019 and o["years"][0]["year"] == 2023 and o["latest"]["year"] == 2025
+
+
+def test_period_weather_impact_counts_only_period_days():
+    all_days = get("/api/season/weather-impact", season="여름")["total_days"]
+    one = get("/api/season/weather-impact", season="여름", start="2025-03", end="2026-02")["total_days"]
+    assert 0 < one < all_days and one <= 92

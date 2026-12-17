@@ -2,7 +2,7 @@
    공통 동작 (모든 페이지)
    · 기본 계절 = 오늘 날짜의 계절 (3–5 봄 / 6–8 여름 / 9–11 가을 / 12–2 겨울)
    · 주소에 ?season=summer 가 있으면 그 계절로 시작
-   · 상단 메뉴로 이동할 때 지금 고른 계절을 주소에 실어 보냄
+   · 상단 메뉴로 이동할 때 지금 고른 계절(과 기간 달력의 기간, period.js)을 주소에 실어 보냄
    · 각 페이지는 JejuApp.onSeason(function(key, animate){...}) 로 화면을 그림
    ───────────────────────────────────────────────────────────── */
 window.JejuApp = (function () {
@@ -18,7 +18,7 @@ window.JejuApp = (function () {
   function syncLinks(key) {
     document.querySelectorAll('[data-keep-season]').forEach(function (a) {
       var base = a.getAttribute('href').split('?')[0];
-      a.setAttribute('href', base + '?season=' + key);
+      a.setAttribute('href', base + '?season=' + key + (window.JejuPeriod ? JejuPeriod.query() : ''));
     });
   }
 

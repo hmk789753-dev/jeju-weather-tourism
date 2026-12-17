@@ -1,6 +1,6 @@
 /* ─────────────────────────────────────────────────────────────
    메인 대시보드(index.html) 화면 그리기
-   · 데이터: 팀 백엔드 API — 하위 페이지와 같은 '최근 3년'(/api/season/when 의 recent, 2023–2025) 평균
+   · 데이터: 팀 백엔드 API — 하위 페이지와 같은 '최근 3년'(/api/season/when 의 recent, 2023–2025) 평균. 상단 기간 달력(period.js)으로 기간을 고르면 그 기간 평균
        /api/season/when           월별 입도객 (dom 내국인 · fgn 외국인) → 월별 곡선, 계절 월평균, 외국인 비율
        /api/weather/jeju/monthly  제주 월 날씨 (관측소 4곳 평균) → 월평균기온 줄
        /api/region/marine/monthly 연안 유형별 월 방문자 → 연안·비연안 월 방문자
@@ -22,28 +22,28 @@
 
   function loadBase() {
     return JejuAPI.get('/api/season/when').then(function (w) {
-      var y0 = w.recent[0], y1 = w.recent[1], start = y0 + '-01', end = y1 + '-12';
+      // 기간 달력으로 기간을 골랐으면 그 기간, 아니면 최근 3년(연 단위)
+      var r = JejuPeriod.range, start = r ? r.start : w.recent[0] + '-01', end = r ? r.end : w.recent[1] + '-12';
       return Promise.all([
         JejuAPI.get('/api/weather/jeju/monthly', { start: start, end: end }),
         JejuAPI.get('/api/region/marine/monthly', { start: start, end: end })
-      ]).then(function (r) { return build(w, r[0], r[1]); });
+      ]).then(function (r) { return build(w, r[0], r[1], start, end); });
     });
   }
 
-  // 1~12월 평균 (rows 중 최근 3년, pick(row) 값을 달마다 평균)
-  function byMonth(rows, ymKey, pick, y0, y1) {
+  // 1~12월 평균 (rows 중 lo~hi 연월, pick(row) 값을 달마다 평균)
+  function byMonth(rows, ymKey, pick, lo, hi) {
     var sum = [], cnt = [];
     rows.forEach(function (r) {
-      var y = +r[ymKey].slice(0, 4), m = +r[ymKey].slice(5) - 1;
-      if (y < y0 || y > y1) return;
+      var ym = r[ymKey].slice(0, 7), m = +ym.slice(5) - 1;
+      if (ym < lo || ym > hi) return;
       var v = pick(r); if (v == null) return;
       sum[m] = (sum[m] || 0) + v; cnt[m] = (cnt[m] || 0) + 1;
     });
     return sum.map(function (v, i) { return v / cnt[i]; });
   }
 
-  function build(w, weather, marine) {
-    var y0 = w.recent[0], y1 = w.recent[1];
+  function build(w, weather, marine, y0, y1) {   // y0·y1 = 평균 낼 첫·끝 연월 ('2023-01')
     var tot = byMonth(w.monthly, 'ym', function (r) { return r.dom + r.fgn; }, y0, y1);
     var fgn = byMonth(w.monthly, 'ym', function (r) { return r.fgn; }, y0, y1);
     var MV = tot.map(function (v) { return +(v / 10000).toFixed(1); });
@@ -113,9 +113,9 @@
     $('temps').innerHTML = t; $('days').innerHTML = m;
 
     if (B.live) {
-      var yr = B.recent[0] + '–' + B.recent[1];
+      var yr = JejuPeriod.range ? JejuPeriod.text() : B.recent[0] + '–' + B.recent[1];
       fhead.textContent = '위: 월평균기온 · 아래: ' + yr + ' 월평균 입도객';
-      foot.textContent = '실제 데이터 · 팀 DB (API ' + JejuAPI.base + ') · 최근 3년(' + yr + ') 평균 · 관광지는 검색 수 기준(방문객 수 아님)';
+      foot.textContent = '실제 데이터 · 팀 DB (API ' + JejuAPI.base + ') · ' + (JejuPeriod.range ? '기간 ' : '최근 3년 ') + yr + ' 평균 · 관광지는 검색 수 기준(방문객 수 아님)';
     } else {
       fhead.textContent = FHEAD_DEMO;
       foot.innerHTML = FOOT_DEMO + ' · 서버에 연결되지 않아 예시값을 보여 줍니다';
@@ -138,7 +138,7 @@
 
     if (B.live) {
       var kind = x.vsAvg >= 5 ? ' 많은 성수기' : x.vsAvg <= -5 ? ' 적은 비수기' : (x.vsAvg >= 0 ? ' 많은' : ' 적은') + ' 편';
-      $('blurb').innerHTML = '최근 3년 월평균 입도객 <b>' + f1(x.visitors) + '만 명</b>, 연평균보다 ' + f1(Math.abs(x.vsAvg)) + '%' + kind + '입니다. ' +
+      $('blurb').innerHTML = (JejuPeriod.range ? JejuPeriod.text() + ' ' : '최근 3년 ') + '월평균 입도객 <b>' + f1(x.visitors) + '만 명</b>, 연평균보다 ' + f1(Math.abs(x.vsAvg)) + '%' + kind + '입니다. ' +
         (spots && spots[0] ? '검색 1위는 <b>' + spots[0].name + '</b>이고, ' : '') + '평균기온은 ' + f1(x.temp) + '℃입니다.';
     } else {
       $('blurb').innerHTML = s.blurb;
@@ -155,7 +155,7 @@
       if (spots) {
         var t = spots[i];
         name = t.name; sub = (i + 1) + '위 · ' + t.region_name; icon = KIND_ICON[t.kind] || 'pin';
-        val = f1(t.search / 10000) + '만'; em = (spots.period || '회복기') + ' 계절 평균 검색 · ' + t.kind;   // 2026-12-17: search = 회복기 계절 1개 평균
+        val = f1(t.search / 10000) + '만'; em = (JejuPeriod.range ? '기간' : '최근 3년') + ' 검색 수 · ' + t.kind;
       } else {
         var a = D.spots[s.top[i][0]];
         name = s.top[i][0]; sub = (i + 1) + '위 · ' + a[0]; icon = a[1];
@@ -192,11 +192,7 @@
     ready.then(function (B) {
       if (!B.live) return null;
       return JejuAPI.get('/api/season/spots', { season: s.ko, limit: 3 })
-        .then(function (r) {
-          var x = r.seasons[s.ko], ys = x.periods && x.periods['회복기'];
-          x.top.period = ys && ys.length ? ys[0] + '~' + String(ys[ys.length - 1]).slice(2) : null;   // 예: 2023~26
-          return x.top;
-        }, function () { return null; });
+        .then(function (r) { return r.seasons[s.ko].top; }, function () { return null; });
     }).then(function (spots) {
       if (my === seq) drawSeason(key, base, spots);
     });
