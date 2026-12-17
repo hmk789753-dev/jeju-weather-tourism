@@ -1,7 +1,8 @@
 /* ─────────────────────────────────────────────────────────────
    누게 오맨 · 뭐에 쓰젠 — 아래로 스크롤하는 자세한 분석용 차트 부품 (김경철)
    · 원래 화면: frontend/who_what/index.html. 이 파일은 유리 디자인에 맞춰 색만 다시 칠한 것
-   · 색: 흰색(강조) · 반투명 흰색(나머지) · 계절 강조색 var(--accent)(2019 비교·선택한 것)
+   · 색: 흰색(강조) · 반투명 흰색(나머지) · 계절 강조색 var(--accent)(외국인·고른 것)
+   · 누게 오맨: monthLines · donut · flowMap(+flag) / 뭐에 쓰젠: groupBars · yearBars · waterfall · dumbbell / 공통: aiPanel
    · 모든 차트는 SVG 글자열을 돌려줌 → 타일 html 안에 그대로 넣음
    · 마우스를 올리면 data-tip 글자를 보여 줌 (.jc-tip)
    · 고르기 버튼(JejuCharts.chips) → JejuCharts.state[키] 를 바꾸고 같은 키의 live 영역만 다시 그림
@@ -154,60 +155,7 @@ window.JejuCharts = (function () {
     return g + '</svg>';
   }
 
-  /* ── 3. 달마다 막대: 고른 해의 1~12월 · 2019 같은 달 표식 · 아래 = 2019 대비 ── */
-  function monthYears(rows) {
-    var by = {};
-    rows.forEach(function (r) { var y = +r.year_month.slice(0, 4), m = +r.year_month.slice(5); (by[y] = by[y] || [null, null, null, null, null, null, null, null, null, null, null, null])[m - 1] = r; });
-    var years = Object.keys(by).map(Number).sort(function (a, b) { return a - b; });
-    var full = years.filter(function (y) { return by[y].every(function (r) { return r && r.daily_avg_visitors != null; }); });
-    return { by: by, years: years, lastFull: full[full.length - 1] };
-  }
-  function monthBars(rows, year, season, o) {
-    o = o || {};
-    var my = monthYears(rows), cur = my.by[year] || [], base = my.by[2019] || [];
-    var w = o.w || 1180, h = o.h || 270, L = 44, R = 8, T = 22, B = 50, ih = h - T - B, cw = (w - L - R) / 12, bw = Math.min(56, cw * 0.6);
-    var vals = cur.concat(base).filter(function (r) { return r && r.daily_avg_visitors != null; }).map(function (r) { return r.daily_avg_visitors; });
-    var M = Math.max.apply(null, vals) * 1.12, Y = function (v) { return T + ih - v / M * ih; }, sel = SEASON_MONTHS[season] || [];
-    var g = svg(w, h);
-    sel.forEach(function (m) { g += '<rect x="' + (L + (m - 1) * cw + 2) + '" y="4" width="' + (cw - 4) + '" height="' + (h - 6) + '" rx="10" style="fill:rgba(255,255,255,.08)"/>'; });
-    g += gridY(L, R, w, nice(0, M, 4), Y, function (t) { return (t / 1e4).toFixed(0) + '만'; });
-    for (var m = 1; m <= 12; m++) {
-      var r = cur[m - 1], b = base[m - 1], cx = L + (m - 0.5) * cw, x = cx - bw / 2, on = sel.indexOf(m) >= 0;
-      g += text(cx, h - 28, m + '월', { fs: 12.5, fw: on ? 700 : 400, c: on ? W : T2 });
-      if (!r || r.daily_avg_visitors == null) { g += text(cx, Y(0) - 6, '자료 없음', { fs: 10.5, c: T3 }); continue; }
-      var v = r.daily_avg_visitors, chg = b && b.daily_avg_visitors && year !== 2019 ? (v / b.daily_avg_visitors - 1) * 100 : null;
-      g += '<path class="hit" d="' + rbar(x, Y(0), Y(v), bw) + '" style="fill:' + (on ? W : DIM) + '" ' +
-        tip(year + '년 ' + m + '월: 하루 평균 ' + n0(v) + '명\n2019년 ' + m + '월: ' + (b ? n0(b.daily_avg_visitors) + '명' : '--') + (chg != null ? ' → ' + pct(chg) : '') + '\n외국인 ' + r.foreign_ratio_pct + '% · 전년 같은 달 대비 ' + pct(r.yoy_change_pct)) + '/>';
-      if (b && b.daily_avg_visitors && year !== 2019) { var yb = Y(b.daily_avg_visitors); g += line(x - 5, x + bw + 5, yb, yb, 'rgba(6,22,34,.6)', 6) + line(x - 5, x + bw + 5, yb, yb, ACC, 3); }
-      g += text(cx, Y(v) + 17, (v / 1e4).toFixed(1), { fs: 12, fw: 700, c: on ? INK : W, pe: true });
-      if (chg != null) g += text(cx, h - 9, pct(chg), { fs: 12, fw: 700, c: chg >= 0 ? UP : DOWN });
-    }
-    return g + '</svg>';
-  }
-
-  /* ── 4. 롤리팝: 평소(100)에서 얼마나 벗어나나 · ○ = 2019 ── rows: [{name, v, b, tip}] */
-  function lollipop(rows, o) {
-    o = o || {};
-    var w = o.w || 640, L = 112, R = 104, T = 26, rh = 27, h = T + rows.length * rh + 4;
-    var vals = []; rows.forEach(function (r) { if (r.v != null) vals.push(r.v); if (r.b != null) vals.push(r.b); });
-    var tk = nice(Math.min.apply(null, vals.concat([60])), Math.max.apply(null, vals.concat([140])), 5);
-    var mn = Math.min.apply(null, [tk[0]].concat(vals)), mx = Math.max.apply(null, [tk[tk.length - 1]].concat(vals));
-    var X = function (v) { return L + (v - mn) / (mx - mn) * (w - L - R); };
-    var g = svg(w, h);
-    tk.forEach(function (t) { var x = X(t); g += line(x, x, T - 6, h - 2, t === 100 ? AX : GRID, t === 100 ? 1.5 : 1) + text(x, T - 10, t === 100 ? '100 평소' : t, { fs: 11, fw: t === 100 ? 700 : 400, c: t === 100 ? W : T3 }); });
-    rows.forEach(function (r, i) {
-      var y = T + i * rh + rh / 2, up = r.v >= 100;
-      g += text(L - 10, y + 4, r.name, { a: 'end', fs: 12.5, c: T2 });
-      if (r.v != null) g += line(X(100), X(r.v), y, y, up ? W : DIM, 3.5);
-      if (r.b != null) g += '<circle cx="' + X(r.b) + '" cy="' + y + '" r="5.5" style="fill:none;stroke:' + ACC + '" stroke-width="2"/>';
-      if (r.v != null) g += '<circle cx="' + X(r.v) + '" cy="' + y + '" r="6.5" style="fill:' + (up ? W : 'rgba(255,255,255,.7)') + ';stroke:rgba(6,22,34,.5)" stroke-width="1.5"/>';
-      g += '<rect class="hit" x="' + L + '" y="' + (y - rh / 2) + '" width="' + (w - L - R) + '" height="' + rh + '" style="fill:transparent" ' + tip(r.tip) + '/>';
-      g += '<text x="' + (w - R + 12) + '" y="' + (y + 4) + '" font-size="12"><tspan font-weight="700" style="fill:#fff">' + (r.v == null ? '--' : Math.round(r.v)) + '</tspan><tspan font-size="11" style="fill:' + T3 + '"> 2019 ' + (r.b == null ? '--' : Math.round(r.b)) + '</tspan></text>';
-    });
-    return g + '</svg>';
-  }
-
-  /* ── 5. 폭포: 2019 = 0 → 입도객 효과 → 1인당 효과 = 명목 → 물가 효과 = 실질 ── x = decompose 항목 */
+  /* ── 3. 폭포: 2019 = 0 → 입도객 효과 → 1인당 효과 = 명목 → 물가 효과 = 실질 ── x = decompose 항목 */
   function waterfall(x, dom, o) {
     o = o || {};
     var v = x.visitors_change_pct, s = x.spending_change_pct, r = x.real_spending_change_pct;
@@ -235,7 +183,7 @@ window.JejuCharts = (function () {
     return g + '</svg>';
   }
 
-  /* ── 6. 아령: ○ 명목 → ● 물가 반영 ── rows: [{label, a, b, strong, sep, tip}] */
+  /* ── 4. 아령: ○ 명목 → ● 물가 반영 ── rows: [{label, a, b, strong, sep, tip}] */
   function dumbbell(rows, o) {
     o = o || {};
     var w = o.w || 640, L = 96, R = 136, T = 26, rh = 26, h = T + rows.length * rh + 6;
@@ -259,29 +207,155 @@ window.JejuCharts = (function () {
     return g + '</svg>';
   }
 
-  /* ── 7. 시간순 막대 (누적 가능): items [{season, year, sel, top, segs:[{v, col, open, tip}]}] ── */
-  function colBars(items, o) {
+  /* ── 5. 월별 선: 여러 값을 같은 y축(만 명) 하나에 · 코로나 기간·고른 계절은 띠로 ──
+     rows: /api/visitors/monthly 응답 · lines: [{key, name, col}] · o.season = 옅은 띠로 표시할 계절
+     o.covid = ['2020-01','2022-12'] 처럼 표시할 코로나 기간 */
+  function monthLines(rows, lines, o) {
     o = o || {};
-    var w = o.w || 600, h = o.h || 230, fmt = o.fmt || function (v) { return v; };
-    var L = 46, R = 8, T = 22, B = 36, ih = h - T - B, cw = (w - L - R) / items.length, bw = Math.min(42, cw * 0.62);
-    var M = Math.max.apply(null, items.map(function (it) { return it.segs.reduce(function (a, s) { return a + s.v; }, 0); })) * 1.14, Y = function (v) { return T + ih - v / M * ih; };
+    var w = o.w || 680, h = o.h || 300, L = 46, R = 92, T = 24, B = 22, n = rows.length, ih = h - T - B;
+    var X = function (i) { return L + i / (n - 1) * (w - L - R); }, half = (w - L - R) / (n - 1) / 2;
+    var all = []; lines.forEach(function (p) { rows.forEach(function (r) { all.push(r[p.key]); }); });
+    var M = Math.max.apply(null, all) * 1.08, Y = function (v) { return T + ih - v / M * ih; };
     var g = svg(w, h);
-    g += gridY(L, R, w, nice(0, M, 4), Y, fmt);
-    items.forEach(function (it, i) {
-      var cx = L + i * cw + cw / 2, x = cx - bw / 2, acc = 0;
-      if (it.sel) g += '<rect x="' + (L + i * cw + 1) + '" y="4" width="' + (cw - 2) + '" height="' + (h - 4) + '" rx="8" style="fill:rgba(255,255,255,.08)"/>';
-      it.segs.forEach(function (s, k) {
-        var yb = Y(acc), ye = Y(acc + s.v), last = k === it.segs.length - 1;
-        g += s.open ? '<path class="hit" d="' + rbar(x + 1, yb, ye + 1, bw - 2) + '" style="fill:none;stroke:rgba(255,255,255,.8)" stroke-dasharray="3 3" ' + tip(s.tip) + '/>'
-          : last ? '<path class="hit" d="' + rbar(x, yb - (k ? 1.5 : 0), ye, bw) + '" style="fill:' + s.col + '" ' + tip(s.tip) + '/>'
-            : '<rect class="hit" x="' + x + '" y="' + ye + '" width="' + bw + '" height="' + Math.max(yb - ye - (k ? 1.5 : 0), 0) + '" style="fill:' + s.col + '" ' + tip(s.tip) + '/>';
-        acc += s.v;
+    var band = function (test, fill) {   // 조건에 맞는 달이 이어지는 구간마다 띠 하나
+      var run = null, out = [];
+      rows.concat([null]).forEach(function (r, i) {
+        var on = r && test(r);
+        if (on && run == null) run = i;
+        if (!on && run != null) { out.push([run, i - 1]); g += '<rect x="' + (X(run) - half) + '" y="' + T + '" width="' + (X(i - 1) - X(run) + half * 2) + '" height="' + ih + '" style="fill:' + fill + '"/>'; run = null; }
       });
-      if (it.top) g += text(cx, Y(acc) - 6, it.top, { fs: 11.5, fw: it.sel ? 700 : 500 });
-      g += text(cx, h - 20, it.season, { fs: 11.5, fw: it.sel ? 700 : 400, c: it.sel ? W : T2 });
-      if (it.season === '봄' || i === 0) g += text(cx, h - 5, "'" + String(it.year).slice(2), { fs: 10.5, c: T3 });
+      return out;
+    };
+    var sel = SEASON_MONTHS[o.season] || [];
+    band(function (r) { return sel.indexOf(+r.year_month.slice(5)) >= 0; }, 'rgba(255,255,255,.06)');
+    if (o.covid) {
+      var cv = band(function (r) { return r.year_month >= o.covid[0] && r.year_month <= o.covid[1]; }, 'rgba(6,22,34,.28)')[0];
+      if (cv) {
+        var x0 = X(cv[0]) - half, x1 = X(cv[1]) + half;
+        g += line(x0, x0, T - 4, h - B, AX, 1, '3 3') + line(x1, x1, T - 4, h - B, AX, 1, '3 3') +
+          text((x0 + x1) / 2, T - 8, o.covidLabel || '코로나 기간', { fs: 11.5, fw: 700, c: T2 });
+      }
+    }
+    nice(0, M, 4).forEach(function (t) { var y = Y(t); g += line(L, w - R, y, y, t ? GRID : AX) + text(L - 6, y + 4, Math.round(t / 1e4) + '만', { a: 'end', fs: 11, c: T3 }); });
+    lines.forEach(function (p) {
+      g += '<path d="' + rows.map(function (r, i) { return (i ? 'L' : 'M') + X(i).toFixed(1) + ',' + Y(r[p.key]).toFixed(1); }).join('') + '" style="fill:none;stroke:' + p.col + '" stroke-width="2.2" stroke-linejoin="round"/>';
+      var lv = rows[n - 1][p.key], ly = Y(lv);
+      g += '<circle cx="' + X(n - 1) + '" cy="' + ly + '" r="4" style="fill:' + p.col + ';stroke:rgba(6,22,34,.5)" stroke-width="1.5"/>' +
+        text(X(n - 1) + 8, ly - 4, p.name, { a: 'start', fs: 11.5, c: T2 }) + text(X(n - 1) + 8, ly + 11, (lv / 1e4).toFixed(1) + '만', { a: 'start', fs: 12.5, fw: 700 });
+    });
+    rows.forEach(function (r, i) {
+      if (+r.year_month.slice(5) === 1) g += line(X(i), X(i), h - B, h - B + 4, AX) + text(X(i), h - 6, "'" + r.year_month.slice(2, 4), { fs: 11, c: T3 });
+      g += '<rect class="hit" x="' + (X(i) - half) + '" y="' + T + '" width="' + half * 2 + '" height="' + ih + '" style="fill:transparent" ' +
+        tip(r.year_month.replace('-', '년 ') + '월 (' + r.season + ')\n' + lines.map(function (p) { return p.name + ' ' + n0(r[p.key]) + '명'; }).join('\n') + '\n외국인 비율 ' + r.foreign_ratio_pct + '%') + '/>';
     });
     return g + '</svg>';
+  }
+
+  /* ── 6. 도넛(원그래프): 한 계절의 구성 비율 · 오른쪽에 이름·% 목록 ──
+     items: [{name, v(%), tip}] — 순서 = 색 순서(계절이 바뀌어도 같은 집단은 같은 색) · o.center = 가운데 글 [큰 글, 작은 글] */
+  var DONUT_FILL = [[ACC, 1], [W, .85], [ACC, .55], [W, .5], [ACC, .3], [W, .26], [W, .13]];
+  function donut(items, o) {
+    o = o || {};
+    var w = o.w || 500, h = o.h || 250, cx = h / 2, cy = h / 2, r = h / 2 - 8, ri = r * .58;
+    var tot = items.reduce(function (a, i) { return a + (i.v || 0); }, 0) || 1, a = -Math.PI / 2, g = svg(w, h);
+    var pt = function (rad, t) { return (cx + rad * Math.cos(t)).toFixed(1) + ',' + (cy + rad * Math.sin(t)).toFixed(1); };
+    items.forEach(function (it, k) {
+      var f = DONUT_FILL[k % DONUT_FILL.length], da = (it.v || 0) / tot * Math.PI * 2;
+      if (da <= 0) return;
+      var a1 = a + Math.min(da, Math.PI * 2 - 1e-4), big = da > Math.PI ? 1 : 0;
+      g += '<path class="hit" d="M' + pt(r, a) + 'A' + r + ',' + r + ' 0 ' + big + ' 1 ' + pt(r, a1) + 'L' + pt(ri, a1) + 'A' + ri + ',' + ri + ' 0 ' + big + ' 0 ' + pt(ri, a) + 'Z" ' +
+        'style="fill:' + f[0] + ';fill-opacity:' + f[1] + ';stroke:rgba(6,22,34,.45)" stroke-width="2" ' + tip(it.tip || it.name + ' ' + it.v + '%') + '/>';
+      a = a1;
+    });
+    if (o.center) g += text(cx, cy + 2, o.center[0], { fs: 24, fw: 700 }) + text(cx, cy + 22, o.center[1], { fs: 11.5, c: T2 });
+    // 오른쪽 목록
+    var lx = h + 18, rowH = Math.min(30, (h - 16) / items.length), ly0 = cy - rowH * items.length / 2 + rowH / 2;
+    items.forEach(function (it, k) {
+      var f = DONUT_FILL[k % DONUT_FILL.length], y = ly0 + k * rowH;
+      g += '<rect x="' + lx + '" y="' + (y - 6) + '" width="12" height="12" rx="3" style="fill:' + f[0] + ';fill-opacity:' + f[1] + '"/>' +
+        text(lx + 20, y + 4.5, it.name, { a: 'start', fs: 12.5, c: T2 }) +
+        text(w - 4, y + 4.5, (it.v == null ? '--' : it.v.toFixed(1)) + '%', { a: 'end', fs: 13, fw: 700 }) +
+        '<rect class="hit" x="' + lx + '" y="' + (y - rowH / 2) + '" width="' + (w - lx) + '" height="' + rowH + '" style="fill:transparent" ' + tip(it.tip || it.name) + '/>';
+    });
+    return g + '</svg>';
+  }
+
+  /* ── 7. 국기: 작은 단순화 국기 (외부 그림 없이 SVG로) ── */
+  function star(cx, cy, r, col) {
+    var p = []; for (var i = 0; i < 10; i++) { var a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.42 : r; p.push((cx + rr * Math.cos(a)).toFixed(1) + ',' + (cy + rr * Math.sin(a)).toFixed(1)); }
+    return '<polygon points="' + p.join(' ') + '" style="fill:' + col + '"/>';
+  }
+  function flag(name, x, y, w, h) {
+    var R = function (xx, yy, ww, hh, c) { return '<rect x="' + (x + xx * w) + '" y="' + (y + yy * h) + '" width="' + ww * w + '" height="' + hh * h + '" style="fill:' + c + '"/>'; };
+    var Cc = function (xx, yy, r, c) { return '<circle cx="' + (x + xx * w) + '" cy="' + (y + yy * h) + '" r="' + r * h + '" style="fill:' + c + '"/>'; };
+    var stripes = function (cols) { return cols.map(function (c, i) { return R(0, i / cols.length, 1, 1 / cols.length + 0.01, c); }).join(''); };
+    var b = '';
+    switch (name) {
+      case '중국': b = R(0, 0, 1, 1, '#de2910') + star(x + w * 0.2, y + h * 0.3, h * 0.2, '#ffde00'); break;
+      case '대만': b = R(0, 0, 1, 1, '#fe0000') + R(0, 0, 0.5, 0.5, '#000095') + Cc(0.25, 0.25, 0.13, '#fff'); break;
+      case '홍콩': b = R(0, 0, 1, 1, '#de2910') + star(x + w / 2, y + h / 2, h * 0.3, '#fff'); break;
+      case '일본': b = R(0, 0, 1, 1, '#fff') + Cc(0.5, 0.5, 0.3, '#bc002d'); break;
+      case '미국': b = stripes(['#b22234', '#fff', '#b22234', '#fff', '#b22234', '#fff', '#b22234']) + R(0, 0, 0.42, 0.57, '#3c3b6e'); break;
+      case '싱가폴': b = R(0, 0, 1, 0.5, '#ef3340') + R(0, 0.5, 1, 0.5, '#fff') + Cc(0.22, 0.25, 0.16, '#fff') + Cc(0.27, 0.25, 0.15, '#ef3340'); break;
+      case '말레이시아': b = stripes(['#cc0001', '#fff', '#cc0001', '#fff', '#cc0001', '#fff', '#cc0001']) + R(0, 0, 0.5, 0.57, '#010066') + Cc(0.22, 0.28, 0.16, '#fc0') + Cc(0.26, 0.28, 0.14, '#010066'); break;
+      case '태국': b = stripes(['#a51931', '#f4f5f8', '#2d2a4a', '#2d2a4a', '#f4f5f8', '#a51931']); break;
+      case '인도네시아': b = R(0, 0, 1, 0.5, '#ce1126') + R(0, 0.5, 1, 0.5, '#fff'); break;
+      case '베트남': b = R(0, 0, 1, 1, '#da251d') + star(x + w / 2, y + h / 2, h * 0.32, '#ff0'); break;
+      default: b = R(0, 0, 1, 1, 'rgba(255,255,255,.22)') + text(x + w / 2, y + h * 0.72, '···', { fs: h * 0.6, fw: 700 });
+    }
+    var id = 'fc' + Math.round(x) + '_' + Math.round(y);
+    return '<clipPath id="' + id + '"><rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="3"/></clipPath><g clip-path="url(#' + id + ')">' + b + '</g>' +
+      '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="3" style="fill:none;stroke:rgba(255,255,255,.55)"/>';
+  }
+
+  /* ── 8. 흐름 지도: 어디서 제주로 오나 · 화살표 굵기 = 비중 ──
+     map = window.JEJU_MAP · dom: [{name, lon, lat, share, tip}] (흰 화살표) · fr: [{name, side: 'L'|'R', share, sub, tip}] (강조색 화살표 + 국기) */
+  function flowMap(map, dom, fr, o) {
+    o = o || {};
+    var W0 = 1180, H0 = 580, tx = 330, ty = 8, pr = map.meta.proj;
+    var P = function (lon, lat) { return [tx + (lon - pr.lon0) * pr.k * pr.scale, ty + (pr.lat0 - lat) * pr.scale]; };
+    var J = [tx + map.meta.jeju[0], ty + map.meta.jeju[1]], RING = 30;
+    var wOf = function (s) { return 1.6 + s * 0.24; };   // 비중 1%p = 0.24 굵기 (같은 눈금으로 내국인·외국인 공통)
+    var g = svg(W0, H0) + '<g transform="translate(' + tx + ',' + ty + ')">';
+    map.sido.forEach(function (s) {
+      var je = s.code === '39';
+      g += '<path d="' + s.d + '" style="fill:' + (je ? ACC : 'rgba(255,255,255,.10)') + ';fill-opacity:' + (je ? 0.75 : 1) + ';stroke:rgba(255,255,255,' + (je ? '.9' : '.3') + ')" stroke-width="' + (je ? 1.5 : 0.8) + '"/>';
+    });
+    g += '</g>';
+    // 화살표: from → 제주 둘레(RING)까지 휘어진 선 + 끝 삼각형
+    function arrow(a, col, s, bend, t) {
+      var w = wOf(s), dx = J[0] - a[0], dy = J[1] - a[1], L = Math.hypot(dx, dy);
+      var cx = (a[0] + J[0]) / 2 - dy / L * bend, cy = (a[1] + J[1]) / 2 + dx / L * bend;
+      var ex = J[0] - cx, ey = J[1] - cy, eL = Math.hypot(ex, ey), ux = ex / eL, uy = ey / eL;
+      var hl = 6 + w * 0.55, hw = 4 + w * 0.55, bx = J[0] - ux * RING, by = J[1] - uy * RING, sx = bx - ux * hl, sy = by - uy * hl;
+      return '<path d="M' + a[0].toFixed(1) + ',' + a[1].toFixed(1) + 'Q' + cx.toFixed(1) + ',' + cy.toFixed(1) + ' ' + sx.toFixed(1) + ',' + sy.toFixed(1) + '" style="fill:none;stroke:' + col + ';stroke-opacity:.85" stroke-width="' + w.toFixed(1) + '" stroke-linecap="round"/>' +
+        '<polygon points="' + bx.toFixed(1) + ',' + by.toFixed(1) + ' ' + (sx - uy * hw).toFixed(1) + ',' + (sy + ux * hw).toFixed(1) + ' ' + (sx + uy * hw).toFixed(1) + ',' + (sy - ux * hw).toFixed(1) + '" style="fill:' + col + '"/>' +
+        '<path class="hit" d="M' + a[0].toFixed(1) + ',' + a[1].toFixed(1) + 'Q' + cx.toFixed(1) + ',' + cy.toFixed(1) + ' ' + bx.toFixed(1) + ',' + by.toFixed(1) + '" style="fill:none;stroke:transparent" stroke-width="' + Math.max(w + 10, 16) + '" ' + tip(t) + '/>';
+    }
+    // 외국인: 왼쪽·오른쪽 기둥에 국기를 비중 큰 순으로
+    var cols = { L: fr.filter(function (f) { return f.side === 'L'; }), R: fr.filter(function (f) { return f.side === 'R'; }) };
+    var fl = '';
+    ['L', 'R'].forEach(function (sd) {
+      var xs = cols[sd], top = sd === 'L' ? 60 : 250, gapY = sd === 'L' ? Math.min(78, 480 / Math.max(xs.length, 1)) : 82;
+      xs.forEach(function (f, i) {
+        var y = top + i * gapY, fx = sd === 'L' ? 36 : 1020, ax = sd === 'L' ? fx + 150 : fx - 14, a = [ax, y + 10];
+        g += arrow(a, ACC, f.share, sd === 'L' ? -40 : 40, f.tip);
+        fl += flag(f.name, fx, y, 30, 20) + text(fx + 38, y + 10, f.name, { a: 'start', fs: 13, fw: 700 }) +
+          '<text x="' + (fx + 38) + '" y="' + (y + 28) + '" font-size="12.5"><tspan font-weight="700" style="fill:' + ACC + '">' + f.share.toFixed(1) + '%</tspan>' + (f.sub ? '<tspan dx="6" font-size="11.5" style="fill:' + (f.up ? UP : DOWN) + '">' + f.sub + '</tspan>' : '') + '</text>' +
+          '<rect class="hit" x="' + fx + '" y="' + (y - 4) + '" width="140" height="38" style="fill:transparent" ' + tip(f.tip) + '/>';
+      });
+    });
+    // 내국인: 권역 중심 → 제주
+    var dl = '';
+    dom.forEach(function (r) {
+      var a = P(r.lon, r.lat);
+      g += arrow(a, 'rgba(255,255,255,.95)', r.share, r.bend || 20, r.tip);
+      dl += '<circle cx="' + a[0] + '" cy="' + a[1] + '" r="4.5" style="fill:#fff;stroke:rgba(6,22,34,.6)" stroke-width="1.5"/>' +
+        '<text x="' + (a[0] + (r.dx || 10)) + '" y="' + (a[1] + (r.dy || -8)) + '" text-anchor="' + (r.anchor || 'start') + '" font-size="12.5" style="paint-order:stroke;stroke:rgba(6,22,34,.55);stroke-width:3px"><tspan font-weight="700" style="fill:#fff">' + r.name + '</tspan><tspan dx="5" font-weight="700" style="fill:#fff">' + r.share.toFixed(1) + '%</tspan></text>';
+    });
+    g += '<circle cx="' + J[0] + '" cy="' + J[1] + '" r="' + (RING - 6) + '" style="fill:none;stroke:' + ACC + ';stroke-opacity:.6" stroke-dasharray="3 3"/>' +
+      text(J[0] + 34, J[1] + 26, '제주', { a: 'start', fs: 14, fw: 700, c: ACC });
+    return g + dl + fl + '</svg>';
   }
 
   /* ── AI 인사이트 (탭·계절별) ── /api/insights/season */
@@ -290,7 +364,8 @@ window.JejuCharts = (function () {
     var key = tab + '|' + season, cur = state.aiLast && state.aiLast.indexOf(key + '|') === 0 ? AI[state.aiLast] : null;
     var q = cur ? state.aiLast.split('|').slice(2).join('|') : '';
     var li = function (a) { return a && a.length ? '<ul>' + a.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : '<p>--</p>'; };
-    var body = '<div class="msg">버튼을 누르면 이 화면의 ' + season + ' 집계값(계절 지수·2019 비교·소비 분해 등)을 AI가 읽고 핵심과 할 일을 정리합니다. 원본 데이터는 보내지 않습니다.</div>';
+    var what = tab === 'who' ? '국적·출발 권역 비중, 전년 대비·월별 추이, 방문 목적·여행 형태·연령 비중' : '계절 지수·2019 비교·소비 분해 등';
+    var body = '<div class="msg">버튼을 누르면 이 화면의 ' + season + ' 집계값(' + what + ')을 AI가 읽고 핵심과 할 일을 정리합니다. 원본 데이터는 보내지 않습니다.</div>';
     if (cur && cur.loading) body = '<div class="msg"><span class="jc-spin"></span>AI가 ' + season + ' 데이터를 읽는 중… (최대 1분)</div>';
     else if (cur && cur.error) body = '<div class="msg"><b>AI 해설을 받지 못했습니다.</b> ' + esc(cur.error) + '</div>';
     else if (cur && cur.result) body = '<div class="res"><div><h4>핵심' + (q ? ' · Q. ' + esc(q) : '') + (cur.is_mock ? ' · MOCK 응답' : '') + '</h4><p>' + esc(cur.result.summary) + '</p></div>' +
@@ -330,7 +405,7 @@ window.JejuCharts = (function () {
     esc: esc, n0: n0, pct: pct, pp: pp, nice: nice,
     legend: legend, how: how, chips: chips, table: table,
     state: state, live: live, redraw: redraw, lazy: lazy,
-    groupBars: groupBars, yearBars: yearBars, monthYears: monthYears, monthBars: monthBars,
-    lollipop: lollipop, waterfall: waterfall, dumbbell: dumbbell, colBars: colBars, aiPanel: aiPanel
+    groupBars: groupBars, yearBars: yearBars, waterfall: waterfall, dumbbell: dumbbell, aiPanel: aiPanel,
+    monthLines: monthLines, donut: donut, flowMap: flowMap, flag: flag
   };
 })();

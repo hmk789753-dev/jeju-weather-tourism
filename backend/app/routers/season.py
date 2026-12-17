@@ -173,6 +173,18 @@ SEGMENT_SQL = {
         "v",
         "내국인 / 외국인 입도객 (2016~)",
     ),
+    # 시도 이름이 바뀌어도(전라북도→전북특별자치도 2024, 광주+전남→전남광주통합특별시 2026-07) 흔들리지 않게 6개 권역으로 묶음
+    "origin": (
+        "ijto_visitor_origin_sigungu_monthly",
+        "CASE WHEN origin_sido IN ('서울특별시', '경기도', '인천광역시') THEN '수도권'"
+        " WHEN origin_sido IN ('대전광역시', '세종특별자치시', '충청남도', '충청북도') THEN '충청권'"
+        " WHEN origin_sido IN ('광주광역시', '전라남도', '전라북도', '전북특별자치도', '전남광주통합특별시') THEN '호남권'"
+        " WHEN origin_sido IN ('대구광역시', '경상북도') THEN '대구·경북'"
+        " WHEN origin_sido IN ('부산광역시', '울산광역시', '경상남도') THEN '부산·울산·경남'"
+        " WHEN origin_sido LIKE '강원%%' THEN '강원' ELSE '기타' END",
+        "visitors",
+        "내국인 관광객 거주 권역 6개 (2019~, 통신 기반 방문 건수라 사람 수가 아님 → 비중·지수로만)",
+    ),
 }
 
 
@@ -198,7 +210,7 @@ class SegmentsResponse(BaseModel):
 @router.get(
     "/api/visitors/season/segments",
     response_model=SegmentsResponse,
-    summary="집단별 계절 지수 (국가·목적·형태·연령·성별·내외국인)",
+    summary="집단별 계절 지수 (국가·목적·형태·연령·성별·내외국인·출발 권역)",
     description=(
         "집단마다 계절 1일 평균 입도객을 기간 평균(=100)과 비교합니다. "
         "`share_pct`는 그 계절 안에서 집단이 차지하는 몫(%)입니다 (예: 겨울 외국인 중 일본 몫). "
@@ -208,8 +220,8 @@ class SegmentsResponse(BaseModel):
 def visitor_segments(
     conn: Conn,
     dim: Annotated[
-        Literal["country", "purpose", "travel_type", "age", "gender", "visitor_type"],
-        Query(description="country 국가 / purpose 목적 / travel_type 여행 형태 / age 연령 / gender 성별 / visitor_type 내·외국인"),
+        Literal["country", "purpose", "travel_type", "age", "gender", "visitor_type", "origin"],
+        Query(description="country 국가 / purpose 목적 / travel_type 여행 형태 / age 연령 / gender 성별 / visitor_type 내·외국인 / origin 내국인 출발 권역"),
     ] = "country",
     start: SeasonStart = DEFAULT_START,
     end: SeasonEnd = DEFAULT_END,
@@ -773,10 +785,17 @@ INSIGHT_CAUTION = (
     "축제·방학·연휴, 2020~2022년 코로나, 항공편 공급, 환율 같은 다른 요인도 가능성으로 함께 언급해. "
     "계절 지수 100 = 그 집단의 1년 평균. "
     "'물가 반영'은 제주 외식 메뉴 8개 가격으로 나눈 근사치다. 2019 겨울(2019.12~2020.02)에는 코로나 초기 영향이 섞여 있다. "
-    "크루즈 국가별 승객은 2024년부터만 있다. 데이터랩 외국인 소비는 2026.3부터 집계 기준 변화가 의심돼 비교에서 뺐다. "
+    "출발 권역은 통신 기반 방문 건수라 사람 수가 아니므로 비중으로만 말해. "
+    "데이터랩 외국인 소비는 2026.3부터 집계 기준 변화가 의심돼 비교에서 뺐다. "
     "아래 숫자에 없는 내용은 지어내지 마."
 )
+# 누게 오맨 화면과 같은 기준으로만 말하게 (화면과 AI 설명의 숫자가 어긋나지 않게)
+WHO_BASIS = (
+    " 화면과 같은 기준으로만 말해: 증감·국적 변화는 전년 같은 계절 대비, 집단은 비중 %. "
+    "코로나 전(2019) 대비 비율은 쓰지 마."
+)
 SEG_DIMS = {"purpose": "방문 목적", "travel_type": "여행 형태", "age": "연령"}
+COVID = ("2020-01", "2022-12")  # 화면 선그래프의 코로나 띠와 같은 기간
 
 
 def _plain(x):
@@ -785,46 +804,90 @@ def _plain(x):
     return jsonable_encoder(x)
 
 
+def _month_facts(conn: psycopg.Connection) -> list[str]:
+    """화면 선그래프(2018.1~ 월별 내국인·외국인 방문 수)를 말로 옮긴 사실 문장."""
+    rows = conn.execute(
+        "SELECT year_month, domestic_visitors AS dom, foreign_visitors AS fo FROM visitor_island_monthly "
+        "WHERE year_month >= '2018-01' ORDER BY year_month"
+    ).fetchall()
+    if not rows:
+        return []
+    by = {r["year_month"]: r for r in rows}
+    man = lambda v: f"{v / 1e4:.1f}만"  # noqa: E731
+    last = rows[-1]
+    base = by.get("2018" + last["year_month"][4:])
+    out = []
+    if base:
+        out.append(
+            f"월별 방문 수 최근 달 {last['year_month']}: 내국인 {man(last['dom'])}명(2018년 같은 달 {man(base['dom'])}명), "
+            f"외국인 {man(last['fo'])}명(2018년 같은 달 {man(base['fo'])}명)"
+        )
+    cov = [r for r in rows if COVID[0] <= r["year_month"] <= COVID[1]]
+    if cov:
+        dmin, fmin = min(cov, key=lambda r: r["dom"]), min(cov, key=lambda r: r["fo"])
+        out.append(
+            f"코로나 기간({COVID[0]}~{COVID[1]}) 최저: 내국인 {dmin['year_month']} {man(dmin['dom'])}명, "
+            f"외국인 {fmin['year_month']} {man(fmin['fo'])}명"
+        )
+    # 외국인이 2018년 같은 달 수준을 처음 넘어선 달 (코로나 뒤)
+    back = next((r for r in rows if r["year_month"] > COVID[1] and (b := by.get("2018" + r["year_month"][4:])) and r["fo"] >= b["fo"]), None)
+    out.append(
+        f"외국인 월 방문이 2018년 같은 달 수준을 처음 넘어선 달(코로나 뒤): {back['year_month']}" if back
+        else "외국인 월 방문은 코로나 뒤 아직 2018년 같은 달 수준을 넘지 못함"
+    )
+    return out
+
+
 def _who_facts(conn: psycopg.Connection, s: str) -> tuple[list[str], dict]:
+    """누게 오맨 화면과 같은 기준의 숫자: 전년 대비 · 2018년 이후 월별 추이 · 집단 비중 % · 국적 2024→2025 · 출발 권역 비중."""
     trend = [p for p in _plain(visitor_season_trend(conn, None, None)) if p["is_complete"]]
     lp = next((p for p in reversed(trend) if p["season"] == s), None)
-    b19 = next((p for p in trend if p["season_year"] == 2019 and p["season"] == s), None)
-    full = [p["season_year"] for p in trend if p["share_pct"] is not None]
-    ly = max(full) if full else None
-    share = lambda y, k: next((p[k] for p in trend if p["season_year"] == y and p["season"] == s), None)  # noqa: E731
+    prev = next((p for p in trend if lp and p["season_year"] == lp["season_year"] - 1 and p["season"] == s), None)
     facts = [f"선택 계절: {s} (계절연도, 겨울 = 12월 + 다음 해 1·2월)"]
+    data: dict = {"latest": lp, "segments": {}}
+    # ① 어디서 오나: 외국인 국적 — 화면과 같게 '최근 완료 계절' vs 그 전년 같은 계절
+    cy = lp["season_year"] if lp else None
+    back = lambda ym: f"{int(ym[:4]) - 1}{ym[4:]}"  # noqa: E731
+    c0 = {i["name"]: i for i in _plain(visitor_segments(conn, "country", back(lp["start_month"]), back(lp["end_month"])))["items"]} if lp else {}
+    c1 = sorted(_plain(visitor_segments(conn, "country", lp["start_month"], lp["end_month"]))["items"], key=lambda i: -(i["share_pct"][s] or 0)) if lp else []
+    cf = []
+    for i in [i for i in c1 if not i["name"].startswith("기타")][:5]:  # 화면처럼 실제 나라만 (기타는 '그 외 나라')
+        b = c0.get(i["name"])
+        chg = f"({cy - 1} {b['share_pct'][s]}%, {i['share_pct'][s] - b['share_pct'][s]:+.1f}%p)" if b and b["share_pct"][s] is not None else ""
+        cf.append(f"{i['name']} {i['share_pct'][s]}%{chg}")
+    facts.append(f"① {s} 외국인 국적 비중({cy} {s}, 큰 순, 괄호 = 전년 {cy - 1 if cy else ''}): " + ", ".join(cf))
+    data["country"] = [{"name": i["name"], "share": i["share_pct"][s]} for i in c1]
+    # ① 내국인 출발 권역: 통신 기반 방문 건수라 비중만
+    org = sorted(_plain(visitor_segments(conn, "origin", DEFAULT_START, DEFAULT_END))["items"], key=lambda i: -(i["share_pct"][s] or 0))
+    facts.append(
+        f"① {s} 내국인 관광객 출발 권역 비중(최근 3년): "
+        + ", ".join(f"{i['name']} {i['share_pct'][s]}%" for i in org if i["share_pct"][s] is not None)
+    )
+    data["origin"] = [{"name": i["name"], "share": i["share_pct"][s]} for i in org]
+    # ② 얼마나 오나: 전년 같은 계절 대비 + 월별 추이
     if lp:
         facts.append(
-            f"가장 최근 {s}({lp['start_month']}~{lp['end_month']}) 하루 평균 입도객 {lp['total_daily']:,.0f}명, "
-            f"2019 대비 {lp['vs_2019_pct']:+.1f}%, 전년 대비 {lp['total_yoy_pct']:+.1f}%, 외국인 비율 {lp['foreign_ratio_pct']}%"
-            + (f" (2019 {b19['foreign_ratio_pct']}%)" if b19 else "")
+            f"② 가장 최근 {s}({lp['start_month']}~{lp['end_month']}) 하루 평균 입도객 {lp['total_daily']:,.0f}명"
+            + (f", 전년 {s} 대비 {lp['total_yoy_pct']:+.1f}%" if lp.get("total_yoy_pct") is not None else "")
+            + f", 외국인 비율 {lp['foreign_ratio_pct']}%"
+            + (f"(전년 {prev['foreign_ratio_pct']}%)" if prev else "")
         )
-    if ly:
-        facts.append(
-            f"1년 입도객 중 {s} 몫: 내국인 {share(ly, 'domestic_share_pct')}%(2019 {share(2019, 'domestic_share_pct')}%), "
-            f"외국인 {share(ly, 'foreign_share_pct')}%(2019 {share(2019, 'foreign_share_pct')}%) — 고르면 25%"
-        )
-    data: dict = {"latest": lp, "segments": {}}
+    facts += ["② " + f for f in _month_facts(conn)]
+    # ③ 누가 오나: 분류별 이 계절 비중 % + 4계절 평균보다 특히 높은·낮은 항목
     for dim, label in SEG_DIMS.items():
-        rec = _plain(visitor_segments(conn, dim, DEFAULT_START, DEFAULT_END))["items"]
-        base = {i["name"]: i for i in _plain(visitor_segments(conn, dim, "2019-03", "2020-02"))["items"]}
-        rows = sorted((i for i in rec if i["index"].get(s) is not None), key=lambda i: -i["index"][s])
-        fmt = lambda i: f"{i['name']} {i['index'][s]:.0f}" + (  # noqa: E731
-            f"(2019 {base[i['name']]['index'][s]:.0f})" if i["name"] in base and base[i["name"]]["index"].get(s) is not None else ""
-        )
-        if len(rows) <= 6:
-            facts.append(f"{label}별 {s} 지수(최근 3년, 높은 순): " + ", ".join(fmt(i) for i in rows))
-        else:
-            facts.append(f"{label}별 {s} 지수(최근 3년) 높은 순: " + ", ".join(fmt(i) for i in rows[:3]) + " / 낮은 순: " + ", ".join(fmt(i) for i in rows[-3:][::-1]))
-        data["segments"][dim] = [{"name": i["name"], "index": i["index"][s]} for i in rows]
-    cr = [p for p in _plain(visitor_cruise(conn)) if p["is_complete"]]
-    cs = [p for p in cr if p["season"] == s]
-    if cs:
-        facts.append(f"2024년 이후 {s} 외국인 입도객 중 크루즈 승객 몫: " + ", ".join(f"{p['season_year']} {p['cruise_share_pct']}%" for p in cs))
-        ok = [p for p in cs if p["start_month"] < JUMP_MONTH]
-        if ok:
-            facts.append(f"{s} 외국인 1인당 카드 관광 소비: " + ", ".join(f"{p['season_year']} {p['foreign_per_capita_krw'] / 1e4:.1f}만 원" for p in ok))
-    data["cruise"] = cs
+        rec = [i for i in _plain(visitor_segments(conn, dim, DEFAULT_START, DEFAULT_END))["items"] if i["share_pct"].get(s) is not None]
+        avg = {i["name"]: sum(i["share_pct"].get(x) or 0 for x in SEASONS) / 4 for i in rec}
+        rows = sorted(rec, key=lambda i: -i["share_pct"][s])
+        line = f"③ {label}별 {s} 비중(최근 3년, 큰 순): " + ", ".join(f"{i['name']} {i['share_pct'][s]}%" for i in rows)
+        rel = sorted((i for i in rec if avg[i["name"]] > 0), key=lambda i: i["share_pct"][s] / avg[i["name"]])
+        if len(rel) >= 2:
+            hi, lo = rel[-1], rel[0]
+            line += (
+                f" / 4계절 평균보다 특히 높은 항목 {hi['name']}({s} {hi['share_pct'][s]}%, 평균 {avg[hi['name']]:.1f}%), "
+                f"특히 낮은 항목 {lo['name']}({s} {lo['share_pct'][s]}%, 평균 {avg[lo['name']]:.1f}%)"
+            )
+        facts.append(line)
+        data["segments"][dim] = [{"name": i["name"], "share": i["share_pct"][s], "avg": round(avg[i["name"]], 1)} for i in rows]
     return facts, data
 
 
@@ -864,7 +927,7 @@ def _what_facts(conn: psycopg.Connection, s: str) -> tuple[list[str], dict]:
     "/api/insights/season",
     summary="계절 AI 인사이트 ('누가 오나' / '무엇에 쓰나' 탭)",
     description=(
-        "선택한 계절의 집계값(계절 지수·2019 비교·소비 분해·크루즈)을 숫자 요약으로 만들어 교육용 AI 서버에 해설을 요청합니다. "
+        "선택한 계절의 집계값(누가 오나: 전년 대비·월별 추이·집단 비중·국적·출발 권역 / 무엇에 쓰나: 계절 지수·소비 분해)을 숫자 요약으로 만들어 교육용 AI 서버에 해설을 요청합니다. "
         "원본 행은 보내지 않습니다. question 을 주면 그 질문에 답하게 합니다. preview=true 면 AI 없이 근거 숫자와 프롬프트만 돌려줍니다."
     ),
 )
@@ -881,11 +944,13 @@ def season_insight(
     facts, data = (_who_facts if tab == "who" else _what_facts)(conn, season)
     q = (question or "").strip()
     task = q or (
-        f"{season}에 제주를 찾는 사람이 어떻게 다르고 코로나 전(2019)과 비교해 어떻게 바뀌었는지 핵심 3가지를 짚고, 지자체·관광공사가 할 일을 제안해."
+        f"{season}에 제주를 찾는 사람을 화면 순서대로 ① 어디서 오나(외국인 국적·내국인 출발 권역) ② 얼마나 오나(전년 대비·2018년 이후 월별 추이) "
+        f"③ 누가 오나(방문 목적·여행 형태·연령 비중) 짚고, 지자체·관광공사가 할 일 1~2개를 제안해."
         if tab == "who"
         else f"{season} 관광 소비가 실제로(물가 반영) 늘었는지, 어느 업종에 돈이 몰리는지 핵심 3가지를 짚고, 지자체·관광공사가 할 일을 제안해."
     )
-    prompt = "\n".join([INSIGHT_ROLE, "", f"[할 일] {task}", "", "[근거 데이터: 집계값]", *[f"- {f}" for f in facts], "", INSIGHT_CAUTION, "", OUTPUT_RULE])
+    caution = INSIGHT_CAUTION + (WHO_BASIS if tab == "who" else "")
+    prompt = "\n".join([INSIGHT_ROLE, "", f"[할 일] {task}", "", "[근거 데이터: 집계값]", *[f"- {f}" for f in facts], "", caution, "", OUTPUT_RULE])
     out = answer(f"season-{tab}", {"tab": tab, "season": season, "question": q or None}, data, prompt, preview)
     out["facts"] = facts
     return out
