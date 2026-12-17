@@ -91,6 +91,67 @@ svg.ic{width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:1.7;strok
 .seg button:hover{background:rgba(255,255,255,.14)}
 .seg button[aria-pressed="true"]{background:rgba(255,255,255,.92);color:#0a2233}
 
+/* ── 분석 기간 달력 (period.js) : 계절 버튼 옆 버튼 + 누르면 아래로 열리는 유리 달력 ── */
+.period{position:relative;z-index:30}
+.period-btn{display:inline-flex;align-items:center;gap:calc(8*var(--u));height:calc(52*var(--u));padding:0 calc(16*var(--u)) 0 calc(18*var(--u));border-radius:calc(26*var(--u));
+  font-size:calc(14.5*var(--u));font-weight:600;letter-spacing:calc(-.2*var(--u));white-space:nowrap;font-variant-numeric:tabular-nums;
+  background:rgba(255,255,255,.15);-webkit-backdrop-filter:blur(calc(16*var(--u))) saturate(115%);backdrop-filter:blur(calc(16*var(--u))) saturate(115%);transition:background .25s}
+.period-btn:hover,.period.open .period-btn{background:rgba(255,255,255,.24)}
+.period-btn>.ic{font-size:calc(18*var(--u))}
+.period-btn .chev{font-size:calc(15*var(--u));opacity:.8;transition:transform .25s}
+.period.open .chev{transform:rotate(180deg)}
+.period-pop{position:absolute;top:calc(100% + 10*var(--u));left:0;width:calc(318*var(--u));padding:calc(16*var(--u));border-radius:calc(24*var(--u));
+  -webkit-backdrop-filter:blur(calc(26*var(--u))) saturate(118%);backdrop-filter:blur(calc(26*var(--u))) saturate(118%);
+  background:linear-gradient(180deg,rgba(255,255,255,.22),rgba(255,255,255,.14)),rgba(14,34,52,.5);animation:riseIn .16s var(--e-out) both;--ry:-4px}
+.period-pop[hidden]{display:none}
+.pp-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:calc(10*var(--u))}
+.pp-nav{width:calc(34*var(--u));height:calc(34*var(--u));border-radius:50%;font-size:calc(22*var(--u));line-height:1;transition:background .2s}
+.pp-year{display:inline-flex;align-items:center;gap:calc(4*var(--u));height:calc(34*var(--u));padding:0 calc(12*var(--u));border-radius:calc(17*var(--u));
+  font-size:calc(16*var(--u));font-weight:700;transition:background .2s}
+.pp-year .ic{font-size:calc(14*var(--u))}
+.pp-year[aria-expanded="true"] .ic{transform:rotate(180deg)}
+.pp-nav:hover:not(:disabled),.pp-year:hover{background:rgba(255,255,255,.16)}
+.pp-nav:disabled{opacity:.25;cursor:default}
+.pp-ym{display:flex;gap:calc(2*var(--u))}
+.pp-title{font-size:calc(15*var(--u));font-weight:700;margin:0 0 calc(12*var(--u))}
+.pp-title small{display:block;margin-top:calc(3*var(--u));font-size:calc(11.5*var(--u));font-weight:500;opacity:.75}
+.pp-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:calc(4*var(--u)) 0}
+.pp-grid.years{grid-template-columns:repeat(3,1fr);gap:calc(6*var(--u))}
+.pp-grid.months{grid-template-columns:repeat(4,1fr);gap:calc(6*var(--u))}
+.pp-grid.months .pp-c{border-radius:calc(19*var(--u))}
+.pp-week,.pp-grid.days{display:grid;grid-template-columns:repeat(7,1fr)}
+.pp-week{margin-bottom:calc(4*var(--u));font-size:calc(11.5*var(--u));opacity:.7;text-align:center}
+.pp-week span:first-child{color:#ffb4a8}
+.pp-grid.days{gap:calc(2*var(--u)) 0}
+.pp-grid.days .pp-c{height:calc(34*var(--u));font-size:calc(13.5*var(--u));font-variant-numeric:tabular-nums}
+.pp-c.sun:not(.picked){color:#ffb4a8}
+.pp-calc{margin-top:calc(4*var(--u))}
+.pp-calc b{font-size:calc(12.5*var(--u));font-weight:700}
+.pp-c{height:calc(38*var(--u));font-size:calc(14*var(--u));font-weight:500;transition:background .15s}
+.pp-grid.years .pp-c{border-radius:calc(19*var(--u))}
+.pp-c:hover:not(:disabled){background:rgba(255,255,255,.18);border-radius:calc(19*var(--u))}
+.pp-c.in{background:rgba(255,255,255,.16);border-radius:0}
+.pp-c.s{border-top-left-radius:calc(19*var(--u));border-bottom-left-radius:calc(19*var(--u))}
+.pp-c.e{border-top-right-radius:calc(19*var(--u));border-bottom-right-radius:calc(19*var(--u))}
+.pp-c.picked,.pp-grid.years .pp-c.on,.pp-grid.months .pp-c.on{background:rgba(255,255,255,.92);color:#0a2233;font-weight:700;border-radius:calc(19*var(--u))}
+.pp-c:disabled{opacity:.28;cursor:default}
+.pp-c.picked{border-radius:calc(19*var(--u))!important}
+.pp-sum{display:flex;flex-direction:column;gap:calc(3*var(--u));margin-top:calc(12*var(--u));padding-top:calc(12*var(--u));border-top:calc(1*var(--u)) solid rgba(255,255,255,.2)}
+.pp-sum b{font-size:calc(17*var(--u));font-weight:700;font-variant-numeric:tabular-nums}
+.pp-sum span{font-size:calc(12*var(--u));opacity:.85}
+.pp-note{margin:calc(8*var(--u)) 0 0;font-size:calc(11.5*var(--u));line-height:1.45;opacity:.75}
+.pp-pre{display:flex;flex-wrap:wrap;gap:calc(6*var(--u));margin-top:calc(12*var(--u))}
+.pp-pre button{height:calc(30*var(--u));padding:0 calc(12*var(--u));border-radius:calc(15*var(--u));font-size:calc(12.5*var(--u));font-weight:500;
+  background:rgba(255,255,255,.12);transition:background .2s}
+.pp-pre button:hover{background:rgba(255,255,255,.22)}
+.pp-pre button.on{background:rgba(255,255,255,.3);font-weight:700}
+.pp-act{display:flex;justify-content:flex-end;gap:calc(8*var(--u));margin-top:calc(14*var(--u))}
+.pp-act button{height:calc(36*var(--u));padding:0 calc(18*var(--u));border-radius:calc(18*var(--u));font-size:calc(14*var(--u));font-weight:600;transition:background .2s,opacity .2s}
+.pp-cancel{background:rgba(255,255,255,.12)}
+.pp-cancel:hover{background:rgba(255,255,255,.22)}
+.pp-ok{background:rgba(255,255,255,.92);color:#0a2233}
+.pp-ok:disabled{opacity:.35;cursor:default}
+
 /* ── glass card (메인 카드 · 하위 페이지 타일 공통) ── */
 .card{background:linear-gradient(180deg,rgba(255,255,255,.20) 0%,rgba(255,255,255,.258) 24%,rgba(255,255,255,.252) 78%,rgba(255,255,255,.232) 100%);
   -webkit-backdrop-filter:blur(calc(26*var(--u))) saturate(118%);backdrop-filter:blur(calc(26*var(--u))) saturate(118%);
@@ -126,6 +187,8 @@ svg.ic{width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:1.7;strok
 .intro .who{animation:riseIn .8s var(--e-out) .22s both}
 .intro .tools>*{animation:popIn .58s var(--e-out) both}
 .intro .tools>*:nth-child(1){animation-delay:.30s}.intro .tools>*:nth-child(2){animation-delay:.365s}
+/* 기간 달력: 등장 애니메이션이 끝나면 효과를 지움 (계속 남아 있으면 안쪽 달력의 배경 흐림이 안 먹음) */
+.intro .tools>.period{animation-fill-mode:backwards}
 .intro .sheen::after{animation:sheen 1.15s var(--e-soft) 2.55s 1 both}
 .swap .sheen::after{animation:sheen 1s var(--e-soft) .35s 1 both}
 

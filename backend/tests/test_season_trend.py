@@ -130,3 +130,49 @@ def test_q12_weather_kind():
     beach = next(x for x in d["kinds"] if x["kind"] == "해변·바다")
     assert beach["r_season"] > 0.5 and beach["per_step_pp"] > 0  # 더울수록 해변 검색 비중이 큼
     get("/api/season/weather-kind", status=422, weather="snow")
+
+
+# ---------------------------------------------------------------------------
+# 분석 기간 (start·end, 대시보드 기간 달력)
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize("params", [
+    {"start": "2023-04", "end": "2026-02"},   # 계절 중간에서 시작
+    {"start": "2023-03", "end": "2026-01"},   # 계절 중간에서 끝
+    {"start": "2025-03"},                     # 하나만
+    {"start": "2025-03", "end": "2024-02"},   # 거꾸로
+])
+def test_period_must_be_whole_seasons(params):
+    for url in ["/api/season/when", "/api/season/where", "/api/season/recovery", "/api/season/spots", "/api/season/region-change", "/api/season/weather-impact"]:
+        assert client.get(url, params=params).status_code == 422
+
+
+def test_period_default_is_recent_3_years():
+    # 2023-03 ~ 2026-02 = 기본 '최근 3년(2023~2025 계절연도)'과 같은 결과
+    assert get("/api/season/spots", season="여름")["seasons"] == get("/api/season/spots", season="여름", start="2023-03", end="2026-02")["seasons"]
+    assert get("/api/season/region-change", season="겨울")["rising"] == get("/api/season/region-change", season="겨울", start="2023-03", end="2026-02")["rising"]
+
+
+def test_period_when_and_summary():
+    # /when 은 recent(계절연도)만 기간으로 바뀌고 월별은 전체 그대로 (화면이 코로나 전과 비교하므로)
+    w = get("/api/season/when", season="봄", start="2018-03", end="2020-02")
+    assert w["recent"] == [2018, 2019]
+    assert len(w["monthly"]) == len(get("/api/season/when", season="봄")["monthly"])
+    assert get("/api/season/when", start="2023-03", end="2026-02")["weather"] == get("/api/season/when")["weather"]
+    rows = get("/api/season/summary", start="2024-12", end="2025-11")
+    assert [(r["season_year"], r["season"]) for r in rows] == [(2024, "겨울"), (2025, "봄"), (2025, "여름"), (2025, "가을")]
+
+
+def test_period_recovery_and_offpeak():
+    d = get("/api/season/recovery", season="여름", start="2018-03", end="2020-02")
+    s = d["seasons"][0]
+    assert s["latest_season_year"] == 2019 and s["recovery_pct"] == 100.0  # 기준(2019 여름) 자신
+    assert [x["season_year"] for x in s["series"]] == [2018, 2019]
+    # 기간에 2019가 없어도 비교 기준은 그대로 나옴
+    o = get("/api/season/offpeak", start_year=2023, end_year=2026)
+    assert o["base"]["year"] == 2019 and o["years"][0]["year"] == 2023 and o["latest"]["year"] == 2025
+
+
+def test_period_weather_impact_counts_only_period_days():
+    all_days = get("/api/season/weather-impact", season="여름")["total_days"]
+    one = get("/api/season/weather-impact", season="여름", start="2025-03", end="2026-02")["total_days"]
+    assert 0 < one < all_days and one <= 92
