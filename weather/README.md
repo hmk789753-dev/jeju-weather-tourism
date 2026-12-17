@@ -36,7 +36,7 @@ python etl_weather.py --src data/raw --csv output
 python etl_weather.py --src data/raw --upload --note "처음 업로드"
 ```
 
-- 다시 올리면 날씨 테이블을 지우고 새로 만듭니다.
+- 다시 올려도 안전합니다: **임시표 → UPSERT** 방식이라 테이블을 지우지 않고, 값이 바뀐 행만 고치고 새 행만 추가합니다 (외래키·설명이 그대로 남음). 팀 공통 방식과 데이터 출처는 [`etl/README.md`](../etl/README.md)
 - 업로드할 때마다 `data_update_log` 테이블에 누가, 언제, 몇 행을, 어떤 메모로 올렸는지 남습니다.
 
 ## 3. 만들어지는 테이블

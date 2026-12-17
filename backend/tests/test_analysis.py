@@ -57,6 +57,21 @@ def test_correlation_card_region():
     assert r["n"] == 60
 
 
+@pytest.mark.parametrize(
+    "target", ["night_spending_ratio", "bccard_leisure", "bccard_lodging", "bccard_food", "bccard_resident"]
+)
+def test_correlation_spending_targets(target):
+    r = get("/api/analysis/correlation", weather="rain_days", target=target)
+    assert r["n"] == 60
+    assert -1 <= r["r_seasonal_adjusted"] <= 1
+    assert r["interpretation"]
+
+
+def test_correlation_spending_no_region():
+    r = client.get("/api/analysis/correlation", params={"target": "bccard_food", "region_name": "노형동"})
+    assert r.status_code == 422
+
+
 def test_correlation_needs_24_months():
     r = client.get("/api/analysis/correlation", params={"start": "2025-01", "end": "2025-12"})
     assert r.status_code == 422
@@ -80,3 +95,39 @@ def test_daily_condition_short_period():
         params={"start_date": "2025-08-01", "end_date": "2025-08-10"},
     )
     assert r.status_code == 422
+
+
+def test_correlation_tour_spending():
+    for target in ["tour_spending_domestic", "tour_spending_foreign"]:
+        r = get("/api/analysis/correlation", weather="rain_days", target=target)
+        assert r["n"] == 60 and -1 <= r["r_seasonal_adjusted"] <= 1
+
+
+def test_spending_daily():
+    rows = get("/api/analysis/spending/daily", start_date="2025-01-01", end_date="2025-12-31")
+    assert len(rows) == 365
+    assert rows[0]["date"] == "2025-01-01" and rows[0]["weekday"] == "수"
+    assert all(r["total_visitors"] and r["rain_mm"] is not None for r in rows)
+
+
+def test_spending_daily_spans_two_tables():
+    # 2023-12(김경철 테이블)과 2024-01(최글라라 테이블)이 끊기지 않고 이어짐
+    rows = get("/api/analysis/spending/daily", start_date="2023-12-25", end_date="2024-01-07", visitor_type="내국인")
+    assert len(rows) == 14
+
+
+def test_spending_daily_too_long():
+    r = client.get("/api/analysis/spending/daily", params={"start_date": "2024-01-01", "end_date": "2025-06-30"})
+    assert r.status_code == 422
+
+
+def test_spending_daily_unknown_category():
+    r = client.get("/api/analysis/spending/daily", params={"category": "없는업종"})
+    assert r.status_code == 404
+
+
+@pytest.mark.parametrize("condition", ["rain", "heavy_rain", "strong_wind", "heat"])
+def test_spending_daily_condition(condition):
+    r = get("/api/analysis/spending/category-condition", condition=condition,
+            start_date="2018-01-01", end_date="2026-10-31")
+    assert sum(g["day_count"] for g in r["groups"]) > 3000

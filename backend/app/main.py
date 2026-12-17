@@ -10,6 +10,7 @@ from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app import logging_setup
+from app.routers import season_trend  # 계절별 관광 추이 (최글라라). 김경철 season.py 와 다른 파일
 from app.db import get_conn
 from app.routers import analysis, insights, region, rentcar, spending, visitors, weather
 
@@ -33,6 +34,7 @@ app.include_router(visitors.router)
 app.include_router(region.router)
 app.include_router(rentcar.router)
 app.include_router(insights.router)
+app.include_router(season_trend.router)
 
 
 @app.get("/health", tags=["공통"], summary="서버·DB 연결 확인")
