@@ -244,7 +244,10 @@ window.JejuCharts = (function () {
         text(X(n - 1) + 8, ly - 4, p.name, { a: 'start', fs: 11.5, c: T2 }) + text(X(n - 1) + 8, ly + 11, (lv / 1e4).toFixed(1) + '만', { a: 'start', fs: 12.5, fw: 700 });
     });
     rows.forEach(function (r, i) {
-      if (+r.year_month.slice(5) === 1) g += line(X(i), X(i), h - B, h - B + 4, AX) + text(X(i), h - 6, "'" + r.year_month.slice(2, 4), { fs: 11, c: T3 });
+      // x축: 1월마다 'YY · 기간이 2년 이하로 짧으면 4·7·10월도 표시
+      var mo = +r.year_month.slice(5), short = n <= 25;
+      if (mo === 1) g += line(X(i), X(i), h - B, h - B + 4, AX) + text(X(i), h - 6, "'" + r.year_month.slice(2, 4) + (short ? '.1' : ''), { fs: 11, c: T3 });
+      else if (short && mo % 3 === 1) g += line(X(i), X(i), h - B, h - B + 3, GRID) + text(X(i), h - 6, mo + '월', { fs: 10.5, c: T3 });
       g += '<rect class="hit" x="' + (X(i) - half) + '" y="' + T + '" width="' + half * 2 + '" height="' + ih + '" style="fill:transparent" ' +
         tip(r.year_month.replace('-', '년 ') + '월 (' + r.season + ')\n' + lines.map(function (p) { return p.name + ' ' + n0(r[p.key]) + '명'; }).join('\n') + '\n외국인 비율 ' + r.foreign_ratio_pct + '%') + '/>';
     });
@@ -309,52 +312,57 @@ window.JejuCharts = (function () {
   }
 
   /* ── 8. 흐름 지도: 어디서 제주로 오나 · 화살표 굵기 = 비중 ──
-     map = window.JEJU_MAP · dom: [{name, lon, lat, share, tip}] (흰 화살표) · fr: [{name, side: 'L'|'R', share, sub, tip}] (강조색 화살표 + 국기) */
+     한눈에 보이도록 납작하게: 왼쪽 = 본토(축소) · 가운데 = 제주(크게 확대) · 오른쪽 = 국기 한 줄
+     map = window.JEJU_MAP · dom: [{name, lon, lat, share, tip, bend, dx, dy, anchor}] (흰 화살표, 왼쪽에서)
+     fr: [{name, share, sub, up, tip}] (강조색 화살표, 오른쪽 국기에서) */
   function flowMap(map, dom, fr, o) {
     o = o || {};
-    var W0 = 1180, H0 = 580, tx = 330, ty = 8, pr = map.meta.proj;
-    var P = function (lon, lat) { return [tx + (lon - pr.lon0) * pr.k * pr.scale, ty + (pr.lat0 - lat) * pr.scale]; };
-    var J = [tx + map.meta.jeju[0], ty + map.meta.jeju[1]], RING = 30;
-    var wOf = function (s) { return 1.6 + s * 0.24; };   // 비중 1%p = 0.24 굵기 (같은 눈금으로 내국인·외국인 공통)
-    var g = svg(W0, H0) + '<g transform="translate(' + tx + ',' + ty + ')">';
+    var W0 = 1180, H0 = 330, pr = map.meta.proj;
+    var SM = 0.6, MX = 24, MY = 6;                       // 본토: 0.6배, 위치
+    var SJ = 4.4, JC = [167, 532.5], J = [575, 196];    // 제주: 4.4배 확대, 가운데 위치
+    var RX = 66 * SJ / 2 + 14, RY = 37 * SJ / 2 + 12;   // 화살표가 멈추는 제주 둘레(타원)
+    var P = function (lon, lat) { return [MX + SM * (lon - pr.lon0) * pr.k * pr.scale, MY + SM * (pr.lat0 - lat) * pr.scale]; };
+    var wOf = function (s) { return 1.4 + s * 0.2; };   // 비중 1%p = 0.2 굵기 (내국인·외국인 같은 눈금)
+    var g = svg(W0, H0) + '<g transform="translate(' + MX + ',' + MY + ') scale(' + SM + ')">';
     map.sido.forEach(function (s) {
-      var je = s.code === '39';
-      g += '<path d="' + s.d + '" style="fill:' + (je ? ACC : 'rgba(255,255,255,.10)') + ';fill-opacity:' + (je ? 0.75 : 1) + ';stroke:rgba(255,255,255,' + (je ? '.9' : '.3') + ')" stroke-width="' + (je ? 1.5 : 0.8) + '"/>';
+      if (s.code === '39') return;
+      g += '<path d="' + s.d + '" style="fill:rgba(255,255,255,.10);stroke:rgba(255,255,255,.3)" stroke-width="' + (0.8 / SM) + '"/>';
     });
     g += '</g>';
-    // 화살표: from → 제주 둘레(RING)까지 휘어진 선 + 끝 삼각형
+    var je = map.sido.filter(function (s) { return s.code === '39'; })[0];
+    g += '<ellipse cx="' + J[0] + '" cy="' + J[1] + '" rx="' + (RX - 4) + '" ry="' + (RY - 4) + '" style="fill:none;stroke:' + ACC + ';stroke-opacity:.45" stroke-dasharray="4 4"/>';
+    if (je) g += '<g transform="translate(' + (J[0] - JC[0] * SJ) + ',' + (J[1] - JC[1] * SJ) + ') scale(' + SJ + ')"><path d="' + je.d + '" style="fill:' + ACC + ';fill-opacity:.8;stroke:#fff" stroke-width="' + (1.4 / SJ) + '"/></g>';
+    // 화살표: from → 제주 둘레(타원)까지 휘어진 선 + 끝 삼각형
     function arrow(a, col, s, bend, t) {
       var w = wOf(s), dx = J[0] - a[0], dy = J[1] - a[1], L = Math.hypot(dx, dy);
       var cx = (a[0] + J[0]) / 2 - dy / L * bend, cy = (a[1] + J[1]) / 2 + dx / L * bend;
       var ex = J[0] - cx, ey = J[1] - cy, eL = Math.hypot(ex, ey), ux = ex / eL, uy = ey / eL;
-      var hl = 6 + w * 0.55, hw = 4 + w * 0.55, bx = J[0] - ux * RING, by = J[1] - uy * RING, sx = bx - ux * hl, sy = by - uy * hl;
+      var R = 1 / Math.sqrt(ux * ux / (RX * RX) + uy * uy / (RY * RY));
+      var hl = 6 + w * 0.55, hw = 4 + w * 0.55, bx = J[0] - ux * R, by = J[1] - uy * R, sx = bx - ux * hl, sy = by - uy * hl;
       return '<path d="M' + a[0].toFixed(1) + ',' + a[1].toFixed(1) + 'Q' + cx.toFixed(1) + ',' + cy.toFixed(1) + ' ' + sx.toFixed(1) + ',' + sy.toFixed(1) + '" style="fill:none;stroke:' + col + ';stroke-opacity:.85" stroke-width="' + w.toFixed(1) + '" stroke-linecap="round"/>' +
         '<polygon points="' + bx.toFixed(1) + ',' + by.toFixed(1) + ' ' + (sx - uy * hw).toFixed(1) + ',' + (sy + ux * hw).toFixed(1) + ' ' + (sx + uy * hw).toFixed(1) + ',' + (sy - ux * hw).toFixed(1) + '" style="fill:' + col + '"/>' +
         '<path class="hit" d="M' + a[0].toFixed(1) + ',' + a[1].toFixed(1) + 'Q' + cx.toFixed(1) + ',' + cy.toFixed(1) + ' ' + bx.toFixed(1) + ',' + by.toFixed(1) + '" style="fill:none;stroke:transparent" stroke-width="' + Math.max(w + 10, 16) + '" ' + tip(t) + '/>';
     }
-    // 외국인: 왼쪽·오른쪽 기둥에 국기를 비중 큰 순으로
-    var cols = { L: fr.filter(function (f) { return f.side === 'L'; }), R: fr.filter(function (f) { return f.side === 'R'; }) };
-    var fl = '';
-    ['L', 'R'].forEach(function (sd) {
-      var xs = cols[sd], top = sd === 'L' ? 60 : 250, gapY = sd === 'L' ? Math.min(78, 480 / Math.max(xs.length, 1)) : 82;
-      xs.forEach(function (f, i) {
-        var y = top + i * gapY, fx = sd === 'L' ? 36 : 1020, ax = sd === 'L' ? fx + 150 : fx - 14, a = [ax, y + 10];
-        g += arrow(a, ACC, f.share, sd === 'L' ? -40 : 40, f.tip);
-        fl += flag(f.name, fx, y, 30, 20) + text(fx + 38, y + 10, f.name, { a: 'start', fs: 13, fw: 700 }) +
-          '<text x="' + (fx + 38) + '" y="' + (y + 28) + '" font-size="12.5"><tspan font-weight="700" style="fill:' + ACC + '">' + f.share.toFixed(1) + '%</tspan>' + (f.sub ? '<tspan dx="6" font-size="11.5" style="fill:' + (f.up ? UP : DOWN) + '">' + f.sub + '</tspan>' : '') + '</text>' +
-          '<rect class="hit" x="' + fx + '" y="' + (y - 4) + '" width="140" height="38" style="fill:transparent" ' + tip(f.tip) + '/>';
-      });
+    // 외국인: 오른쪽 한 줄에 국기를 비중 큰 순으로 (이름·비중·변화를 한 줄에)
+    var fl = '', gapY = Math.min(40, (H0 - 24) / Math.max(fr.length, 1)), top0 = (H0 - gapY * (fr.length - 1)) / 2 - 10, FX = 905;
+    fr.forEach(function (f, i) {
+      var y = top0 + i * gapY, mid = (fr.length - 1) / 2;
+      g += arrow([FX - 12, y + 10], ACC, f.share, (i - mid) * 6, f.tip);
+      fl += flag(f.name, FX, y, 30, 20) +
+        '<text x="' + (FX + 40) + '" y="' + (y + 15) + '" font-size="13"><tspan font-weight="700" style="fill:#fff">' + esc(f.name) + '</tspan>' +
+        '<tspan dx="8" font-weight="700" style="fill:' + ACC + '">' + f.share.toFixed(1) + '%</tspan>' +
+        (f.sub ? '<tspan dx="6" font-size="11.5" style="fill:' + (f.up ? UP : DOWN) + '">' + f.sub + '</tspan>' : '') + '</text>' +
+        '<rect class="hit" x="' + FX + '" y="' + (y - 6) + '" width="' + (W0 - FX) + '" height="' + gapY + '" style="fill:transparent" ' + tip(f.tip) + '/>';
     });
     // 내국인: 권역 중심 → 제주
     var dl = '';
     dom.forEach(function (r) {
       var a = P(r.lon, r.lat);
-      g += arrow(a, 'rgba(255,255,255,.95)', r.share, r.bend || 20, r.tip);
-      dl += '<circle cx="' + a[0] + '" cy="' + a[1] + '" r="4.5" style="fill:#fff;stroke:rgba(6,22,34,.6)" stroke-width="1.5"/>' +
-        '<text x="' + (a[0] + (r.dx || 10)) + '" y="' + (a[1] + (r.dy || -8)) + '" text-anchor="' + (r.anchor || 'start') + '" font-size="12.5" style="paint-order:stroke;stroke:rgba(6,22,34,.55);stroke-width:3px"><tspan font-weight="700" style="fill:#fff">' + r.name + '</tspan><tspan dx="5" font-weight="700" style="fill:#fff">' + r.share.toFixed(1) + '%</tspan></text>';
+      g += arrow(a, 'rgba(255,255,255,.95)', r.share, r.bend || 0, r.tip);
+      dl += '<circle cx="' + a[0].toFixed(1) + '" cy="' + a[1].toFixed(1) + '" r="4" style="fill:#fff;stroke:rgba(6,22,34,.6)" stroke-width="1.5"/>' +
+        '<text x="' + (a[0] + (r.dx == null ? 8 : r.dx)).toFixed(1) + '" y="' + (a[1] + (r.dy == null ? -7 : r.dy)).toFixed(1) + '" text-anchor="' + (r.anchor || 'start') + '" font-size="12" style="paint-order:stroke;stroke:rgba(6,22,34,.6);stroke-width:3px"><tspan font-weight="700" style="fill:#fff">' + r.name + '</tspan><tspan dx="4" font-weight="700" style="fill:#fff">' + r.share.toFixed(1) + '%</tspan></text>';
     });
-    g += '<circle cx="' + J[0] + '" cy="' + J[1] + '" r="' + (RING - 6) + '" style="fill:none;stroke:' + ACC + ';stroke-opacity:.6" stroke-dasharray="3 3"/>' +
-      text(J[0] + 34, J[1] + 26, '제주', { a: 'start', fs: 14, fw: 700, c: ACC });
+    g += text(J[0], J[1] + 6, '제주', { fs: 20, fw: 700, c: INK }) + text(J[0], J[1] + RY + 16, '제주 (크게 확대)', { fs: 11, c: T3 });
     return g + dl + fl + '</svg>';
   }
 

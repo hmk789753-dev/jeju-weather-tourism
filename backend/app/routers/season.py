@@ -804,44 +804,43 @@ def _plain(x):
     return jsonable_encoder(x)
 
 
-def _month_facts(conn: psycopg.Connection) -> list[str]:
-    """화면 선그래프(2018.1~ 월별 내국인·외국인 방문 수)를 말로 옮긴 사실 문장."""
+def _month_facts(conn: psycopg.Connection, start: str = DEFAULT_START, end: str = DEFAULT_END) -> list[str]:
+    """화면 선그래프(고른 기간의 월별 내국인·외국인 방문 수)를 말로 옮긴 사실 문장. 기본 = 최근 3년."""
     rows = conn.execute(
         "SELECT year_month, domestic_visitors AS dom, foreign_visitors AS fo FROM visitor_island_monthly "
-        "WHERE year_month >= '2018-01' ORDER BY year_month"
+        "WHERE year_month BETWEEN %(s)s AND %(e)s ORDER BY year_month",
+        {"s": start, "e": end},
     ).fetchall()
     if not rows:
         return []
-    by = {r["year_month"]: r for r in rows}
     man = lambda v: f"{v / 1e4:.1f}만"  # noqa: E731
     last = rows[-1]
-    base = by.get("2018" + last["year_month"][4:])
     out = []
+    # 기간의 마지막 달 vs 기간 안에서 가장 이른 같은 달
+    base = next((r for r in rows if r is not last and r["year_month"][5:] == last["year_month"][5:]), None)
     if base:
+        y0 = base["year_month"][:4]
         out.append(
-            f"월별 방문 수 최근 달 {last['year_month']}: 내국인 {man(last['dom'])}명(2018년 같은 달 {man(base['dom'])}명), "
-            f"외국인 {man(last['fo'])}명(2018년 같은 달 {man(base['fo'])}명)"
+            f"월별 방문 수({start}~{end}) 마지막 달 {last['year_month']}: 내국인 {man(last['dom'])}명({y0}년 같은 달 {man(base['dom'])}명), "
+            f"외국인 {man(last['fo'])}명({y0}년 같은 달 {man(base['fo'])}명)"
         )
-    cov = [r for r in rows if COVID[0] <= r["year_month"] <= COVID[1]]
-    if cov:
-        dmin, fmin = min(cov, key=lambda r: r["dom"]), min(cov, key=lambda r: r["fo"])
-        out.append(
-            f"코로나 기간({COVID[0]}~{COVID[1]}) 최저: 내국인 {dmin['year_month']} {man(dmin['dom'])}명, "
-            f"외국인 {fmin['year_month']} {man(fmin['fo'])}명"
-        )
-    # 외국인이 2018년 같은 달 수준을 처음 넘어선 달 (코로나 뒤)
-    back = next((r for r in rows if r["year_month"] > COVID[1] and (b := by.get("2018" + r["year_month"][4:])) and r["fo"] >= b["fo"]), None)
+    hi_d, lo_d = max(rows, key=lambda r: r["dom"]), min(rows, key=lambda r: r["dom"])
+    hi_f, lo_f = max(rows, key=lambda r: r["fo"]), min(rows, key=lambda r: r["fo"])
     out.append(
-        f"외국인 월 방문이 2018년 같은 달 수준을 처음 넘어선 달(코로나 뒤): {back['year_month']}" if back
-        else "외국인 월 방문은 코로나 뒤 아직 2018년 같은 달 수준을 넘지 못함"
+        f"기간 안 월 최고·최저: 내국인 {hi_d['year_month']} {man(hi_d['dom'])}명 · {lo_d['year_month']} {man(lo_d['dom'])}명, "
+        f"외국인 {hi_f['year_month']} {man(hi_f['fo'])}명 · {lo_f['year_month']} {man(lo_f['fo'])}명"
     )
+    if start <= COVID[1] and end >= COVID[0]:
+        out.append(f"이 기간에는 코로나 기간({COVID[0]}~{COVID[1]})이 들어 있음")
     return out
 
 
 def _who_facts(conn: psycopg.Connection, s: str) -> tuple[list[str], dict]:
     """누게 오맨 화면과 같은 기준의 숫자: 전년 대비 · 2018년 이후 월별 추이 · 집단 비중 % · 국적 2024→2025 · 출발 권역 비중."""
+    # 화면 기본과 같게 최근 3년(DEFAULT_START~DEFAULT_END) 안에서 가장 최근 완료 계절
     trend = [p for p in _plain(visitor_season_trend(conn, None, None)) if p["is_complete"]]
-    lp = next((p for p in reversed(trend) if p["season"] == s), None)
+    inside = [p for p in trend if DEFAULT_START <= p["start_month"] and p["end_month"] <= DEFAULT_END]
+    lp = next((p for p in reversed(inside) if p["season"] == s), None)
     prev = next((p for p in trend if lp and p["season_year"] == lp["season_year"] - 1 and p["season"] == s), None)
     facts = [f"선택 계절: {s} (계절연도, 겨울 = 12월 + 다음 해 1·2월)"]
     data: dict = {"latest": lp, "segments": {}}
