@@ -166,6 +166,122 @@
 
 > 날씨 숫자 단위: 기온 ℃, 강수 mm, 바람 m/s, 습도 %, 일조 시간, 일수는 일.
 
+## 계절: 누가 오나 · 무엇에 쓰나 (김경철)
+
+> **계절 규칙:** 봄 3~5월 / 여름 6~8월 / 가을 9~11월 / 겨울 12~2월 (`dim_month.season`). 겨울은 12월과 다음 해 1·2월을 한 덩어리로 묶고, 연도(`season_year`)는 기상청처럼 **12월이 속한 해**로 붙입니다 (2024.12~2025.02 = 2024 겨울). 응답의 `start_month`·`end_month`로 실제 기간을 확인할 수 있습니다. 겨울 연도 이름은 팀 확정 전입니다.
+>
+> **계절 지수:** 계절 1일 평균 ÷ 기간 평균 × 100 (100 = 평소). 계절마다 날수(89~92일)가 달라 1일 평균으로 비교합니다. **쏠림 지수(`spread`)** = 가장 강한 계절 − 가장 약한 계절.
+>
+> **기간:** 지수 API는 계절이 잘리지 않게 `start`는 3·6·9·12월, `end`는 2·5·8·11월만 받습니다(아니면 422). 기본 2023-03 ~ 2026-02 (코로나 이후 3년). 추이 API는 `is_complete=false`(석 달이 안 찬 계절)를 함께 돌려주니 비교에서 빼세요.
+
+### 집단별 계절 지수 (입도객)
+| 항목 | 내용 |
+|---|---|
+| 담당 | 김경철 |
+| Method / URL | `GET /api/visitors/season/segments` |
+| 설명 | 국가·방문 목적·여행 형태·연령·성별·내외국인별 계절 지수와 그 계절 안의 몫(`share_pct`). 쏠림 지수 큰 순 |
+| 요청 파라미터 | `dim`(`country`·`purpose`·`travel_type`·`age`·`gender`·`visitor_type`, 기본 `country`), `start`, `end` |
+| 사용 테이블 | `ijto_foreign_visitor_country_monthly`, `ijto_domestic_visitor_purpose_monthly`, `ijto_domestic_visitor_type_monthly`, `ijto_visitor_gender_age_monthly`(2019~), `visitor_island_monthly` |
+
+```json
+{ "dim": "country", "start": "2023-03", "end": "2026-02", "months_per_season": { "봄": 9, "여름": 9, "가을": 9, "겨울": 9 },
+  "items": [ { "name": "일본", "index": { "봄": 103.5, "여름": 120.7, "가을": 144.1, "겨울": 31.6 },
+               "share_pct": { "봄": 4.7, "여름": 4.2, "가을": 5.9, "겨울": 1.6 }, "daily_avg": { "봄": 205, "여름": 239, "가을": 286, "겨울": 63 },
+               "spread": 112.5, "peak_season": "가을", "low_season": "겨울" } ] }
+```
+
+### 계절연도별 입도객 추이
+| 항목 | 내용 |
+|---|---|
+| 담당 | 김경철 |
+| Method / URL | `GET /api/visitors/season/trend` |
+| 설명 | 계절연도 × 계절별 내·외국인 1일 평균, 외국인 비율, 전년 같은 계절 대비(`total_yoy_pct`, `foreign_ratio_yoy_pp`), 2019 같은 계절 대비(`vs_2019_pct`), 그 계절연도 안의 계절 몫(`share_pct`·`domestic_share_pct`·`foreign_share_pct`, 네 계절이 다 찬 해만) |
+| 요청 파라미터 | `start`, `end` (선택, 그 연월이 걸친 계절까지. 대비 값은 전체 데이터로 계산) |
+| 사용 테이블 | `visitor_island_monthly` |
+
+### 업종별 관광 소비 계절 지수
+| 항목 | 내용 |
+|---|---|
+| 담당 | 김경철 |
+| Method / URL | `GET /api/spending/season` |
+| 설명 | 업종 계절 지수·계절별 1일 평균 소비·쏠림 지수. `total`은 관광총소비. `reliable=false`는 1일 평균 1천만 원 미만 업종 |
+| 요청 파라미터 | `visitor_type`(`내국인`·`외국인`, 기본 내국인), `by`(`large` 대분류 / `mid` 중분류), `industry_large`(by=mid일 때 대분류 하나만), `start`, `end` |
+| 사용 테이블 | `datalab_tour_spending_industry_monthly` |
+
+```json
+{ "visitor_type": "외국인", "by": "large",
+  "total": { "industry_large": "전체", "industry_mid": "관광총소비", "index": { "봄": 91.7, "여름": 116.7, "가을": 111.9, "겨울": 79.7 }, "spread": 37.0, "reliable": true },
+  "items": [ { "industry_large": "숙박업", "industry_mid": null, "index": { "봄": 101.4, "여름": 138.7, "가을": 106.8, "겨울": 53.1 },
+               "avg_daily_krw": 117699965, "spread": 85.6, "peak_season": "여름", "low_season": "겨울", "reliable": true } ] }
+```
+
+### 관광객 vs 도민 소비 계절 지수 (BC카드)
+| 항목 | 내용 |
+|---|---|
+| 담당 | 김경철 |
+| Method / URL | `GET /api/spending/season/consumer` |
+| 설명 | 내국인 관광객·외국인 관광객·도민의 계절 지수 (2023.3~2026.2: 도민 쏠림 2.0, 내국인 관광객 19.4, 외국인 관광객 50.5). BC카드는 2020년부터라 2019 비교 불가 |
+| 요청 파라미터 | `industry_name`(선택: 음식점업·소매업·숙박업·예술스포츠여가업·기타서비스업), `start`, `end` |
+| 사용 테이블 | `bccard_industry_spending_monthly` |
+
+### 1인당 관광 소비
+| 항목 | 내용 |
+|---|---|
+| 담당 | 김경철 |
+| Method / URL | `GET /api/spending/season/per-visitor` |
+| 설명 | 관광총소비(카드) ÷ 입도객, 내·외국인. `seasons`(기간 합산 4계절), `trend`(계절연도별). 카드 소비 기준이라 실제 지출보다 작음 |
+| 요청 파라미터 | `start`, `end` |
+| 사용 테이블 | `datalab_tour_spending_industry_monthly`(전체 행), `visitor_island_monthly` |
+
+```json
+{ "seasons": [ { "season": "여름", "domestic_krw": 262552, "foreign_krw": 158784 }, { "season": "가을", "domestic_krw": 245931, "foreign_krw": 179035 } ] }
+```
+
+### 계절연도별 관광 소비·계절 비중
+| 항목 | 내용 |
+|---|---|
+| 담당 | 김경철 |
+| Method / URL | `GET /api/spending/season/trend` |
+| 설명 | 계절연도 × 계절별 소비 합계·1일 평균·그해 안 계절 비중(`share_pct`, 네 계절이 다 찬 해만)·전년 대비·2019 대비 |
+| 요청 파라미터 | `visitor_type`(`내국인`·`외국인`·`전체`, 기본 전체), `industry_large` 또는 `industry_mid`(비우면 관광총소비), `start`, `end` |
+| 사용 테이블 | `datalab_tour_spending_industry_monthly` |
+
+### 관광 소비 변화 분해 (사람 수 × 1인당 × 물가)
+| 항목 | 내용 |
+|---|---|
+| 담당 | 김경철 |
+| Method / URL | `GET /api/spending/season/decompose` |
+| 설명 | 기준·비교 계절연도의 같은 계절끼리 관광 소비 변화를 입도객 수 변화와 1인당 소비 변화로 나눔 ((1+소비) = (1+사람) × (1+1인당)). 물가(제주 외식 메뉴 8개 평균 가격)로 나눈 실질 1인당·실질 소비도 함께 |
+| 요청 파라미터 | `base_year`(기본 2019), `target_year`(기본 2025 = 2025.03~2026.02) |
+| 사용 테이블 | `visitor_island_monthly`, `datalab_tour_spending_industry_monthly`, `ijto_dining_price_monthly` |
+
+```json
+{ "base_year": 2019, "target_year": 2025, "items": [
+  { "season": "여름", "visitor_type": "외국인", "spending_change_pct": -0.0, "visitors_change_pct": 51.9, "per_capita_change_pct": -34.2,
+    "price_change_pct": 27.7, "real_per_capita_change_pct": -48.5, "real_spending_change_pct": -21.7 } ] }
+```
+
+> 데이터랩 외국인 소비는 2026-03부터 전월의 약 1.8배로 뛰어(같은 기간 입도객 1.2배) 집계 변화가 의심되므로, 비교 기준 해는 2025 계절연도까지 쓰는 것을 권합니다.
+
+### 외국인 중 크루즈 몫과 외국인 1인당 소비
+| 항목 | 내용 |
+|---|---|
+| 담당 | 김경철 |
+| Method / URL | `GET /api/visitors/season/cruise` |
+| 설명 | 계절연도 × 계절별 외국인 입도객, 크루즈 외국인 승객, 크루즈 몫(%), 외국인 1인당 카드 관광 소비. 크루즈 국가별 승객은 2024-01부터 값이 있음 (그 전은 0으로 적재돼 있어 제외) |
+| 요청 파라미터 | 없음 |
+| 사용 테이블 | `ijto_cruise_foreign_country_monthly`, `visitor_island_monthly`, `datalab_tour_spending_industry_monthly` |
+
+### 계절 AI 인사이트
+| 항목 | 내용 |
+|---|---|
+| 담당 | 김경철 |
+| Method / URL | `GET /api/insights/season` |
+| 설명 | 선택한 계절의 집계값(계절 지수·2019 비교·소비 분해·크루즈)을 숫자 요약(`facts`)으로 만들어 교육용 AI 서버에 해설을 요청. 원본 행은 보내지 않음. 호출·응답 정리는 팀 공통 `ai_client`·`insights.answer` 재사용 |
+| 요청 파라미터 | `tab`(who·what), `season`(봄·여름·가을·겨울), `question`(선택, 200자 이내), `preview`(true 면 AI 없이 근거 숫자와 프롬프트만) |
+| 응답 | 공통 인사이트 형식(`topic`, `params`, `data`, `prompt`, `result{summary, risks, actions, parsed}`, `is_mock`) + `facts`(AI에게 보낸 근거 숫자 줄) |
+| 오류 | `.env`의 `AI_TEAM_TOKEN`이 비면 503, AI 서버 연결 실패·토큰 오류는 502 |
+
 ## 날씨 (최글라라)
 
 ### 관측소 목록
@@ -382,6 +498,54 @@
     { "group": "해당 안 됨", "day_count": 1762, "avg_visitors": 36899, "vs_expected_pct": 1.18 }
   ],
   "difference_pct": -17.69 }
+```
+
+### 날씨 조건별 일 관광 소비 비교 (업종별)
+| 항목 | 내용 |
+|---|---|
+| 담당 | 김경철 |
+| Method / URL | `GET /api/analysis/spending/daily-condition` |
+| 설명 | 위 입도객 비교와 같은 방법을 업종별 관광 소비에 적용. 그날 소비를 같은 연월·같은 요일의 다른 날 평균(기대값)과 비교해, 조건에 해당하는 날과 아닌 날의 차이(%p)를 냄. 금액이 작은 업종이 튀지 않게 `실제 합 ÷ 기대값 합 - 1`로 계산. 0원으로 채운 행(`is_filled`)은 제외. 기간 28일 이상 |
+| 요청 파라미터 | `condition`(위와 같음), `visitor_type`(`내국인` 기본 / `외국인`), `industry_large`(업종 대분류로 좁히기, 선택), `start_date`(기본 2021-01-01, 데이터는 2018-01-01부터), `end_date`(기본 2025-12-31, 데이터는 2026-10-31까지), `station_id`(기본 184) |
+| 응답 | `total`: 관광 총소비, `industries`: 업종(중분류)별, `difference_pct` 작은(많이 줄어든) 순. `reliable=false`: 해당 날 10일 미만 또는 하루 평균 1천만 원 미만 (외국인 업종에 많음) |
+| 사용 테이블 | `datalab_tour_spending_industry_daily`, `weather_station_daily` |
+
+```json
+{ "condition": "rain", "description": "비 온 날 (강수 1mm 이상)", "visitor_type": "내국인", "station_id": 184,
+  "start_date": "2021-01-01", "end_date": "2025-12-31",
+  "total": { "industry_large": "전체", "industry_mid": "관광총소비", "hit_days": 453, "other_days": 1373,
+             "avg_daily_krw": 8648568170, "hit_vs_expected_pct": -3.17, "other_vs_expected_pct": 1.03,
+             "difference_pct": -4.2, "reliable": true },
+  "industries": [
+    { "industry_large": "운송업", "industry_mid": "수상운송", "hit_days": 452, "other_days": 1373, "avg_daily_krw": 27546227,
+      "hit_vs_expected_pct": -37.42, "other_vs_expected_pct": 12.21, "difference_pct": -49.63, "reliable": true },
+    "...",
+    { "industry_large": "여가서비스업", "industry_mid": "문화서비스", "hit_days": 453, "other_days": 1373, "avg_daily_krw": 67673853,
+      "hit_vs_expected_pct": 8.39, "other_vs_expected_pct": -2.73, "difference_pct": 11.12, "reliable": true }
+  ] }
+```
+
+### 비의 양·연속 일수별 관광 소비 변화
+| 항목 | 내용 |
+|---|---|
+| 담당 | 김경철 |
+| Method / URL | `GET /api/analysis/spending/rain-profile` |
+| 설명 | 비가 며칠째 이어지는 날인지(`by=streak`) 또는 그날 강수량 단계(`by=amount`)별로, 관광 소비가 기대값(같은 연월·같은 요일의 다른 날 평균)보다 몇 % 많은지/적은지. 값은 `실제 합 ÷ 기대값 합 - 1`. 연속 일수는 조회 시작 전 날씨까지 보고 셈. 기간 90일 이상 |
+| 요청 파라미터 | `by`(`streak` 기본: 비 없음·1일째·2일째·3일째 이상 / `amount`: 비 없음·1~10·10~30·30~80·80mm 이상), `visitor_type`(`내국인` 기본 / `외국인`), `start_date`(기본 2021-01-01), `end_date`(기본 2025-12-31), `station_id`(기본 184) |
+| 응답 | `levels`: 단계별 `total_pct`(관광 총소비), `outdoor_pct`·`indoor_pct`·`lodging_pct`(업종 묶음, 목록은 `groups`). 해당 날 30일 미만이면 `reliable=false` |
+| 업종 묶음 | 야외: 수상운송·골프장·관광유원시설·레저용품쇼핑·캠핑장/펜션 / 실내: 문화서비스·대형쇼핑몰·면세점 / 숙박: 호텔·콘도·기타숙박 |
+| 사용 테이블 | `datalab_tour_spending_industry_daily`, `weather_station_daily` |
+
+```json
+{ "by": "streak", "visitor_type": "내국인", "station_id": 184, "start_date": "2018-01-01", "end_date": "2026-10-31",
+  "groups": { "야외": ["수상운송", "골프장", "관광유원시설", "레저용품쇼핑", "캠핑장/펜션"],
+              "실내": ["문화서비스", "대형쇼핑몰", "면세점"], "숙박": ["호텔", "콘도", "기타숙박"] },
+  "levels": [
+    { "level": "0",  "label": "비 없음",       "day_count": 2432, "total_pct": 1.3,   "outdoor_pct": 5.79,   "indoor_pct": 0.34,  "lodging_pct": 1.0,   "reliable": true },
+    { "level": "1",  "label": "비 1일째",      "day_count": 460,  "total_pct": -2.53, "outdoor_pct": -15.7,  "indoor_pct": 0.32,  "lodging_pct": -0.84, "reliable": true },
+    { "level": "2",  "label": "비 2일째",      "day_count": 199,  "total_pct": -4.06, "outdoor_pct": -17.86, "indoor_pct": -0.31, "lodging_pct": -4.5,  "reliable": true },
+    { "level": "3+", "label": "비 3일째 이상", "day_count": 135,  "total_pct": -8.73, "outdoor_pct": -23.96, "indoor_pct": -6.84, "lodging_pct": -8.3,  "reliable": true }
+  ] }
 ```
 
 ### 분석 오류 응답

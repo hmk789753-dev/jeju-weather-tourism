@@ -1,0 +1,146 @@
+"""계절 분석 API 테스트 (팀 DB를 읽기만 함).
+
+실행 (backend/ 폴더에서): python -m pytest tests -q
+"""
+import pytest
+from fastapi.testclient import TestClient
+
+from app.db import connect
+from app.main import app
+from app.routers.season import season_range, season_year
+
+try:
+    connect().close()
+except Exception as e:
+    pytest.skip(f"DB 연결 안 됨: {e}", allow_module_level=True)
+
+client = TestClient(app)
+SEASONS = ["봄", "여름", "가을", "겨울"]
+
+
+def test_season_year_rule():
+    """겨울 = 12월 + 다음 해 1·2월, 연도는 12월이 속한 해 (기상청 방식)."""
+    assert season_year(2025, 1) == 2024 and season_year(2025, 2) == 2024
+    assert season_year(2024, 12) == 2024 and season_year(2025, 3) == 2025
+    assert season_range(2024, "겨울") == ("2024-12", "2025-02")
+    assert season_range(2025, "가을") == ("2025-09", "2025-11")
+
+
+@pytest.mark.parametrize("dim", ["country", "purpose", "travel_type", "age", "gender", "visitor_type"])
+def test_segments(dim):
+    r = client.get("/api/visitors/season/segments", params={"dim": dim})
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["months_per_season"] == {s: 9 for s in SEASONS}  # 기본 기간 3년
+    for i in d["items"]:
+        idx = [i["index"][s] for s in SEASONS]
+        assert abs(sum(idx) / 4 - 100) < 0.5  # 기간 평균 = 100
+    for s in SEASONS:  # 계절 안 몫의 합 = 100%
+        assert abs(sum(i["share_pct"][s] for i in d["items"]) - 100) < 0.5
+    spreads = [i["spread"] for i in d["items"]]
+    assert spreads == sorted(spreads, reverse=True)
+
+
+def test_segments_findings():
+    """교육여행은 겨울에 거의 없고, 일본은 가을형·겨울 최저."""
+    by = {i["name"]: i for i in client.get("/api/visitors/season/segments", params={"dim": "purpose"}).json()["items"]}
+    assert by["교육여행"]["index"]["겨울"] < 10
+    jp = {i["name"]: i for i in client.get("/api/visitors/season/segments").json()["items"]}["일본"]
+    assert jp["peak_season"] == "가을" and jp["low_season"] == "겨울"
+
+
+@pytest.mark.parametrize("params", [{"start": "2023-04"}, {"end": "2026-01"}, {"start": "2026-03", "end": "2023-02"}])
+def test_season_period_must_be_whole(params):
+    for url in ["/api/visitors/season/segments", "/api/spending/season", "/api/spending/season/consumer",
+                "/api/spending/season/per-visitor"]:
+        assert client.get(url, params=params).status_code == 422
+
+
+def test_visitor_trend():
+    pts = client.get("/api/visitors/season/trend").json()
+    assert pts[0]["season_year"] == 2015 and pts[0]["season"] == "겨울" and not pts[0]["is_complete"]  # 2016.1~2만
+    w = next(p for p in pts if p["season_year"] == 2024 and p["season"] == "겨울")
+    assert (w["start_month"], w["end_month"], w["months"]) == ("2024-12", "2025-02", 3)
+    assert pts[-1]["is_complete"] is False  # 데이터 끝 계절
+    # 기간을 잘라도 전년 대비는 전체 데이터로 계산
+    cut = client.get("/api/visitors/season/trend", params={"start": "2025-03"}).json()
+    assert cut[0]["season_year"] == 2025 and cut[0]["season"] == "봄"
+    assert cut[0]["total_yoy_pct"] is not None and cut[0]["vs_2019_pct"] is not None
+
+
+def test_spending_season_large_and_mid():
+    d = client.get("/api/spending/season", params={"visitor_type": "외국인"}).json()
+    assert d["total"]["industry_mid"] == "관광총소비"
+    assert len(d["items"]) == 7 and all(i["industry_mid"] is None for i in d["items"])
+    mid = client.get("/api/spending/season", params={"by": "mid", "industry_large": "여가서비스업"}).json()
+    names = {i["industry_mid"]: i for i in mid["items"]}
+    assert set(i["industry_large"] for i in mid["items"]) == {"여가서비스업"}
+    assert names["골프장"]["low_season"] == "겨울"
+    assert client.get("/api/spending/season", params={"by": "mid", "industry_large": "없음"}).status_code == 404
+
+
+def test_consumer_residents_flat():
+    """도민 소비는 계절을 거의 안 타고, 관광객이 계절을 만든다."""
+    by = {i["consumer_type"]: i for i in client.get("/api/spending/season/consumer").json()["items"]}
+    assert by["도민"]["spread"] < 5
+    assert by["외국인 관광객"]["spread"] > 20 and by["내국인 관광객"]["spread"] > 10
+
+
+def test_per_visitor():
+    d = client.get("/api/spending/season/per-visitor").json()
+    assert [s["season"] for s in d["seasons"]] == SEASONS
+    assert all(100_000 < s["domestic_krw"] < 500_000 for s in d["seasons"])
+    assert len(d["trend"]) == 12
+
+
+def test_spending_trend_shares():
+    pts = client.get("/api/spending/season/trend", params={"industry_mid": "골프장"}).json()
+    full = [p for p in pts if p["season_year"] == 2024]
+    assert len(full) == 4 and abs(sum(p["share_pct"] for p in full) - 100) < 0.5
+    assert all(p["share_pct"] is None for p in pts if not p["is_complete"])
+    assert client.get("/api/spending/season/trend", params={"industry_mid": "없는업종"}).status_code == 404
+
+
+def test_visitor_trend_shares():
+    pts = client.get("/api/visitors/season/trend").json()
+    y = [p for p in pts if p["season_year"] == 2024]
+    for k in ("share_pct", "domestic_share_pct", "foreign_share_pct"):
+        assert abs(sum(p[k] for p in y) - 100) < 0.5
+    assert all(p["share_pct"] is None for p in pts if not p["is_complete"])
+
+
+def test_decompose_identity():
+    """(1+소비) = (1+사람) × (1+1인당), 실질 1인당 = 1인당 ÷ 물가."""
+    d = client.get("/api/spending/season/decompose").json()
+    assert len(d["items"]) == 8  # 4계절 × 내·외국인
+    for i in d["items"]:
+        lhs = 1 + i["spending_change_pct"] / 100
+        rhs = (1 + i["visitors_change_pct"] / 100) * (1 + i["per_capita_change_pct"] / 100)
+        assert abs(lhs - rhs) < 0.002
+        real = (1 + i["per_capita_change_pct"] / 100) / (1 + i["price_change_pct"] / 100)
+        assert abs(real - (1 + i["real_per_capita_change_pct"] / 100)) < 0.002
+    assert client.get("/api/spending/season/decompose", params={"base_year": 2025, "target_year": 2019}).status_code == 422
+
+
+def test_cruise():
+    pts = client.get("/api/visitors/season/cruise").json()
+    assert pts[0]["start_month"] >= "2023-12" and not pts[0]["is_complete"]
+    full = [p for p in pts if p["is_complete"]]
+    assert full and all(0 < p["cruise_share_pct"] < 100 for p in full)
+
+
+def test_season_insight_preview():
+    for tab in ["who", "what"]:
+        r = client.get("/api/insights/season", params={"tab": tab, "season": "겨울", "preview": "true"})
+        assert r.status_code == 200
+        d = r.json()
+        assert d["result"] is None and d["facts"]
+        assert "[근거 데이터: 집계값]" in d["prompt"] and "JSON" in d["prompt"]
+    r = client.get("/api/insights/season", params={"tab": "who", "season": "여름", "question": "여름 외국인 유치 방안?", "preview": "true"})
+    assert "여름 외국인 유치 방안?" in r.json()["prompt"]
+
+
+def test_season_insight_needs_token(monkeypatch):
+    monkeypatch.setenv("AI_TEAM_TOKEN", "")
+    r = client.get("/api/insights/season", params={"tab": "what", "season": "봄"})
+    assert r.status_code == 503
