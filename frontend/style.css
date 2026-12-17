@@ -1,0 +1,217 @@
+/* =====================================================
+   제주 계절별 관광현황 - 메인 페이지 스타일
+   --accent 는 main.js 가 계절에 맞춰 바꿈
+   ===================================================== */
+
+:root {
+  --accent: #1D67AE;
+  --bg: #F5F6F8;
+  --card: #FFFFFF;
+  --line: #E3E6EA;
+  --text: #1F2933;
+  --muted: #6B7280;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Pretendard', 'Malgun Gothic', sans-serif;
+  font-size: 14px;
+}
+
+h1 { margin: 0; font-size: 22px; }
+h2 { margin: 0 0 12px; font-size: 16px; }
+h3 { margin: 18px 0 8px; font-size: 14px; }
+
+.muted { color: var(--muted); font-weight: normal; }
+.small { font-size: 12px; }
+
+/* ----- 상단 바 ----- */
+.topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 16px 24px;
+  background: var(--card);
+  border-bottom: 3px solid var(--accent);
+}
+
+.season-tabs { display: flex; gap: 6px; }
+
+.season-btn {
+  padding: 8px 18px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: #fff;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.season-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+/* ----- 레이아웃 ----- */
+.page {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 20px 24px 40px;
+  display: grid;
+  gap: 16px;
+}
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 16px;
+}
+
+/* ----- KPI ----- */
+.kpi-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+}
+
+.kpi { display: flex; flex-direction: column; gap: 4px; }
+.kpi strong { font-size: 24px; color: var(--accent); }
+
+/* ----- 날씨 | 지도 | 관광 정보 ----- */
+.main-grid {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr 1fr;
+  gap: 16px;
+}
+
+.weather-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.weather-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px;
+  border: 1px dashed var(--line);
+  border-radius: 6px;
+}
+
+.weather-item strong { font-size: 16px; }
+.weather-item code { font-size: 10px; color: var(--muted); }
+
+.mini-chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+  height: 70px;
+  padding: 0 8px;
+}
+
+.mini-col { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; }
+.mini-bar { width: 24px; background: var(--accent); opacity: 0.4; border-radius: 3px 3px 0 0; }
+
+.note {
+  margin: 12px 0 0;
+  padding: 8px 10px;
+  border-left: 3px solid var(--accent);
+  background: var(--bg);
+}
+
+/* ----- 지도 ----- */
+.map {
+  position: relative;
+  height: 320px;
+  background: #EAF2FA;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.island { position: absolute; inset: 0; width: 100%; height: 100%; }
+.island path { fill: #DCE8D2; stroke: #B7C9A8; stroke-width: 6; stroke-linejoin: round; vector-effect: non-scaling-stroke; paint-order: stroke; }
+
+.station, .spot {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  font-size: 11px;
+}
+
+.station i {
+  width: 8px; height: 8px;
+  background: #fff;
+  border: 2px solid var(--muted);
+  border-radius: 2px;
+}
+.station span { color: var(--muted); }
+
+/* 관광지: 점이 좌표 위에 오도록 맞춤. 기본은 라벨이 점 오른쪽, .left 면 점 왼쪽 */
+.spot { flex-direction: row-reverse; transform: translate(-7px, -50%); }
+.spot.left { flex-direction: row; transform: translate(calc(-100% + 7px), -50%); }
+.spot i {
+  width: 10px; height: 10px;
+  background: var(--accent);
+  border: 2px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.spot span {
+  padding: 1px 5px;
+  background: rgba(255, 255, 255, 0.9);
+  border-radius: 4px;
+  font-weight: bold;
+}
+
+.legend { display: flex; gap: 14px; margin-top: 8px; }
+.dot { display: inline-block; width: 8px; height: 8px; margin-right: 4px; }
+.station-dot { border: 2px solid var(--muted); border-radius: 2px; }
+.spot-dot { background: var(--accent); border-radius: 50%; }
+
+/* ----- 인기 관광지 / 연안 비교 ----- */
+.spot-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.spot-row { display: flex; justify-content: space-between; margin-bottom: 4px; }
+.spot-row em { color: var(--muted); font-style: normal; font-size: 12px; }
+
+.track { height: 8px; background: var(--bg); border-radius: 4px; overflow: hidden; }
+.fill { height: 100%; background: var(--accent); border-radius: 4px; transition: width 0.3s; }
+.fill.inland { opacity: 0.45; }
+
+.hbar {
+  display: grid;
+  grid-template-columns: 48px 1fr 64px;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.hbar b { text-align: right; }
+
+/* ----- 월별 입도객 ----- */
+.month-chart {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  align-items: end;
+  gap: 8px;
+  height: 210px;
+}
+
+.month-col { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 12px; }
+.month-col .val { color: var(--muted); font-size: 11px; }
+.month-bar { width: 70%; background: #CBD2D9; border-radius: 4px 4px 0 0; transition: background 0.3s; }
+.month-bar.on { background: var(--accent); }
+
+/* ----- 좁은 화면 ----- */
+@media (max-width: 960px) {
+  .kpi-row { grid-template-columns: repeat(2, 1fr); }
+  .main-grid { grid-template-columns: 1fr; }
+}

@@ -24,6 +24,7 @@ jeju-weather-tourism/
 ├─ region/       # 지역 데이터 수집·정리·DB 업로드 (홍미경)
 ├─ spending/     # 소비 데이터 수집·정리·DB 업로드 (김경철)
 ├─ rentcar/      # 렌트카 데이터 수집·정리·DB 업로드 (강경식)
+├─ frontend/     # 대시보드 화면 (메인 페이지 와이어프레임)
 ├─ data/         # 내 PC에만 두는 데이터 파일 (GitHub에 안 올라감)
 ├─ docs/         # 제출용 문서
 │  ├─ README.md                 # 문서 목차·제출 체크리스트
@@ -41,7 +42,7 @@ jeju-weather-tourism/
 ```
 
 > `weather/` 폴더는 최글라라 님의 `choi` 브랜치에 있고, main에 병합되면 생깁니다.
-> 대시보드 앱(백엔드·프론트) 폴더는 기술이 정해지면 추가합니다.
+> `frontend/index.html` 을 브라우저로 열면 메인 페이지 와이어프레임을 볼 수 있습니다.
 
 ## 시작하기 (각자 내 PC에서)
 
