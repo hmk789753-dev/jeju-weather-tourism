@@ -90,7 +90,28 @@ cd weather; python etl_weather.py --src data/raw --upload --note "메모"
 | `datalab_tour_spending_industry_share_2024_2026` | 업종 대·중분류 지출 비율 (월) | 2024-01 ~ 2026-10 | 1,428 |
 | `datalab_tour_spending_sigungu_share_2024_2026` | 제주시/서귀포시 지출 비율 (월) | 2024-01 ~ 2026-10 | 136 |
 
-### 4. 기준표
+### 4. 인기관광지·유료관광지 입장객 — 한국관광 데이터랩 (`etl/collect_datalab_popular.py` → `etl/load_datalab_popular.py`)
+- 출처: 한국관광 데이터랩 › 지역별 분석 › 지역별 관광 현황(`getAreaDataForm.do`) › **인기관광지** 탭, 제주특별자치도, 월간
+- 화면 안내는 "2020년 1월부터"지만 2018-01로 조회해도 자료가 나와 2018-01부터 받음 (2026-12-17 확인)
+- 수집: 화면이 부르는 `/visualize/getTempleteData.do`를 그대로 부름 (로그인 필요 없음). 순위는 기간을 넓히면 합산 순위가 돼서 **한 달씩**, 입장객은 행마다 `BASE_YM`이 있어 1년씩
+- **차단 안 당하게**: 요청 사이 5~10초 무작위 대기, 60건마다 10분 휴식, 응답이 느려지거나 오류가 나면 대기를 늘림(최대 6배, 계속 느리면 20분 휴식), 403·429·HTML 응답이면 바로 멈춤. 받은 달은 `data/raw/datalab_popular/raw/`에 저장돼 다시 실행하면 이어서 받음. 요청별 응답시간은 `monitor_log.csv`
+
+| 테이블 | 내용 | qid | 기간 |
+|---|---|---|---|
+| `datalab_popular_spot_monthly` | 인기관광지 월별 Top 100 (내비게이션 목적지 검색 수), 전체·현지인·외지인 | `LN_03_01_038`·`_036`·`_037` | 2018-01 ~ 2026-11 |
+| `datalab_paid_attraction_monthly` | 주요 유료관광지점 월별 입장객 (실제 입장객), 전체·내국인·외국인 | `LN_03_012_001_001`·`_002`·`_003` | 2018-01 ~ |
+
+```powershell
+python etl/collect_datalab_popular.py --test
+```
+```powershell
+python etl/collect_datalab_popular.py
+```
+```powershell
+python etl/load_datalab_popular.py --by choi --note "데이터랩 인기관광지 2018~2026"
+```
+
+### 5. 기준표
 - `dim_month`(연월), `dim_region`(제주 읍면동 43곳, 행정동 코드 `adm_cd`): 팀 공통 키를 맞추려고 만든 표.
 
 ### 다른 팀원 테이블

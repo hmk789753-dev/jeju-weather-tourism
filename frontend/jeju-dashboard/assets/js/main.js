@@ -155,7 +155,7 @@
       if (spots) {
         var t = spots[i];
         name = t.name; sub = (i + 1) + '위 · ' + t.region_name; icon = KIND_ICON[t.kind] || 'pin';
-        val = f1(t.search / 10000) + '만'; em = '최근 3년 검색 수 · ' + t.kind;
+        val = f1(t.search / 10000) + '만'; em = (spots.period || '회복기') + ' 계절 평균 검색 · ' + t.kind;   // 2026-12-17: search = 회복기 계절 1개 평균
       } else {
         var a = D.spots[s.top[i][0]];
         name = s.top[i][0]; sub = (i + 1) + '위 · ' + a[0]; icon = a[1];
@@ -192,7 +192,11 @@
     ready.then(function (B) {
       if (!B.live) return null;
       return JejuAPI.get('/api/season/spots', { season: s.ko, limit: 3 })
-        .then(function (r) { return r.seasons[s.ko].top; }, function () { return null; });
+        .then(function (r) {
+          var x = r.seasons[s.ko], ys = x.periods && x.periods['회복기'];
+          x.top.period = ys && ys.length ? ys[0] + '~' + String(ys[ys.length - 1]).slice(2) : null;   // 예: 2023~26
+          return x.top;
+        }, function () { return null; });
     }).then(function (spots) {
       if (my === seq) drawSeason(key, base, spots);
     });

@@ -113,6 +113,32 @@ def test_q9_spots():
     top = d["seasons"]["가을"]["top"]
     assert len(top) == 5 and [x["search"] for x in top] == sorted((x["search"] for x in top), reverse=True)
     assert all(x["is_new"] == (x["rank_2019"] is None or x["rank_2019"] > 5) for x in top)
+    # 비교 구간 = 언제 오나와 같은 세 구간 (3개월 다 있는 계절만): 코로나 전 2018~19, 겨울만 2018
+    assert d["seasons"]["가을"]["periods"] == {"코로나 전": [2018, 2019], "회복기": [2023, 2024, 2025]}
+    w = get("/api/season/spots", season="겨울", limit=3)["seasons"]["겨울"]["periods"]
+    assert w["코로나 전"] == [2018] and w["회복기"][0] == 2023
+
+
+def test_where_periods():
+    W = get("/api/season/where")
+    assert W["periods"]["봄"]["코로나 전"] == [2018, 2019] and W["periods"]["겨울"]["코로나"] == [2019, 2020, 2021, 2022]
+    assert set(W["rank_pre"]["여름"]) <= {x["name"] for x in W["top"]["여름"]}
+
+
+def test_datalab_spots():
+    r = client.get("/api/season/datalab-spots", params={"season": "여름", "limit": 5})
+    if r.status_code == 503:
+        pytest.skip("데이터랩 표 적재 전")
+    d = r.json()["seasons"]["여름"]
+    assert d["periods"]["외지인"]["코로나 전"] == [2018, 2019] and 2023 in d["periods"]["외지인"]["회복기"]
+    for vt in ("전체", "외지인", "현지인"):
+        top = d["spots"][vt]
+        assert len(top) == 5 and [x["search"] for x in top] == sorted((x["search"] for x in top), reverse=True)
+        assert "제주국제공항" not in {x["name"] for x in top}          # 교통시설은 뺌
+    assert set(d["spots"]["외지인만"]) <= {x["name"] for x in d["spots"]["외지인"]}
+    a = d["attractions"]["전체"]
+    assert a["n_both"] > 0 and a["yearly"][0]["season_year"] == 2018
+    assert all(x["change_pct"] > 0 for x in a["rising"][:1])
 
 
 def test_q11_weather_impact():
