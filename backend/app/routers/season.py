@@ -989,6 +989,7 @@ def _plain(x):
 
 
 # 계절 AI 인사이트 전용 답 형식 — AI 서버가 약 900자에서 답을 잘라 보내서(2026-12-21 확인) 짧게 받음.
+# 그래도 잘리면 공통 ai_client.parse_ai_result 가 끝난 문장·항목만 살림(truncated=true, #13).
 # 화면 가운데 칸은 AI의 '주의할 점' 대신 근거 숫자(facts)를 보여 주므로 risks 는 받지 않음.
 SEASON_OUTPUT_RULE = (
     "반드시 JSON 한 개로만 답해. 다른 글은 쓰지 마. 전체 답은 500자 이내.\n"
@@ -1055,25 +1056,6 @@ def _basis(text: str) -> list[int]:
     """AI 답의 "basis": [1, 3] → [1, 3] (답이 잘려도 앞쪽에 있어 대개 남음)."""
     m = re.search(r'"basis"\s*:\s*\[([\d,\s]*)', text or "")
     return [int(x) for x in re.findall(r"\d+", m.group(1))][:6] if m else []
-
-
-def _salvage(result: dict | None) -> dict | None:
-    """AI 답이 중간에 잘려 JSON 으로 못 읽었을 때(parsed=false): 다 끝난 summary·actions 문장만 건져 냄.
-    화면에 '{"summary": ...' 같은 원문이 그대로 나오지 않게 함."""
-    if not result or result.get("parsed"):
-        return result
-    text = result.get("summary") or ""
-    if '"summary"' not in text:
-        return result
-    q = r'"((?:[^"\\]|\\.)*)"'   # 닫힌 문자열 하나
-    m = re.search(r'"summary"\s*:\s*' + q, text)
-    if m:
-        summary = json.loads(f'"{m.group(1)}"')
-    else:   # summary 문장도 잘림 → 따옴표 뒤 끝까지
-        summary = re.sub(r'^.*?"summary"\s*:\s*"', "", text, flags=re.S).rstrip() + "…"
-    a = re.search(r'"actions"\s*:\s*\[(.*)', text, re.S)
-    actions = [json.loads(f'"{x}"') for x in re.findall(q, a.group(1))] if a else []
-    return {"summary": summary, "risks": [], "actions": actions, "parsed": False, "cut": True}
 
 
 def _plab(start: str, end: str) -> str:
@@ -1326,7 +1308,7 @@ def season_insight(
     else:   # 공통 answer() 와 같은 모양 · 원문에서 basis 를 따로 읽으려고 직접 부름
         text = ai_client.generate(prompt)
         out = {"topic": f"season-{tab}", "params": params, "data": data, "prompt": prompt,
-               "result": _salvage(ai_client.parse_ai_result(text)), "is_mock": text.startswith("[MOCK]")}
+               "result": ai_client.parse_ai_result(text), "is_mock": text.startswith("[MOCK]")}
         ev_n = len(facts) - 1
         out["result"]["basis"] = [n for n in _basis(text) if 1 <= n <= ev_n]
     out["facts"] = facts

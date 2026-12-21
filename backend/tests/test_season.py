@@ -239,16 +239,8 @@ def test_season_insight_compares_first_to_last():
     assert "코로나 기간 포함" not in t
 
 
-def test_ai_answer_cut_is_salvaged():
-    """AI 서버가 답을 중간에 잘라도 화면엔 JSON 원문 대신 다 끝난 요약·제안 문장만."""
-    from app.routers.season import _salvage
-    cut = '{"summary": "수도권 \\"개별여행\\"이 중심입니다.", "risks": ["a"], "actions": ["항공편 늘리기", "가족 상품 만들'
-    r = _salvage({"summary": cut, "risks": [], "actions": [], "parsed": False})
-    assert r["summary"] == '수도권 "개별여행"이 중심입니다.' and r["actions"] == ["항공편 늘리기"] and r["cut"]
-    r = _salvage({"summary": '{"summary": "중간에 잘린 요', "risks": [], "actions": [], "parsed": False})
-    assert r["summary"] == "중간에 잘린 요…" and r["actions"] == []
-    ok = {"summary": "정상", "risks": [], "actions": ["x"], "parsed": True}
-    assert _salvage(ok) is ok
+def test_season_ai_prompt_is_short():
+    """AI 서버가 답을 자르므로 두 탭 전용 답 형식은 짧게 · 한국어만 · 주의할 점(risks)은 받지 않음."""
     p = client.get("/api/insights/season", params={"tab": "who", "season": "봄", "preview": "true"}).json()["prompt"]
     assert "500자 이내" in p and "영어 단어" in p and '"risks"' not in p
 

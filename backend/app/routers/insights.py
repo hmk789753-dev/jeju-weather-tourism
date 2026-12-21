@@ -33,6 +33,7 @@ class InsightResult(BaseModel):
     risks: list[str]
     actions: list[str]
     parsed: bool
+    truncated: bool = False   # #13 AI 답이 잘려 끝난 문장·항목만 살렸는지
 
 
 class Insight(BaseModel):
@@ -42,6 +43,7 @@ class Insight(BaseModel):
     prompt: str
     result: InsightResult | None
     is_mock: bool | None
+    facts: list[str] | None = None   # 프롬프트에 넣은 근거 숫자 (화면에 함께 표시)
 
 
 def build_prompt(task: str, facts: list[str]) -> str:

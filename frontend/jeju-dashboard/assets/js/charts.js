@@ -148,8 +148,9 @@ window.JejuCharts = (function () {
 
   /* ── 3. 도넛(원그래프): 한 계절의 구성 비율 · 오른쪽에 이름·% 목록 ──
      items: [{name, v(%), tip}] — 순서 = 색 순서(계절이 바뀌어도 같은 집단은 같은 색) · o.center = 가운데 글 [큰 글, 작은 글]
+     it.ref = 비교값(%)이 있으면 목록에 '평균 n%' 를 함께 (그 값이 비교값보다 8%p 이상 높으면 초록 ▲·낮으면 주황 ▼) · o.refLabel = 그 이름
      o.key = 조각을 누르면 JejuCharts.state[o.key] = 이름 (고르기 버튼과 같은 방식) · o.sel = 고른 조각 이름(나머지는 얇고 흐리게) · o.flag = 목록 이름 앞에 국기 · it.fill = [색, 투명도] 로 그 조각 색 지정(기본 색이 모자랄 때) */
-  // 색: 언제 왐서 · 어디 감나 도넛(season_kit.js)과 같은 파스텔 색 (보라 제외) — 트리맵·업종 막대도 같은 순서
+  // 색: 언제 왐서 · 어디 감나 도넛(season_kit.js)과 같은 파스텔 색 (보라 제외) — 트리맵·업종 막대·100% 가로 막대도 같은 순서
   var DONUT_FILL = [['#8fd0ff', 1], ['#ffd54f', 1], ['#a6e88f', 1], ['#ffa07a', 1], ['#d9b38c', 1], ['#80cbc4', 1], [W, .55]];
   // k번째 색을 CSS 색 하나로 (범례 네모·업종 막대용)
   function fill(k) { var f = DONUT_FILL[k % DONUT_FILL.length]; return 'color-mix(in srgb, ' + f[0] + ' ' + Math.round(f[1] * 100) + '%, transparent)'; }
@@ -174,10 +175,12 @@ window.JejuCharts = (function () {
     // 오른쪽 목록
     var lx = h + 10, rowH = Math.min(26, (h - 10) / items.length), ly0 = cy - rowH * items.length / 2 + rowH / 2;
     items.forEach(function (it, k) {
-      var f = it.fill || DONUT_FILL[k % DONUT_FILL.length], y = ly0 + k * rowH, on = !o.sel || o.sel === it.name, op = on ? 1 : .75, tx = lx + (o.flag ? 44 : 16);
+      var f = it.fill || DONUT_FILL[k % DONUT_FILL.length], y = ly0 + k * rowH, on = !o.sel || o.sel === it.name, op = on ? 1 : .75;
       g += '<rect x="' + lx + '" y="' + (y - 5) + '" width="10" height="10" rx="2" style="fill:' + f[0] + ';fill-opacity:' + f[1] + '"/>' +
-        '<g style="opacity:' + op + '">' + (o.flag ? flag(it.name, lx + 16, y - 7, 21, 14) : '') + text(tx, y + 5, esc(it.name), { a: 'start', fs: 13.5, fw: o.sel === it.name ? 700 : 500 }) +
-        text(w - 4, y + 5, (it.v == null ? '--' : it.v.toFixed(1)) + '%', { a: 'end', fs: 13.5, fw: 700 }) + '</g>' +
+        '<g style="opacity:' + op + '">' + (o.flag ? flag(it.name, lx + 16, y - 7, 21, 14) : '') +
+        text(lx + (o.flag ? 45 : 16), y + 5, esc(it.name), { a: 'start', fs: 13.5, fw: o.sel === it.name ? 700 : 500 }) +
+        text(w - 4, y + 5, (it.v == null ? '--' : it.v.toFixed(1)) + '%' + (it.ref == null ? '' : it.v - it.ref >= 8 ? ' ▲' : it.ref - it.v >= 8 ? ' ▼' : ''), { a: 'end', fs: 13.5, fw: 700, c: it.ref == null ? W : it.v - it.ref >= 8 ? UP : it.ref - it.v >= 8 ? DOWN : W }) +
+        (it.ref != null ? text(w - 80, y + 5, (o.refLabel || '평균') + ' ' + it.ref.toFixed(0) + '%', { a: 'end', fs: 11, c: T3 }) : '') + '</g>' +
         '<rect class="hit"' + pick(it) + ' x="' + lx + '" y="' + (y - rowH / 2) + '" width="' + (w - lx) + '" height="' + rowH + '" style="fill:transparent' + (o.key ? ';cursor:pointer' : '') + '" ' + tip(it.tip || it.name) + '/>';
     });
     return g + '</svg>';
@@ -385,7 +388,7 @@ window.JejuCharts = (function () {
     if (cur && cur.loading) body = '<div class="msg"><span class="jc-spin"></span>AI가 ' + season + ' 데이터를 읽는 중… (최대 1분)</div>';
     else if (cur && cur.error) body = '<div class="msg"><b>AI 해설을 받지 못했습니다.</b> ' + esc(cur.error) + '</div>';
     else if (cur && cur.result) body = '<div class="res"><div><h4>핵심' + (q ? ' · Q. ' + esc(q) : '') + (cur.is_mock ? ' · MOCK 응답' : '') + '</h4><p>' + esc(cur.result.summary) + '</p>' +
-        (cur.result.cut ? '<p class="cut">AI 답이 중간에 끊겨 끝난 문장까지만 보여 줍니다. 다시 누르면 새로 받습니다.</p>' : '') + '</div>' +
+        (cur.result.truncated ? '<p class="cut">AI 답이 중간에 끊겨 끝난 문장까지만 보여 줍니다. 다시 누르면 새로 받습니다.</p>' : '') + '</div>' +
       '<div><h4>근거 데이터</h4>' + evBox(cur) + '</div><div><h4>지자체·관광공사 제안</h4>' + li(cur.result.actions) + '</div></div>';
     if (cur && cur.error && cur.facts) body += '<details class="jc-t"><summary>이 화면의 근거 숫자 ' + cur.facts.length + '줄</summary><pre>' + cur.facts.map(function (f) { return '· ' + esc(f); }).join('\n') + '</pre></details>';
     return '<div class="jc-ai" data-ai-tab="' + tab + '" data-ai-season="' + season + '"><div class="top"><h3><i>✦</i>AI 인사이트 <small style="font-weight:400;color:' + T3 + '">' + season + '</small></h3>' +

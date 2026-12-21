@@ -22,7 +22,7 @@
   (function next(i) {
     if (i === files.length) return start();
     const s = document.createElement('script');
-    s.src = dir + files[i]; s.onload = s.onerror = () => next(i + 1);
+    s.src = dir + files[i] + '?v=20261221g'; s.onload = s.onerror = () => next(i + 1);
     document.head.appendChild(s);
   })(0);
 
@@ -44,24 +44,27 @@
     function change(M, s) {
       const [f, l] = span(M, s), a = M.G(f, s), b = M.G(l, s);
       const dom = o => (o.v - o.f) / o.d, fg = o => o.f / o.d;
-      return { s, f, l, a: a.pd, b: b.pd, p: pct(b.pd, a.pd), dom: pct(dom(b), dom(a)), fgn: pct(fg(b), fg(a)) };
+      // one = 기간 안에 이 계절이 한 해뿐 → 증감 비교 없음 (기간 밖 해를 끌어오지 않음)
+      return { s, f, l, one: f === l, a: a.pd, b: b.pd, p: pct(b.pd, a.pd), dom: pct(dom(b), dom(a)), fgn: pct(fg(b), fg(a)) };
     }
     const allChange = M => SS.map(s => change(M, s));
+    const yl = (M, y, s) => { const pt = M.part(y, s); return `${y} ${s}${pt ? ` (${pt})` : ''}`; };
 
     // 계절별 1일 평균 추이 (S 진하게)
     // y축은 고른 기간의 값 범위에 맞춤 (5천 명 단위) → 3년만 골라도 차이가 보이게
     function sline(M, S, w, h) {
-      const vs = SS.flatMap(s => M.VY.map(y => M.G(y, s)).filter(Boolean).map(o => o.pd));
+      const vs = SS.flatMap(s => M.VY.filter(y => M.has(y, s)).map(y => M.G(y, s).pd));
       const lo = Math.floor(Math.min(...vs) * 0.95 / 5000) * 5000, hi = Math.ceil(Math.max(...vs) * 1.04 / 5000) * 5000, step = (hi - lo) / 5000 > 5 ? 10000 : 5000;
-      return lines(SS.map(s => ({ key: s, c: HEX[s], pts: M.VY.map(y => { const o = M.G(y, s); return o && { v: o.pd, part: !o.full, tip: `${y} ${s}${o.full ? '' : ' (진행 중·일부)'}\n하루 평균 ${fmt(o.pd)}명\n외국인 ${o.fp.toFixed(1)}%` }; }) })),
+      return lines(SS.map(s => ({ key: s, c: HEX[s], pts: M.VY.map(y => { const o = M.has(y, s) && M.G(y, s); return o && { v: o.pd, part: !o.full, tip: `${y} ${s}${o.full ? '' : ' (진행 중·일부)'}\n하루 평균 ${fmt(o.pd)}명\n외국인 ${o.fp.toFixed(1)}%` }; }) })),
         { w, h, yMin: lo, yMax: hi, step, yf: v => (v / 10000).toFixed(1) + '만', labelsFor: S, years: M.VY });
     }
 
     // 1년 달력 — 월별 1일 평균 (기간 첫해 vs 마지막 해, 계절연도 기준)
     function month12(M, w, h) {
-      const [f, l] = spanYear(M);
-      const per = sy => Array.from({ length: 12 }, (_, i) => { const r = M.MON.find(x => x.m === i + 1 && x.sy === sy); return r ? r.pd : null; });
-      const a = per(f), b = per(l), pad = { l: 36, r: 6, t: 8, b: 16 }, iw = w - pad.l - pad.r, ih = h - pad.t - pad.b, bw = iw / 12;
+      // 4계절이 다 든 해가 없으면(예: 2025.12~2026.11) 기간 안 달만 한 줄로
+      const yr = spanYear(M), f = yr ? yr[0] : null, l = yr ? yr[1] : '기간';
+      const per = sy => Array.from({ length: 12 }, (_, i) => { const r = sy === '기간' ? M.MON.find(x => x.m === i + 1 && M.inYm(x.ym)) : M.MON.find(x => x.m === i + 1 && x.sy === sy); return r ? r.pd : null; });
+      const a = f != null && f !== l ? per(f) : Array(12).fill(null), b = per(l), pad = { l: 36, r: 6, t: 8, b: 16 }, iw = w - pad.l - pad.r, ih = h - pad.t - pad.b, bw = iw / 12;
       const yMin = 20000, yMax = 55000, Y = v => pad.t + ih - ih * (v - yMin) / (yMax - yMin), X = i => pad.l + bw / 2 + i * bw;
       let g = '';
       for (let i = 0; i < 12; i++) g += `<rect x="${pad.l + i * bw}" y="${pad.t}" width="${bw}" height="${ih}" fill="${HEX[SK.seasonOf(i + 1)]}" opacity="0.1"/>`;
@@ -71,14 +74,16 @@
         v.forEach((y, i) => { if (y != null) g += `<circle cx="${X(i)}" cy="${Y(y)}" r="3" fill="${c}" data-tip="${i + 1}월 · 계절연도 ${lab}\n1일 평균 ${fmt(y)}명"/>`; });
       });
       for (let i = 0; i < 12; i++) g += tx(X(i), h - 3, (i + 1) + '월');
-      return { svg: svg(w, h, g), f, l };
+      return { svg: svg(w, h, g), f: f !== l ? f : null, l: l === '기간' ? `${M.P.start.replace('-', '.')}~${M.P.end.replace('-', '.')}` : l };
     }
-    // Q1 기간 안 연도만 (기간 달력이 없으면 최근 3년 + 진행 중인 해)
-    const offYears = (off, M) => off.years.filter(y => y.year >= M.R0 && y.year <= M.R1 + 1);
+    // 비수기 깊이(달력 연도) — 6월이 기간 안에 드는 해만 (기간과 대부분 겹치는 해)
+    const offYears = (off, M) => off.years.filter(y => M.inYm(`${y.year}-06`));
     function offFL(off, M) {
       const ys = offYears(off, M), full = ys.filter(y => !y.is_partial);
-      return { ys, f: full[0] || ys[0], l: full[full.length - 1] || ys[ys.length - 1] };
+      if (!ys.length) return null;
+      return { ys, f: full[0] || ys[0], l: ys[ys.length - 1] };
     }
+    const offLab = y => `${y.year}${y.is_partial ? '(1~10월)' : ''}`;
     function q1Chart(off, M, w, h) {
       const { ys, f } = offFL(off, M), cap = Math.max(3, Math.ceil(Math.max(...ys.map(y => Math.min(y.peak_low_ratio, 7))))), pad = { l: 30, r: 6, t: 14, b: 16 }, iw = w - pad.l - pad.r, ih = h - pad.t - pad.b, cw = iw / ys.length;
       const Y = v => pad.t + ih - ih * Math.min(v, cap) / cap;
@@ -94,7 +99,7 @@
       return svg(w, h, g);
     }
     function fgnShare(M) {
-      const [f, l] = spanYear(M), o = { f, l };
+      const [f, l] = spanYear(M), o = { f, l };   // spanYear 가 있을 때만 부름
       [f, l].forEach(y => { const v = s => M.G(y, s).f, t = SS.reduce((a, s) => a + v(s), 0); SS.forEach(s => { (o[s] = o[s] || {})[y] = 100 * v(s) / t; }); });
       return o;
     }
@@ -106,7 +111,7 @@
       const cats = d.conditions.map(c => ({ label: L11[c.condition][0], sub: `${L11[c.condition][1]} · ${c.days}일`, c }));
       const by = (x, k) => x.conditions.find(c => c.condition === k), hv = by(d, 'heavy_rain'), wd = by(d, 'strong_wind'), ht = by(d, 'heat');
       const few = d.conditions.filter(c => c.days < 10).map(c => L11[c.condition][0]);
-      const html = H(`${S} 날씨가 나쁜 날 입도객`, `<span style="color:${VC.내국인}">■</span> 내국인 <span style="color:${VC.외국인}">■</span> 외국인`,
+      const html = H(`${S} 날씨가 나쁜 날 입도객`, `<i class="sk-sw" style="background:${VC.내국인}"></i>내국인 <i class="sk-sw" style="background:${VC.외국인}"></i>외국인`,
         `그날 입도객 ÷ 같은 연·월·요일 평균 − 1 · 제주 관측소 4곳 · ${d.total_days.toLocaleString()}일${few.length ? ` · ${few.join('·')}은 해당 날이 10일 미만이라 참고만` : ''}`)
         + gbars(cats, [['내국인', d], ['외국인', f]].map(([n, x]) => ({ c: VC[n], vals: x.conditions.map(c => c.vs_expected_pct), tip: (c, v) => `${n} · ${c.c.label}\n평소보다 ${v > 0 ? '+' : ''}${v}% (${c.c.days}일)` })), { w, h });
       const sotx = so(`큰비 날 내국인 <b>${hv.vs_expected_pct ?? '-'}%</b>, 강풍 날 <b>${wd.vs_expected_pct ?? '-'}%</b> → 특보 2~3일 전 실내 관광지·일정 변경 안내, 결항 대비 숙박·렌터카 변경 상품`,
@@ -114,86 +119,135 @@
       return { html, so: sotx };
     }
     function bestMonth(M, S, ms) {
-      const mrow = (sy, m) => M.MON.find(r => r.sy === sy && r.m === m);
-      const yrs = YEARS.filter(y => y >= M.R0 && y <= M.R1);
+      const mrow = (sy, m) => M.MON.find(r => r.sy === sy && r.m === m && M.inYm(r.ym));   // 기간 안 달만
+      const yrs = YEARS.filter(y => y >= M.R0 - 1 && y <= M.R1);
       return ms.map(m => { const xs = yrs.filter(y => mrow(y, m)); return { m, v: xs.length ? xs.reduce((a, y) => a + mrow(y, m).pd, 0) / xs.length : 0 }; });
     }
 
-    /* ── 한 페이지 (스크롤) ── */
+    /* ── 한 페이지 (스크롤) — 2026-12-21 데이터 구성 개선 ──
+       ① 흐름(늘었나?) ② 누가 오나 ③ 이 계절 안에서 언제 붐비나 ④ 날씨 ⑤ 4계절 비교 ⑥ 그래서 무엇을 할까
+       · 숫자 카드와 같은 숫자를 아래 칸에서 반복하지 않음 · 제목에서 Q번호 뺌 · 링·도넛 → 막대 */
+    // 1년을 100% 로 본 계절 몫 (전체·외국인 × 첫해·마지막 해)
+    function share100(M, S, off, w) {
+      const yr = spanYear(M);
+      let rws;
+      if (!yr) rws = M.shareW(S) == null ? [] : [['전체 (기간)', SS.map(s => M.shareW(s))], ['외국인 (기간)', SS.map(s => M.fgnW(s))]];
+      else {
+        const [f, l] = yr, fs = fgnShare(M);
+        rws = f === l ? [[`전체 ${l}`, SS.map(s => M.share(l, s))], [`외국인 ${l}`, SS.map(s => fs[s][l])]]
+          : [[`전체 ${f}`, SS.map(s => M.share(f, s))], [`전체 ${l}`, SS.map(s => M.share(l, s))], [`외국인 ${f}`, SS.map(s => fs[s][f])], [`외국인 ${l}`, SS.map(s => fs[s][l])]];
+      }
+      if (!rws.length) return note('기간 안에 4계절 자료가 다 있지 않아 1년 중 몫을 계산하지 않아요');
+      const lw = 78, rh = 28, gap = 9, iw = w - lw - 2;
+      let g = '';
+      rws.forEach(([lab, vals], r) => {
+        const y = r * (rh + gap) + (r >= 2 ? 10 : 0); let x = lw;
+        g += tx(0, y + rh / 2 + 4, lab, 'start', 'fill:#fff;font-size:12px');
+        vals.forEach((v, i) => {
+          const s = SS[i], on = s === S, ww = iw * v / 100;
+          g += `<rect x="${x}" y="${y}" width="${Math.max(0, ww - 2)}" height="${rh}" rx="4" fill="${HEX[s]}" opacity="${on ? 1 : 0.4}" data-tip="${esc(`${lab} · ${s} ${v.toFixed(1)}%`)}"/>`;
+          if (ww > 36) g += tx(x + ww / 2, y + rh / 2 + 4, `${on ? s + ' ' : ''}${v.toFixed(0)}%`, 'middle', `fill:#0a2233;font-weight:${on ? 800 : 600};font-size:11.5px`);
+          x += ww;
+        });
+      });
+      return svg(w, rws.length * (rh + gap) + (rws.length > 2 ? 12 : 0), g);
+    }
+
     function page(S, M) {
-      const c = change(M, S), ly = c.l, o = M.G(ly, S), p = M.G(ly - 1, S), PT = ptxt(M);
-      const [yf, yl] = spanYear(M), sh = M.share(yl, S), shf = M.share(yf, S);
+      // 2026-12-21 최글라라: 모든 연도·비교는 고른 기간 안에서만 (기간 밖 전년·첫해를 끌어오지 않음)
+      const c = change(M, S), ly = c.l, o = M.G(ly, S), p = M.has(ly - 1, S) ? M.G(ly - 1, S) : null, PT = ptxt(M), LY = yl(M, ly, S);
+      const yr = spanYear(M), yf = yr ? yr[0] : null, yll = yr ? yr[1] : null;
+      const sh = yr ? M.share(yll, S) : M.shareW(S), shf = yr && yf !== yll ? M.share(yf, S) : null;
       const rank = [...SS].sort((a, b) => M.G(span(M, b)[1], b).pd - M.G(span(M, a)[1], a).pd).indexOf(S) + 1;
-      const all = allChange(M), up = [...all].sort((a, b) => a.p - b.p), ord = up.findIndex(x => x.s === S);
-      const wk = M.D.weekday[S] || [100, 100, 100, 100, 100, 100, 100], mm = bestMonth(M, S, MS[S]), top = [...mm].sort((a, b) => b.v - a.v)[0], Wt = M.D.weather[S] || {};
+      const all = allChange(M), cmp = all.filter(x => !x.one), lo = [...cmp].sort((a, b) => a.p - b.p)[0];
+      const wk = M.D.weekday[S] || [100, 100, 100, 100, 100, 100, 100], mm = bestMonth(M, S, MS[S]), Wt = M.D.weather[S] || {};
       const mx = DAYS[wk.indexOf(Math.max(...wk))], mn = DAYS[wk.indexOf(Math.min(...wk))];
-      const yrs = M.VY.filter(y => M.G(y, S));
+      const yrs = M.VY.filter(y => M.has(y, S));
       const yoy = p ? pct(o.pd, p.pd) : null, fp0 = M.G(c.f, S).fp;
+      const off = Q('/api/season/offpeak', { visitor_type: '전체' }), ofl = off && offFL(off, M);
+      const wi = Q('/api/season/weather-impact', { season: S, visitor_type: '내국인' }), wf = Q('/api/season/weather-impact', { season: S, visitor_type: '외국인' });
+      const wv = (x, k) => x && (x.conditions.find(q => q.condition === k) || {}).vs_expected_pct;
 
       const kpis = [
-        kp('users', `${ly} ${S} 하루 평균 입도객`, `${fmt(o.pd)}<i>명</i>`, `4계절 중 ${rank}위 · 외국인 ${o.fp.toFixed(1)}%`),
-        kp('arrow', '전년 같은 계절 대비', yoy == null ? '-' : sgn(yoy), p ? `${ly - 1} ${S} 하루 ${fmt(p.pd)}명` : ''),
-        kp('up', `기간 첫해(${c.f}) 대비`, sgn(c.p), `${c.f} ${S} 하루 ${fmt(c.a)}명 → ${ly}`),
-        kp('chart', `1년 중 ${S}의 몫 (${yl})`, `${sh.toFixed(1)}<i>%</i>`, `${yf} ${shf.toFixed(1)}% → ${sp(sh - shf)}`)
+        kp('users', `${LY} 하루 평균 입도객`, `${fmt(o.pd)}<i>명</i>`, `기간 안 4계절 중 ${rank}위`),
+        kp('arrow', '전년 같은 계절 대비', yoy == null ? '-' : sgn(yoy), p ? `${ly - 1} ${S} 하루 ${fmt(p.pd)}명` : '기간 안에 전년 같은 계절이 없어요'),
+        kp('up', c.one ? '기간 첫해 대비' : `기간 첫해(${c.f}) 대비`, c.one ? '-' : sgn(c.p), c.one ? `기간 안에 ${S}이 ${ly} 한 번뿐이라 비교 없음` : `${c.f} ${S} 하루 ${fmt(c.a)}명 → ${ly}`),
+        kp('globe', `외국인 비중 (${LY})`, `${o.fp.toFixed(1)}<i>%</i>`, c.one ? `${LY} 입도객 중 외국인` : `${c.f} ${fp0.toFixed(1)}% → ${sp(o.fp - fp0)}`)
       ];
       const rows = [];
-      // 2줄: 흐름
+      // ① 흐름 — 늘었나?
       rows.push([
-        cell(7, H(`언제 많이 오나? — ${S}`, '빈 점 = 진행 중 · 회색 띠 = 코로나로 감소', `계절별 하루 평균 입도객 · ${PT} · ${S}만 진하게`) + sline(M, S, W7, 300)),
-        cell(5, H(`${S} 입도객 변화`, `${c.f} → ${c.l}`) + `<div class="sk-stats">${stat('전체 하루 평균', sgn(c.p))}${stat('전년 대비', yoy == null ? '-' : sgn(yoy))}${stat('내국인', sgn(c.dom))}${stat('외국인', sgn(c.fgn))}</div>`
-          + so(c.p < 0 ? `${S}은 ${c.f} → ${c.l} 하루 평균이 <b>${Math.abs(c.p).toFixed(1)}% 줄었어요</b> → 이 계절 수요 보강(행사·노선·상품)이 우선 과제.`
-              : `${S}은 ${c.f} → ${c.l} 하루 평균 <b>${sgn(c.p)}</b> — 네 계절 중 ${['가장 적게', '두 번째로 적게', '두 번째로 많이', '가장 많이'][ord]} 늘었어요.`,
-            `외국인 ${sgn(c.fgn)}, 내국인 ${sgn(c.dom)} → ${c.fgn > c.dom ? '외국인이 증가를 이끌어요' : '내국인이 증가를 이끌어요'}.`))
+        // 기간이 1년이라 계절마다 점이 하나뿐이면 선 대신 4계절 막대 (기간 안 그 계절의 해 · 진행 중이면 자료 있는 달 표시)
+        all.every(x => x.one)
+          ? cell(7, H('언제 많이 오나? — 기간 안 4계절', '많은 순', `계절별 하루 평균 입도객 · ${PT} · ${S} 진하게`)
+            + hrank([...SS].map(s => { const y = span(M, s)[1], g = M.G(y, s); return { name: yl(M, y, s), v: g.pd, vlab: `${fmt(g.pd)}명`, c: s === S ? HEX[s] : 'rgba(255,255,255,.45)', tip: `${yl(M, y, s)}\n하루 평균 ${fmt(g.pd)}명\n외국인 ${g.fp.toFixed(1)}%` }; }).sort((x, y) => y.v - x.v), { w: W7, rowH: 52, nameW: 200, chipW: 0 })
+            + note('기간 안에 계절마다 한 해씩만 있어 해마다 흐름 대신 계절끼리 비교해요'))
+          : cell(7, H(`언제 많이 오나? — ${S}`, '빈 점 = 진행 중', `계절별 하루 평균 입도객 · ${PT} · ${S}만 진하게`) + sline(M, S, W7, 300)),
+        c.one ? cell(5, H(`누가 오나? — ${LY}`, PT, '하루 평균 입도객 · 기간 안에 이 계절이 한 해뿐이라 증감 비교 없음')
+          + `<div class="sk-stats">${stat('내국인', fmt((o.v - o.f) / o.d), '명')}${stat('외국인', fmt(o.f / o.d), '명')}</div>`
+          + so(`${LY} 하루 평균 <b>${fmt(o.pd)}명</b> 중 외국인 <b>${o.fp.toFixed(1)}%</b>.${M.part(ly, S) ? ` 자료가 ${M.part(ly, S)}까지라 석 달 평균과 다를 수 있어요.` : ''} 증감을 보려면 기간을 2년 이상으로 고르세요.`))
+        : cell(5, H(`누가 늘렸나? — ${S}`, `${c.f} → ${c.l}`, '하루 평균 입도객 변화율') + `<div class="sk-stats">${stat('내국인', sgn(c.dom))}${stat('외국인', sgn(c.fgn))}</div>`
+          + so(`${S} 하루 평균 ${c.f} → ${yl(M, c.l, S)} <b>${sgn(c.p)}</b>. ${c.fgn > c.dom ? `<b>외국인</b>(${sgn(c.fgn)})이 내국인(${sgn(c.dom)})보다 빠르게 늘어 증가를 이끌어요.` : `<b>내국인</b>(${sgn(c.dom)})이 증가를 이끌어요.`}`))
       ]);
-      // 3줄: 1년 중 몫 · 내국인/외국인
+      // ② 누가 오나 (12칸 전체 폭)
       rows.push([
-        cell(5, H(`1년 중 ${S}의 몫 (${yl})`, '계절연도 · 1년 입도객 = 100%') + donut(SS.map(s => ({ k: s, v: M.G(yl, s).v, c: HEX[s] })), { w: W5, h: 210, center: [`${sh.toFixed(1)}%`, S], hl: S })
-          + note(`${yf} ${shf.toFixed(1)}% → ${yl} <b>${sh.toFixed(1)}%</b> (${sp(sh - shf)})`)),
-        cell(7, H(`${S} 내국인 · 외국인 하루 평균`, `<span style="color:${VC.내국인}">■</span> 내국인 <span style="color:${VC.외국인}">■</span> 외국인`, `계절연도별 · ${PT}`)
+        cell(12, H(`${S} 내국인 · 외국인 하루 평균`, `<i class="sk-sw" style="background:${VC.내국인}"></i>내국인 <i class="sk-sw" style="background:${VC.외국인}"></i>외국인`, `계절연도별 · ${PT}`)
           + groups(yrs.map(y => ({ label: String(y) + (M.full(y, S) ? '' : '*'), covid: y >= 2020 && y <= 2022 })), [
             { name: '내국인', c: VC.내국인, vals: yrs.map(y => { const g = M.G(y, S); return (g.v - g.f) / g.d; }) },
             { name: '외국인', c: VC.외국인, vals: yrs.map(y => { const g = M.G(y, S); return g.f / g.d; }) }],
-            { w: W7, h: 230, tip: (cc, se, v) => `${cc.label} ${S} · ${se.name}\n하루 평균 ${fmt(v)}명` })
-          + note(`외국인 비중 ${c.f} ${fp0.toFixed(1)}% → ${ly} <b>${o.fp.toFixed(1)}%</b>${yrs.some(y => !M.full(y, S)) ? ' · * = 진행 중' : ''}`))
+            { w: W12, h: 200, tip: (cc, se, v) => `${cc.label} ${S} · ${se.name}\n하루 평균 ${fmt(v)}명` })
+          + note(`${c.one ? `외국인 비중 ${LY} <b>${o.fp.toFixed(1)}%</b>` : `외국인 비중 ${c.f} ${fp0.toFixed(1)}% → ${ly} <b>${o.fp.toFixed(1)}%</b>`}${yrs.some(y => !M.full(y, S)) ? ' · * = 진행 중(일부 달만)' : ''}`))
       ]);
-      // 4줄: 요일 · 달 · 날씨
+      // ③ 이 계절 안에서 언제 붐비나 (큰 단위 → 작은 단위)
       rows.push([
-        cell(7, H(`${S} 요일 패턴`, '0 = 평균 요일', `요일별 하루 평균이 ${S} 평균보다 몇 % 많은지 (코로나 기간 제외)`) + gbars(DAYS.map(d => ({ label: d + '요일', on: d === mx })), [{ c: HEX[S], vals: wk.map(v => v - 100), tip: (cc, v) => `${S} ${cc.label}\n평균보다 ${v > 0 ? '+' : ''}${v}%` }], { w: W7, h: 230 })
-          + so(`가장 많은 <b>${mx}요일</b>(평균보다 ${Math.max(...wk) - 100 > 0 ? '+' : ''}${Math.max(...wk) - 100}%), 가장 적은 <b>${mn}요일</b>(${Math.min(...wk) - 100}%) → 적은 요일 할인·행사로 분산`)),
-        cell(5, H(`${S} 달별 하루 평균`, PT) + hrank([...mm].sort((a, b) => b.v - a.v).map(x => ({ name: x.m + '월', v: x.v, vlab: `${fmt(x.v)}명`, tip: `${x.m}월 하루 평균 ${fmt(x.v)}명` })), { w: W5, rowH: 42, nameW: 44, c: HEX[S], chipW: 0 })
-          + `<div class="sk-stats" style="margin-top:calc(8*var(--u))">${stat('평균기온', Wt.temp ?? '-', '℃')}${stat('월 강수량', Wt.rain ?? '-', 'mm')}</div>`)
+        cell(5, H(`${S} 달별 하루 평균`, '많은 순', PT) + hrank([...mm].filter(x => x.v).sort((a, b) => b.v - a.v).map(x => ({ name: x.m + '월', v: x.v, vlab: `${fmt(x.v)}명`, tip: `${x.m}월 하루 평균 ${fmt(x.v)}명` })), { w: W5, rowH: 46, nameW: 44, c: HEX[S], chipW: 0 })),
+        cell(7, H(`${S} 요일 패턴`, '0 = 평균 요일', `요일별 하루 평균이 ${S} 평균보다 몇 % 많은지 · ${PT} (코로나 기간 제외)`) + gbars(DAYS.map(d => ({ label: d + '요일', on: d === mx })), [{ c: HEX[S], vals: wk.map(v => v - 100), tip: (cc, v) => `${S} ${cc.label}\n평균보다 ${v > 0 ? '+' : ''}${v}%` }], { w: W7, h: 220 }))
       ]);
-      // 5줄: 날씨가 나쁜 날
+      // ④ 날씨
       const q = q11(S, W7, 250);
-      rows.push([cell(7, q.html), cell(5, H('그래서', '날씨 대응') + q.so)]);
-      // 6~7줄: 4계절 비교
-      const off = Q('/api/season/offpeak', { visitor_type: '전체' });
+      const hv = wv(wi, 'heavy_rain'), wd = wv(wi, 'strong_wind'), wdf = wv(wf, 'strong_wind');
+      rows.push([
+        cell(7, q.html),
+        cell(5, H(`${S} 날씨`, PT) + `<div class="sk-stats">${stat('평균기온', Wt.temp ?? '-', '℃')}${stat('월 강수량', Wt.rain ?? '-', 'mm')}</div>`
+          + so(wd == null ? '강풍 날 자료가 적어 참고만 해요' : `강풍 날 내국인 <b>${wd}%</b>·외국인 <b>${wdf ?? '-'}%</b>${hv != null ? `, 큰비 날 내국인 <b>${hv}%</b>` : ''} — 비보다 <b>바람</b>(결항)이 입도객을 더 줄여요`))
+      ]);
+      // ⑤ 4계절 비교 (계절 버튼과 무관)
       if (off) {
-        const { f: b, l } = offFL(off, M), fs = fgnShare(M), upr = l.peak_low_ratio > b.peak_low_ratio, by = Object.fromEntries(all.map(x => [x.s, x])), lo = up[0];
-        const dOff = Q('/api/season/offpeak', { visitor_type: '내국인' }), fOff = Q('/api/season/offpeak', { visitor_type: '외국인' });
         const m12 = month12(M, W7, 230);
-        const vtLine = dOff && fOff ? (() => { const a = offFL(dOff, M), z = offFL(fOff, M); return note(`<span style="color:${VC.내국인}">■</span> 내국인 ${a.f.year} ${a.f.peak_low_ratio.toFixed(2)} → ${a.l.year} <b>${a.l.peak_low_ratio.toFixed(2)}배</b> · <span style="color:${VC.외국인}">■</span> 외국인 ${z.f.peak_low_ratio.toFixed(2)} → <b>${z.l.peak_low_ratio.toFixed(2)}배</b>`); })() : '';
         rows.push([
-          cell(6, H('Q1 비수기가 깊어지나?', `${b.year} ${b.peak_low_ratio.toFixed(2)}배 → ${l.year} <b>${l.peak_low_ratio.toFixed(2)}배</b>`, '해마다 가장 붐비는 달 ÷ 가장 한산한 달 (월 하루 평균) · 흐린 막대 = 코로나로 감소') + q1Chart(off, M, W6, 230) + vtLine),
-          cell(6, H('Q2 어느 계절이 덜 늘었나?', '0 = 기간 첫해와 같음', '계절별 하루 평균 · 기간 첫해 → 마지막 해')
-            + gbars(SS.map(s => ({ label: s, on: s === S, sub: `${by[s].f} → ${by[s].l}` })), [{ c: '#fff', vals: SS.map(s => +by[s].p.toFixed(1)), tip: (cc, v) => `${cc.label} ${by[cc.label].f} → ${by[cc.label].l}\n하루 평균 ${fmt(by[cc.label].a)} → ${fmt(by[cc.label].b)}명\n${sgn(v)}` }], { w: W6, h: 230 })
-            + note(`<span style="color:${VC.내국인}">■</span> 내국인 ${all.map(x => `${x.s} ${sgn(x.dom)}`).join(' · ')}<br><span style="color:${VC.외국인}">■</span> 외국인 ${all.map(x => `${x.s} ${sgn(x.fgn)}`).join(' · ')}`))
+          cell(7, H('1년 달력 — 달마다 하루 평균', `<i class="sk-sw ln" style="background:#fff"></i>${m12.l}${m12.f != null ? ` · <i class="sk-sw ln" style="background:rgba(255,255,255,.5)"></i>${m12.f}` : ''}`, `${m12.f != null ? '계절연도 기준 기간 첫해 vs 마지막 해' : '기간 안의 달'} · 배경색 = 계절 · 계절 버튼과 무관`) + m12.svg),
+          cell(5, H('1년 중 계절 몫', yr ? (yf === yll ? `${yll}` : `${yf} → ${yll}`) : '기간 전체', `1년 입도객 = 100% · 전체와 외국인 · ${S} 진하게`) + share100(M, S, off, W5)
+            + `<div class="sk-stats">${ofl ? stat('붐비는 달 ÷ 한산한 달', ofl.f === ofl.l ? `${ofl.l.peak_low_ratio.toFixed(2)}` : `${ofl.f.peak_low_ratio.toFixed(2)} → ${ofl.l.peak_low_ratio.toFixed(2)}`, `배 · ${ofl.f === ofl.l ? offLab(ofl.l) : `${ofl.f.year}→${offLab(ofl.l)}`}`) : ''}${stat(`1년 중 ${S} 몫`, sh == null ? '-' : sh.toFixed(1), sh == null ? '' : `%${shf != null ? ` (${sp(sh - shf)})` : ''}`)}</div>`)
         ]);
-        rows.push([
-          cell(7, H('1년 달력 — 달마다 하루 평균', `<span style="color:#fff">━</span> ${m12.l} · <span style="color:rgba(255,255,255,.5)">━</span> ${m12.f}`, '계절연도 기준 첫해 vs 마지막 해 · 배경색 = 계절') + m12.svg),
-          cell(5, H('겨울 비중 · 외국인의 여름 쏠림', `${b.year} → ${l.year}`) + `<div class="sk-rings">${ring(b.winter_share_pct, { size: 104, c: HEX['겨울'], label: b.winter_share_pct + '%', sub: `${b.year} 겨울` })}<span class="ar">→</span>${ring(l.winter_share_pct, { size: 104, c: HEX['겨울'], label: l.winter_share_pct + '%', sub: `${l.year} 겨울` })}</div>`
-            + `<div class="sk-rings">${ring(fs['여름'][fs.f], { size: 104, c: HEX['여름'], label: fs['여름'][fs.f].toFixed(0) + '%', sub: `${fs.f} 외국인` })}<span class="ar">→</span>${ring(fs['여름'][fs.l], { size: 104, c: HEX['여름'], label: fs['여름'][fs.l].toFixed(0) + '%', sub: `${fs.l} 외국인` })}<span class="sk-note">외국인 1년 중<br>여름 몫</span></div>`
-            + so(`붐비는 달 ÷ 한산한 달이 ${b.peak_low_ratio.toFixed(2)} → ${l.peak_low_ratio.toFixed(2)}배로 ${upr ? `<b>커졌어요</b> → 가장 한산한 ${l.low_month}월 상품·행사를 먼저 검토` : '줄었어요'}.`,
-              lo.p >= 0 ? `가장 덜 늘어난 <b>${lo.s}</b>(${sgn(lo.p)})은 수요 보강 대상.` : `<b>${lo.s}</b>은 하루 평균이 ${Math.abs(lo.p).toFixed(1)}% 줄었어요 → 노선·축제 등 수요 보강 대상.`))
+        if (cmp.length) rows.push([
+          cell(12, H('어느 계절이 덜 늘었나?', '0 = 기간 첫해와 같음', `계절별 하루 평균 · 기간 첫해 → 마지막 해 · 아래 = 내국인 / 외국인 변화 · 기관 질문 Q2`)
+            + gbars(cmp.map(x => ({ label: x.s, on: x.s === S, sub: `내 ${sgn(x.dom)} · 외 ${sgn(x.fgn)}` })), [{ c: '#fff', vals: cmp.map(x => +x.p.toFixed(1)), tip: (cc, v) => { const x = all.find(a => a.s === cc.label); return `${cc.label} ${x.f} → ${x.l}\n하루 평균 ${fmt(x.a)} → ${fmt(x.b)}명\n${sgn(v)}`; } }], { w: W12, h: 200 }))
         ]);
       }
-      rows.push([cell(12, auto(`언제 오나 — ${S}`, [
-        `${ly} ${S} 하루 평균 <b>${fmt(o.pd)}명</b> — 전년 대비 ${yoy == null ? '-' : sgn(yoy)}, 기간 첫해(${c.f}) 대비 ${sgn(c.p)}`,
-        `${S} 안에서는 <b>${top.m}월</b>이 가장 붐비고, 요일로는 <b>${mx}요일</b>에 몰림`,
-        `1년 중 ${S} 비중은 ${yf} ${shf.toFixed(1)}% → ${yl} ${sh.toFixed(1)}%`]))]);
+      // ⑥ 그래서 무엇을 할까 (흩어져 있던 대응 문장 모음)
+      const todo = [
+        ['수요 보강', !lo ? '기간 안에 계절마다 한 해씩만 있어 증감 비교가 없어요 — 기간을 2년 이상으로 고르면 덜 늘어난 계절을 알려 드려요' : lo.p >= 0 ? `네 계절 중 가장 덜 늘어난 <b>${lo.s}</b>(${sgn(lo.p)}) — 노선·축제·상품 보강 우선` : `<b>${lo.s}</b>은 하루 평균이 ${Math.abs(lo.p).toFixed(1)}% 줄었어요 — 노선·축제 등 수요 보강 대상`],
+        ['요일 분산', `${S}엔 <b>${mx}요일</b>에 몰리고 <b>${mn}요일</b>이 가장 한산 — 평일 할인·행사로 분산`],
+        ['날씨 대응', wd == null ? '강풍 날 자료가 적어 참고만' : `강풍 날 내국인 <b>${wd}%</b> — 특보 2~3일 전 실내 관광지·일정 변경 안내, 결항 대비 숙박·렌터카 변경 상품`],
+        ['비수기', ofl && ofl.f === ofl.l ? `${offLab(ofl.l)} 붐비는 ${ofl.l.peak_month}월 ÷ 한산한 <b>${ofl.l.low_month}월</b> = ${ofl.l.peak_low_ratio.toFixed(2)}배 — 한산한 달 상품·행사 먼저 검토` : ofl ? `붐비는 달 ÷ 한산한 달이 ${ofl.f.peak_low_ratio.toFixed(2)} → <b>${ofl.l.peak_low_ratio.toFixed(2)}배</b>로 ${ofl.l.peak_low_ratio > ofl.f.peak_low_ratio ? `커졌어요 — 가장 한산한 <b>${ofl.l.low_month}월</b> 상품·행사 먼저 검토` : '줄었어요 — 비수기 보강이 효과를 보고 있어요'}` : '-']
+      ];
+      rows.push([cell(12, H('그래서 무엇을 할까', `${S} 기준`) + `<div class="sk-todo">${todo.map(([h, t]) => `<div><h4>${h}</h4><p>${t}</p></div>`).join('')}</div>`
+        + note('AI 해설 자리 — 팀 토큰 규칙을 정한 뒤 /api/season/insight 연결'))]);
       return { kpis, rows, meta: '아래로 스크롤하면 자세한 분석 · 계절 버튼으로 기준 변경' };
+    }
+    if (!document.getElementById('sk-todo-css')) {
+      const st2 = document.createElement('style'); st2.id = 'sk-todo-css';
+      st2.textContent = `.sk-todo{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:calc(16*var(--u))}
+        .sk-todo>div{border-top:1px solid rgba(255,255,255,.25);padding-top:calc(8*var(--u))}
+        .sk-todo h4{margin:0 0 calc(4*var(--u));font-size:calc(13*var(--u));color:var(--accent)}
+        .sk-todo p{margin:0;font-size:calc(12.5*var(--u));line-height:1.5;color:rgba(255,255,255,.9)}
+        .sk-todo b{color:#fff}
+        @media (max-width:860px){.sk-todo{grid-template-columns:1fr 1fr}}`;
+      document.head.appendChild(st2);
     }
 
     SK.page('when', { need, page });
+    // 2026-12-21 질문창 연결 (JejuSearch 가 있는 화면에서만) · AI 에는 집계값만 감 · /api/season/insight/when
+    if (window.JejuSearch) JejuSearch.use({ path: '/api/season/insight/when', params: function (q, season) { return { question: q, season: season }; } });
   }
 })();
