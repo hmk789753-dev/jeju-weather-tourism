@@ -21,12 +21,12 @@
   (function next(i) {
     if (i === files.length) return start();
     const s = document.createElement('script');
-    s.src = dir + files[i]; s.onload = s.onerror = () => next(i + 1);
+    s.src = dir + files[i] + '?v=20261221g'; s.onload = s.onerror = () => next(i + 1);
     document.head.appendChild(s);
   })(0);
 
   function start() {
-    const { SS, HEX, KC, UP, DOWN, fmt, pp, esc, st, Q, stack, dbars, mlines, svg, tx, H, so, auto, note, none, ptxt, hrank, rchip, donut, ring, bump, kp, cell } = SK;
+    const { SS, HEX, KC, UP, DOWN, fmt, pp, esc, st, Q, stack, dbars, mlines, svg, tx, H, so, auto, note, none, ptxt, hrank, rchip, donut, ring, bump, kp, cell, big, band, itable } = SK;
     const sec = (id, title, q, cells) => cells;   // 섹션 = 한 줄 (제목은 칸마다)
     const N = 5;   // 회의: 항목이 많으면 Top 5
     const ages = ['20대', '30대', '40대', '50대', '60대이상'];
@@ -34,7 +34,11 @@
     const RANKC = ['#ffffff', '#ffd54f', '#a6e88f', '#8fd0ff', '#ffa07a'];   // 순위 흐름 선 색 (1~5위)
     const RC = S => ['/api/season/region-change', { season: S, limit: '5', compare: '기간 처음' }];
     const AT = (S, v) => ['/api/season/attractions', { season: S, visitor_type: v, limit: String(N) }];
-    const need = S => [RC(S), ['/api/season/weather-kind', { weather: st.wkm }], AT(S, '전체'), AT(S, '외국인')];
+    const CR = S => ['/api/season/card-region', { season: S, limit: String(N) }];   // 2026-12-21 BC카드 읍면동 매출
+    const need = S => [RC(S), ['/api/season/weather-kind', { weather: st.wkm }], AT(S, '전체'), AT(S, '외국인'), CR(S)];
+    // 지도 레이어 (검색 · 소비 · 입장객) — 기본은 셋 다 켬
+    const LY = { search: true, card: true, visit: true };
+    const MLY = [['search', '검색'], ['card', '소비'], ['visit', '입장객']];
     let W = null, PT = '', curS = '봄';
     const kc = k => KC[W.kinds.indexOf(k)] || 'rgba(255,255,255,.5)';
     const kpill = k => `<span class="sk-pill" style="border-color:${kc(k)};color:${kc(k)}">${k}</span>`;
@@ -43,35 +47,58 @@
     const SPN = S => (W.span && W.span[S]) || [];
     const F = S => SPN(S)[0], L = S => SPN(S)[SPN(S).length - 1], ONE = S => SPN(S).length < 2;
     const FL = S => (ONE(S) ? `${L(S) || '-'}` : `${F(S)} → ${L(S)}`);
-    const kindAvg = s => { const xs = W.kind_share.filter(x => x.season === s && SPN(s).includes(x.sy)); return Object.fromEntries(W.kinds.map(k => [k, xs.reduce((a, x) => a + x[k], 0) / (xs.length || 1)])); };
+    // 유형 비중 평균: 기간 안 해 (석 달 다 찬 해가 없으면 진행 중인 해)
+    const kindAvg = s => { const xs = W.kind_share.filter(x => x.season === s && (SPN(s).includes(x.sy) || (!SPN(s).length && MM && MM.has(x.sy, s)))); return Object.fromEntries(W.kinds.map(k => [k, xs.reduce((a, x) => a + x[k], 0) / (xs.length || 1)])); };
     const firstR = (S, n) => (W.rank_first && W.rank_first[S] || {})[n];   // 기간 첫해 순위
     const legendK = () => `<div class="sk-leg">${W.kinds.map(k => `<span><i style="background:${kc(k)}"></i>${k}</span>`).join('')}</div>`;
     const rgCell = (name, extra = '') => `<span data-rg="${esc(name)}" style="cursor:pointer;text-decoration:underline dotted rgba(255,255,255,.4)"${extra}>${esc(name)}</span>`;
 
-    /* ── 제주 지도 (유리 톤: 반투명 땅 + 흰 해안선 · 실제 좌표) ── */
-    const MAPW = 550, MAPH = 310;
-    const PX = lo => 31 + (lo - 126.14) * 575.98, PY = la => 24 + (33.575 - la) * 688.2;   // v3 지도의 절반 크기
-    function jejuMap(S) {
+    /* ── 제주 지도 (2026-12-21 다시 그림) ──
+       · 실제 해안선(jeju_coast.js) + 관광지 실제 좌표 · 위도/경도 비율 맞춤(경도 1도 = 위도 1도 × cos 33.4°)
+       · ● 검색 Top 5 (번호) · ★ 이 계절에만 뜨는 곳 · 읍면 이름 색 = 관심 변화(늘어남 주황 ▲ / 줄어듦 파랑 ▼)
+       · 이름표는 핀·다른 이름표와 겹치지 않는 자리를 찾고, 멀리 밀려나면 핀과 가는 선으로 이음 */
+    const MAPW = 660, MAPH = 408;
+    const PX = lo => 30 + (lo - 126.14) * 694, PY = la => 26 + (33.575 - la) * 831;
+    function jejuMap(S, rc) {
       const all = S === '전체', XY = W.spot_xy, col = all ? '#fff' : HEX[S];
+      const C = window.JEJU_COAST || {}, coast = W.coast || C.coast, islets = W.islets || C.islets || [];
       let pins = [];
       if (all) {
         W.top['봄'].slice(0, 3).forEach((x, i) => pins.push({ name: x.name, rg: x.region, kind: 'top', no: i + 1, c: '#fff', tip: `${x.name}\n계절과 상관없이 늘 상위권\n${x.region}` }));
-        SS.forEach(s => W.lift[s].filter(x => !pins.some(p => p.name === x.name)).slice(0, 3).forEach(x => pins.push({ name: x.name, rg: x.region, kind: 'lift', c: HEX[s], season: s, tip: `${x.name} · ${s}에 뜨는 곳\n1년 평균 대비 ×${x.lift.toFixed(1)}\n${x.region} · ${x.kind}` })));
-      } else {
+        SS.forEach(s => W.lift[s].filter(x => !pins.some(p => p.name === x.name)).slice(0, 2).forEach(x => pins.push({ name: x.name, rg: x.region, kind: 'lift', c: HEX[s], season: s, tip: `${x.name} · ${s}에 뜨는 곳\n1년 평균 대비 ×${x.lift.toFixed(1)}\n${x.region} · ${x.kind}` })));
+      } else if (LY.search) {
         W.top[S].slice(0, N).forEach((x, i) => pins.push({ name: x.name, rg: x.region, kind: 'top', no: i + 1, c: col, tip: `${S} ${i + 1}위 · ${x.name}\n검색 ${fmt(x.n)}회 (${PT} 합계)\n${x.region} · ${x.kind}` }));
         W.lift[S].filter(x => !pins.some(p => p.name === x.name)).slice(0, 3).forEach(x => pins.push({ name: x.name, rg: x.region, kind: 'lift', c: col, season: S, tip: `${x.name} · ${S}에만 뜨는 곳\n1년 평균 대비 ×${x.lift.toFixed(1)}\n${x.region} · ${x.kind}` }));
       }
       pins = pins.filter(p => XY[p.name]).map(p => Object.assign({}, p, { x: PX(XY[p.name][1]), y: PY(XY[p.name][0]) }));
-      // 이름표 자리: 핀·다른 이름표·범례와 겹치지 않는 곳을 차례로 찾음
-      const boxes = pins.map(p => ({ x0: p.x - 6, x1: p.x + 6, y0: p.y - 16, y1: p.y + 1 }));
-      boxes.push({ x0: MAPW - 150, x1: MAPW, y0: MAPH - 24, y1: MAPH });
+      // 소비(BC카드 읍면동 매출 Top 5): 읍면동 중심에 원 · 크기 = 매출
+      const CRd = !all && LY.card && Q(...CR(S)), CT = CRd && CRd.seasons[S] ? CRd.seasons[S].top : [];
+      const cmax = Math.max(1, ...CT.map(x => x.sales_eok));
+      CT.filter(x => W.region_xy && W.region_xy[x.region_name]).forEach((x, i) => {
+        const [la, lo] = W.region_xy[x.region_name];
+        pins.unshift({ name: `${x.region_name} ${fmt(Math.round(x.sales_eok))}억`, rg: x.region_name, kind: 'card', no: i + 1, x: PX(lo), y: PY(la), r: 8 + 16 * Math.sqrt(x.sales_eok / cmax),
+          tip: `소비 ${i + 1}위 · ${x.region_name}${x.is_airport ? ' (공항)' : ''}\n${S} 관광객 카드 매출 ${fmt(x.sales_eok)}억 원 (계절 평균)` });
+      });
+      // 입장객(유료관광지 Top 5): 실제 좌표에 마름모
+      const AVd = !all && LY.visit && Q(...AT(S, '전체')), AV = AVd && AVd.seasons[S] ? AVd.seasons[S].top : [];
+      AV.filter(x => x.latlon).forEach((x, i) => pins.push({ name: `${x.name.length > 8 ? x.name.slice(0, 8) + '…' : x.name} ${man(x.visitors)}`, kind: 'visit', no: i + 1,
+        x: PX(x.latlon[1]), y: PY(x.latlon[0]), tip: `입장객 ${i + 1}위 · ${x.name}\n${S} 평균 입장객 ${fmt(x.visitors)}명 (${PT})` }));
+      // 이름표 자리 찾기: 핀(지름 16) · 범례 · 다른 이름표와 겹치지 않는 곳을 가까운 순서로
+      const boxes = pins.map(p => ({ x0: p.x - 9, x1: p.x + 9, y0: p.y - 9, y1: p.y + 9 }));
+      const legW = all ? 312 : 8 + (LY.search ? 196 : 0) + 120 + (LY.card ? 56 : 0) + (LY.visit ? 64 : 0);
+      boxes.push({ x0: 0, x1: legW, y0: 0, y1: 26 });   // 왼쪽 위 범례 (바다)
+      { const hx0 = PX(126.5331), hy0 = PY(33.3617); boxes.push({ x0: hx0 - 26, x1: hx0 + 26, y0: hy0 - 8, y1: hy0 + 20 }); }   // 한라산 글자
+      Object.entries(W.towns).forEach(([n, [la, lo]]) => { if (n === '우도면') return; const tw = n.length * 11 + 16; boxes.push({ x0: PX(lo) - tw / 2, x1: PX(lo) + tw / 2, y0: PY(la) - 11, y1: PY(la) + 3 }); });   // 읍면 이름
       const hit = b => boxes.some(o => b.x0 < o.x1 && b.x1 > o.x0 && b.y0 < o.y1 && b.y1 > o.y0);
-      pins.forEach(p => {
-        const w = p.name.length * 10.4 + (p.kind === 'lift' && all ? 24 : 10), h = 15;
-        const tries = [[8, -15], [-8 - w, -15], [-w / 2, -33], [-w / 2, 4], [8, -2], [-8 - w, -2], [8, -28], [-8 - w, -28], [-w / 2, -48], [-w / 2, 18]];
+      const order = pins.map((p, i) => i).sort((a, b) => (pins[a].kind === 'top' ? pins[a].no : 9) - (pins[b].kind === 'top' ? pins[b].no : 9));
+      const small = p => p.kind === 'card' || p.kind === 'visit';
+      order.forEach(i => {
+        const p = pins[i], w = p.name.length * (small(p) ? 9 : 11) + (p.kind === 'lift' && all ? 28 : 12), h = small(p) ? 16 : 18;
+        const tries = [];
+        for (const r of [12, 26, 42, 60]) for (const [dx, dy] of [[r, -h / 2], [-r - w, -h / 2], [-w / 2, -r - h], [-w / 2, r], [r * .7, -r * .7 - h], [-r * .7 - w, -r * .7 - h], [r * .7, r * .7], [-r * .7 - w, r * .7]]) tries.push([dx, dy]);
         let pick = null;
         for (const [dx, dy] of tries) { const b = { x0: p.x + dx, x1: p.x + dx + w, y0: p.y + dy, y1: p.y + dy + h }; if (b.x0 > 2 && b.x1 < MAPW - 2 && b.y0 > 2 && b.y1 < MAPH - 2 && !hit(b)) { pick = b; break; } }
-        if (!pick) pick = { x0: p.x + 8, x1: p.x + 8 + w, y0: p.y - 15, y1: p.y };
+        if (!pick) pick = { x0: p.x + 12, x1: p.x + 12 + w, y0: p.y - h / 2, y1: p.y + h / 2 };
         boxes.push(pick); p.lb = pick;
       });
       const smooth = ring => {
@@ -82,27 +109,56 @@
           d += `C${(p1[0] + (p2[0] - p0[0]) / 6).toFixed(1)},${(p1[1] + (p2[1] - p0[1]) / 6).toFixed(1)} ${(p2[0] - (p3[0] - p1[0]) / 6).toFixed(1)},${(p2[1] - (p3[1] - p1[1]) / 6).toFixed(1)} ${p2[0].toFixed(1)},${p2[1].toFixed(1)}`; }
         return d + 'Z';
       };
-      let g = '';
-      if (W.coast) g += `<path d="${smooth(W.coast)}" fill="rgba(255,255,255,.13)" stroke="#fff" stroke-width="1.4" stroke-linejoin="round"/>`;
-      else g += tx(MAPW / 2, 16, '해안선 파일(jeju_coast.js)을 불러오지 못해 섬 윤곽 없이 표시해요', 'middle', 'fill:rgba(255,255,255,.75);font-size:10px');
-      (W.islets || []).forEach(r => { g += `<path d="${smooth(r)}" fill="rgba(255,255,255,.13)" stroke="#fff" stroke-width="1"/>`; });
-      [[126.272, 33.170, 4.5, 4.5, '가파도'], [126.267, 33.118, 3, 4, '마라도']].forEach(([lo, la, rx, ry, n]) => { g += `<ellipse cx="${PX(lo)}" cy="${PY(la)}" rx="${rx}" ry="${ry}" fill="rgba(255,255,255,.13)" stroke="#fff" stroke-width="1"/>` + tx(PX(lo) + rx + 3, PY(la) + 3, n, 'start', 'font-size:9px'); });
+      let g = `<defs><radialGradient id="skLand" cx="50%" cy="48%" r="60%"><stop offset="0" stop-color="rgba(255,255,255,.24)"/><stop offset="1" stop-color="rgba(255,255,255,.1)"/></radialGradient></defs>`;
+      // 섬: 누게 오맨 지도와 같은 3D 유리 모양(홍미경 island3d.js), 없으면 평면 모양
+      const JI = window.JejuIsland;
+      if (coast) g += JI ? JI.svg(smooth(coast)) : `<path d="${smooth(coast)}" fill="url(#skLand)" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/>`;
+      else g += tx(MAPW / 2, 16, '해안선 파일(jeju_coast.js)을 불러오지 못해 섬 윤곽 없이 표시해요', 'middle', 'fill:rgba(255,255,255,.75);font-size:11px');
+      islets.forEach(r => { g += JI ? JI.svg(smooth(r), { depth: 4, stroke: 1 }) : `<path d="${smooth(r)}" fill="rgba(255,255,255,.16)" stroke="#fff" stroke-width="1"/>`; });
+      [[126.272, 33.170, 4.5, 4.5, '가파도'], [126.267, 33.118, 3, 4, '마라도']].forEach(([lo, la, rx, ry, n]) => { g += `<ellipse cx="${PX(lo)}" cy="${PY(la)}" rx="${rx}" ry="${ry}" fill="rgba(255,255,255,.16)" stroke="#fff" stroke-width="1"/>` + tx(PX(lo) + rx + 4, PY(la) + 4, n, 'start', 'font-size:10px'); });
+      // 한라산: 등고선 느낌의 점선 타원 3겹
       const hx = PX(126.5331), hy = PY(33.3617);
-      g += `<ellipse cx="${hx}" cy="${hy}" rx="34" ry="16" fill="none" stroke="rgba(255,255,255,.55)" stroke-dasharray="3 3"/>` + tx(hx, hy + 4, '한라산', 'middle', 'fill:rgba(255,255,255,.85);font-size:10px');
+      [[58, 26, .22], [38, 17, .32], [20, 9, .5]].forEach(([rx, ry, op]) => { g += `<ellipse cx="${hx}" cy="${hy}" rx="${rx}" ry="${ry}" fill="none" stroke="rgba(255,255,255,${op})" stroke-dasharray="3 4"/>`; });
+      g += `<path d="M${hx - 5},${hy + 3} L${hx},${hy - 5} L${hx + 5},${hy + 3}Z" fill="rgba(255,255,255,.7)"/>` + tx(hx, hy + 16, '한라산', 'middle', 'fill:rgba(255,255,255,.8);font-size:10.5px');
+      // 읍면 이름 (관심 변화 색)
+      const chg = {}; if (rc && !all) { rc.rising.forEach(x => { chg[x.region_name] = x.change_pp; }); rc.falling.forEach(x => { chg[x.region_name] = x.change_pp; }); }
       const towns = Object.assign({}, W.towns); delete towns['우도면'];
-      Object.entries(towns).forEach(([n, [la, lo]]) => { g += `<text data-rg="${n}" x="${PX(lo)}" y="${PY(la)}" text-anchor="middle" style="fill:rgba(255,255,255,.62);font-size:10px;font-weight:600;cursor:pointer">${n}</text>`; });
-      g += tx(PX(126.975), PY(33.505), '우도', 'middle', 'font-size:9px');
+      Object.entries(towns).forEach(([n, [la, lo]]) => {
+        const d = chg[n], cc = d == null ? 'rgba(255,255,255,.8)' : d > 0 ? UP : DOWN;   // 3D 섬 위에서도 읽히게 (홍미경 글자 테두리)
+        g += `<text data-rg="${n}" x="${PX(lo)}" y="${PY(la)}" text-anchor="middle" style="fill:${cc};font-size:11px;font-weight:${d == null ? 600 : 800};cursor:pointer;paint-order:stroke;stroke:rgba(10,24,36,.35);stroke-width:3px"${d != null ? ` data-tip="${esc(`${n} · 관심 ${pp(d)}\n누르면 지역 정보`)}"` : ''}>${n}${d == null ? '' : d > 0 ? ' ▲' : ' ▼'}</text>`;
+      });
+      if (!pins.some(p => p.name === '우도')) g += tx(PX(126.953), PY(33.53), '우도', 'middle', 'font-size:10px');
+      pins.filter(p => p.kind === 'card').forEach(p => { g += `<circle cx="${p.x}" cy="${p.y}" r="${p.r.toFixed(1)}" fill="rgba(255,255,255,.18)" stroke="#fff" stroke-width="1.2" stroke-dasharray="3 2" pointer-events="none"/>`; });
+      // 이끄는 선 → 핀 → 이름표
+      pins.forEach(p => { const b = p.lb, cx = Math.max(b.x0, Math.min(p.x, b.x1)), cy = Math.max(b.y0, Math.min(p.y, b.y1)); if (Math.hypot(cx - p.x, cy - p.y) > 14) g += `<line x1="${p.x}" y1="${p.y}" x2="${cx}" y2="${cy}" stroke="rgba(255,255,255,.7)" stroke-width="1"/>`; });
       pins.forEach(p => {
         const b = p.lb, lift = p.kind === 'lift';
+        if (small(p)) {   // 소비 · 입장객 = 어두운 이름표
+          const cd = p.kind === 'card', mk = cd ? `<circle cx="${p.x}" cy="${p.y}" r="3.5" fill="#fff"/>` : `<rect x="${p.x - 6}" y="${p.y - 6}" width="12" height="12" rx="2" transform="rotate(45 ${p.x} ${p.y})" fill="#fff" stroke="rgba(10,34,51,.7)" stroke-width="1.2"/><text x="${p.x}" y="${p.y + 3.2}" text-anchor="middle" style="fill:#0a2233;font-size:8.5px;font-weight:800">${p.no}</text>`;
+          g += `<g data-tip="${esc(p.tip + (p.rg ? '\n누르면 ' + p.rg + ' 지역 정보' : ''))}"${p.rg ? ` data-rg="${esc(p.rg)}" style="cursor:pointer"` : ''}>
+            <rect x="${b.x0}" y="${b.y0}" width="${b.x1 - b.x0}" height="${b.y1 - b.y0}" rx="8" fill="rgba(10,34,51,.8)" stroke="rgba(255,255,255,.7)" stroke-width="1"${cd ? ' stroke-dasharray="3 2"' : ''}/>
+            <text x="${b.x0 + 6}" y="${b.y0 + 11.5}" style="fill:#fff;font-size:10px;font-weight:700">${esc(p.name)}</text>${mk}</g>`;
+          return;
+        }
         g += `<g data-tip="${esc(p.tip + '\n누르면 ' + p.rg + ' 지역 정보')}" data-rg="${esc(p.rg)}" style="cursor:pointer">
-          <rect x="${b.x0}" y="${b.y0}" width="${b.x1 - b.x0}" height="${b.y1 - b.y0}" rx="7.5" fill="rgba(255,255,255,.9)" stroke="${lift ? p.c : 'none'}" stroke-width="1.4"/>
-          ${lift && all ? `<rect x="${b.x0 + 3}" y="${b.y0 + 2.5}" width="18" height="10" rx="5" fill="${p.c}"/><text x="${b.x0 + 12}" y="${b.y0 + 10.5}" text-anchor="middle" style="fill:#0a2233;font-size:7.5px;font-weight:700">${p.season}</text>` : ''}
-          <text x="${lift && all ? b.x0 + 24 : b.x0 + 5}" y="${b.y0 + 11}" style="fill:#0a2233;font-size:10px;font-weight:700">${p.name}</text>
-          <circle cx="${p.x}" cy="${p.y - 7}" r="6.5" fill="${lift ? 'rgba(10,34,51,.75)' : p.c}" stroke="${lift ? p.c : 'rgba(10,34,51,.6)'}" stroke-width="1.4"/>
-          <text x="${p.x}" y="${p.y - 4}" text-anchor="middle" style="fill:${lift ? p.c : '#0a2233'};font-size:${lift ? 8.5 : 8}px;font-weight:800">${lift ? '★' : p.no}</text></g>`;
+          <rect x="${b.x0}" y="${b.y0}" width="${b.x1 - b.x0}" height="${b.y1 - b.y0}" rx="9" fill="rgba(255,255,255,.92)" stroke="${lift ? p.c : 'none'}" stroke-width="1.6"/>
+          ${lift && all ? `<rect x="${b.x0 + 3}" y="${b.y0 + 3}" width="22" height="12" rx="6" fill="${p.c}"/><text x="${b.x0 + 14}" y="${b.y0 + 12.5}" text-anchor="middle" style="fill:#0a2233;font-size:8.5px;font-weight:800">${p.season}</text>` : ''}
+          <text x="${lift && all ? b.x0 + 29 : b.x0 + 6}" y="${b.y0 + 13}" style="fill:#0a2233;font-size:11px;font-weight:700">${esc(p.name)}</text>
+          <circle cx="${p.x}" cy="${p.y}" r="8" fill="${lift ? 'rgba(10,34,51,.82)' : p.c}" stroke="${lift ? p.c : 'rgba(10,34,51,.65)'}" stroke-width="1.6"/>
+          <text x="${p.x}" y="${p.y + 3.6}" text-anchor="middle" style="fill:${lift ? p.c : '#0a2233'};font-size:${lift ? 10 : 9.5}px;font-weight:800">${lift ? '★' : p.no}</text></g>`;
       });
-      g += `<g transform="translate(${MAPW - 148} ${MAPH - 20})"><circle cx="7" cy="7" r="5.5" fill="${col}"/>${tx(16, 10.5, all ? '늘 인기' : '검색 순위', 'start', 'fill:#fff;font-size:9.5px')}
-        <circle cx="67" cy="7" r="5.5" fill="rgba(10,34,51,.75)" stroke="${col}" stroke-width="1.3"/>${tx(67, 10, '★', 'middle', `fill:${col};font-size:7.5px`)}${tx(76, 10.5, '이 계절에 뜨는 곳', 'start', 'fill:#fff;font-size:9.5px')}</g>`;
+      // 범례 (왼쪽 아래 바다 위)
+      let lg = '', lx = 0;
+      if (all || LY.search) {
+        lg += `<circle cx="${lx + 7}" cy="0" r="6" fill="${col}"/>${tx(lx + 17, 4, all ? '늘 인기' : `검색 Top ${N}`, 'start', 'fill:#fff;font-size:10.5px')}`; lx += all ? 68 : 86;
+        lg += `<circle cx="${lx + 6}" cy="0" r="6" fill="rgba(10,34,51,.82)" stroke="${col}" stroke-width="1.4"/>${tx(lx + 6, 3.5, '★', 'middle', `fill:${col};font-size:8.5px`)}${tx(lx + 16, 4, all ? '계절마다 뜨는 곳' : '이 계절에만 뜨는 곳', 'start', 'fill:#fff;font-size:10.5px')}`; lx += all ? 110 : 118;
+      }
+      if (!all) {
+        lg += `${tx(lx, 4, '▲', 'start', `fill:${UP};font-size:10px`)}${tx(lx + 12, 4, '관심↑', 'start', 'fill:#fff;font-size:10.5px')}${tx(lx + 52, 4, '▼', 'start', `fill:${DOWN};font-size:10px`)}${tx(lx + 64, 4, '관심↓', 'start', 'fill:#fff;font-size:10.5px')}`; lx += 112;
+        if (LY.card) { lg += `<circle cx="${lx + 7}" cy="0" r="6.5" fill="rgba(255,255,255,.2)" stroke="#fff" stroke-dasharray="3 2"/>${tx(lx + 17, 4, '소비', 'start', 'fill:#fff;font-size:10.5px')}`; lx += 56; }
+        if (LY.visit) { lg += `<rect x="${lx + 2}" y="-5" width="10" height="10" rx="1.5" transform="rotate(45 ${lx + 7} 0)" fill="#fff"/>${tx(lx + 17, 4, '입장객', 'start', 'fill:#fff;font-size:10.5px')}`; }
+      }
+      g += `<g transform="translate(6 13)">${lg}</g>`;
       return svg(MAPW, MAPH, g);
     }
 
@@ -135,100 +191,153 @@
       return svg(w, h, g);
     }
 
-    /* ── 한 페이지 (스크롤) ── */
+    /* ── 검색 Top 5 ↔ 입장객 Top 5 나란히 (같은 곳은 곡선으로 이음) ── */
+    function vsList(S, srch, vis, w) {
+      const rh = 42, h = rh * 5 + 26, cw = (w - 90) / 2, lx = 0, rx = w - cw, sn = srch.map(x => x.name), vn = vis.map(x => x.name);
+      let g = tx(lx, 12, '검색 Top 5 (관심)', 'start', 'font-size:11.5px') + tx(w, 12, '입장객 Top 5 (실제)', 'end', 'font-size:11.5px');
+      const Y = i => 26 + i * rh + rh / 2;
+      sn.forEach((n, i) => { const j = vn.indexOf(n); if (j >= 0) g += `<path d="M${cw + 4},${Y(i)} C${w / 2},${Y(i)} ${w / 2},${Y(j)} ${rx - 4},${Y(j)}" fill="none" stroke="${HEX[S]}" stroke-width="2" opacity=".9"/>`; });
+      const row = (x, i, right, on) => {
+        const y = Y(i), x0 = right ? rx : lx, nm = x.name.length > 9 ? x.name.slice(0, 8) + '…' : x.name;
+        let s = `<rect x="${x0}" y="${y - rh / 2 + 4}" width="${cw}" height="${rh - 8}" rx="9" fill="${on ? 'rgba(255,255,255,.16)' : 'rgba(255,255,255,.05)'}" stroke="${on ? HEX[S] : 'rgba(255,255,255,.15)'}"/>`;
+        const cx = right ? x0 + cw - 16 : x0 + 16;
+        s += `<circle cx="${cx}" cy="${y}" r="10" fill="${on ? HEX[S] : 'rgba(255,255,255,.18)'}"/>` + tx(cx, y + 4, i + 1, 'middle', `fill:${on ? '#0a2233' : '#fff'};font-weight:800;font-size:11px`);
+        s += tx(right ? x0 + cw - 32 : x0 + 32, y - 1, esc(nm), right ? 'end' : 'start', `fill:${on ? '#fff' : 'rgba(255,255,255,.7)'};font-weight:700;font-size:13.5px`);
+        s += tx(right ? x0 + cw - 32 : x0 + 32, y + 13, x.lab, right ? 'end' : 'start', 'font-size:11px');
+        return `<g data-tip="${esc(x.tip)}">${s}</g>`;
+      };
+      srch.forEach((x, i) => { g += row(x, i, false, vn.includes(x.name)); });
+      vis.forEach((x, i) => { g += row(x, i, true, sn.includes(x.name)); });
+      return svg(w, h, g);
+    }
+
+    /* ── 한 페이지 (스크롤) — 2026-12-21 데이터 구성 개선 ──
+       ① 어디를 찾나(+순위 흐름은 접어 둠) ② 검색 vs 실제 방문 ③ 지역 관심 변화 ④ 이 계절의 특징 ⑤ 누가 어디를 ⑥ 날씨·4계절 ⑦ 그래서 무엇을 할까 */
     function page(S, M) {
-      const { hist, hy, yrs, moved, newIn } = seasonInfo(S), t1 = W.top[S][0], hot = W.lift[S][0];
+      const { hist, hy, moved, newIn } = seasonInfo(S), t1 = W.top[S][0], hot = W.lift[S][0];
       const rc = Q(...RC(S)), ri = rc && rc.rising[0], fa = rc && rc.falling[0];
+      const a = Q(...AT(S, '전체')), f = Q(...AT(S, '외국인')), A = a && a.seasons[S], Fo = f && f.seasons[S], v1 = A && A.top[0];
       const kpis = [
         kp('pin', `${S} 검색 1위 관광지`, `<span style="font-size:.78em">${esc(t1.name)}</span>`, `${t1.kind} · ${t1.region}${ONE(S) ? '' : ` · ${F(S)} ${firstR(S, t1.name) ? firstR(S, t1.name) + '위' : '순위 밖'}`}`),
-        kp('up', '관심이 가장 늘어난 지역', ri ? ri.region_name : '--', ri ? `${pp(ri.change_pp)} · ${FL(S)} 검색 비중 ${ri.base_share_pct}% → ${ri.share_pct}%` : '비교할 변화 없음', 'up'),
-        kp('chart', '관심이 가장 줄어든 지역', fa ? fa.region_name : '--', fa ? `${pp(fa.change_pp)} · ${fa.base_share_pct}% → ${fa.share_pct}%` : '비교할 변화 없음', 'down'),
-        kp('leaf', `${S}에만 뜨는 곳`, `<span style="font-size:${hot.name.length > 9 ? '.6em' : '.78em'}">${esc(hot.name)}</span>`, `1년 평균보다 ×${hot.lift.toFixed(1)} 많이 찾음 · ${hot.kind} · ${hot.region}`)
+        kp('users', `${S} 실제 입장객 1위`, v1 ? `<span style="font-size:.78em">${esc(v1.name)}</span>` : '--', v1 ? `계절 평균 ${man(v1.visitors)}명 · ${v1.name === t1.name ? '검색 1위와 같아요' : '<b style="color:#ffd54f">검색 1위와 달라요</b>'}` : '입장객 자료 없음'),
+        kp('leaf', `${S}에만 뜨는 곳`, `<span style="font-size:${hot.name.length > 7 ? '.62em' : '.78em'}">${esc(hot.name)}</span>`, `1년 평균보다 ×${hot.lift.toFixed(1)} 많이 찾음 · ${hot.region}`),
+        kp('up', '관심이 가장 늘어난 지역', ri ? ri.region_name : '--', ri ? `${pp(ri.change_pp)} · ${FL(S)} 검색 비중 ${ri.base_share_pct}% → ${ri.share_pct}%` : '비교할 변화 없음', 'up')
       ];
       const rows = [];
-      // 01 지도 + Top 5
+      // ① 어디를 찾나
       const top5 = W.top[S].slice(0, N).map((x, i) => ({ name: x.name, sub: `${x.region} · ${x.kind}`, v: x.n, vlab: `${(x.n / 10000).toFixed(1)}만`, c: HEX[S], rg: x.region,
         chip: ONE(S) ? null : rchip(i + 1, firstR(S, x.name) && firstR(S, x.name) <= 30 ? firstR(S, x.name) : null), tip: `${S} ${i + 1}위 · ${x.name}\n검색 ${fmt(x.n)}회 (${PT})${ONE(S) ? '' : `\n${F(S)} 순위 ${firstR(S, x.name) || '30위 밖'}`}\n누르면 ${x.region} 지역 정보` }));
-      rows.push(sec('map', `${S}에 어디를 찾나`, `${S} 검색이 많은 관광지와 그 계절에만 뜨는 곳 (핀·이름을 누르면 지역 정보)`, [
-        cell(7, H(st.mapAll ? '계절 따라 제주 한 바퀴' : `${S} 검색 지도`, `<span class="sk-chips"><button type="button" data-skmap="0" class="${st.mapAll ? '' : 'on'}">${S}</button><button type="button" data-skmap="1" class="${st.mapAll ? 'on' : ''}">4계절</button></span>`,
-          `${st.mapAll ? '● 늘 인기인 곳 Top 3 · ★ 계절마다 뜨는 곳' : `● ${S} 검색 Top ${N} · ★ ${S}에만 뜨는 곳`} · ${PT}`) + jejuMap(st.mapAll ? '전체' : S)),
-        cell(5, H(`${S} 검색 Top ${N}`, ONE(S) ? '' : `칩 = ${F(S)} 대비 순위 변화`, `${PT} 검색 수 합계 · 실제 방문객 수가 아님`) + hrank(top5, { w: W5, rowH: 46, nameW: 150, c: HEX[S] })
-          + so(ONE(S) ? '기간이 1년이라 순위 변화는 비교하지 않아요 (기간 달력에서 2년 이상 고르면 비교)' : newIn.length ? `기간 첫해엔 Top ${N} 밖이던 <b>${newIn.map(x => esc(x.name)).join(' · ')}</b>이(가) 올라왔어요 → ${S} 홍보 소재 · 안내 지도에 추가 검토` : `${S} Top ${N}가 기간 첫해(${F(S)})와 같아요 → 기존 대표 관광지 중심 홍보 유지`), 'box')
-      ]));
-      // 02 순위 흐름
+      rows.push([
+        cell(7, H(st.mapAll ? '계절 따라 제주 한 바퀴' : `${S} 지도`, `<span class="sk-chips">${st.mapAll ? '' : MLY.map(([k, l]) => `<button type="button" data-skly="${k}" class="${LY[k] ? 'on' : ''}" aria-pressed="${LY[k]}">${l}</button>`).join('') + '<i class="sk-csep"></i>'}<button type="button" data-skmap="0" class="${st.mapAll ? '' : 'on'}">${S}</button><button type="button" data-skmap="1" class="${st.mapAll ? 'on' : ''}">4계절</button></span>`,
+          `${st.mapAll ? '늘 인기인 곳 Top 3 · 계절마다 뜨는 곳' : [LY.search && `검색 Top ${N} · ${S}에만 뜨는 곳`, LY.card && `관광객 카드 매출 Top ${N}(원 크기 = 매출)`, LY.visit && `유료관광지 입장객 Top ${N}`, '읍면 색 = 관심 변화'].filter(Boolean).join(' · ')} · 핀·이름을 누르면 지역 정보`) + jejuMap(st.mapAll ? '전체' : S, rc)),
+        cell(5, H(`${S} 검색 Top ${N}`, ONE(S) ? '' : `칩 = ${F(S)} 대비 순위 변화`, `${PT} 검색 수 합계 · 실제 방문객 수가 아님`) + hrank(top5, { w: W5, rowH: 50, nameW: 150, c: HEX[S] })
+          + so(ONE(S) ? '기간이 1년이라 순위 변화는 비교하지 않아요' : newIn.length ? `기간 첫해엔 Top ${N} 밖이던 <b>${newIn.map(x => esc(x.name)).join(' · ')}</b>이(가) 올라왔어요` : `${S} Top ${N}가 기간 첫해(${F(S)})와 같아요`))
+      ]);
       if (hy.length > 1) {
         const rnk = W.top[S].slice(0, N).map((x, i) => ({ name: x.name, c: RANKC[i], ranks: Object.fromEntries(hy.map(y => [y, (hist[x.name] || {})[y]])) }));
-        rows.push(sec('rank', `${S} Top ${N}의 순위 흐름`, '지금의 인기 관광지는 해마다 몇 위였나?', [
-          cell(7, H(`${S} Top ${N}는 해마다 몇 위였나?`, '숫자 = 그해 순위 · 아래 빈 원 = 12위 밖', `${PT} · 선을 따라가면 한 관광지의 순위 변화`) + bump(rnk, hy, { w: W7, h: 300, cap: 12 })),
-          cell(5, H('순위 변화 요약', `${hy[0]} → ${hy[hy.length - 1]}`) + `<div class="sk-stats">${stat('새로 Top 5 진입', newIn.length, '곳')}${stat('가장 크게 변한 유형', moved.d == null ? '-' : esc(moved.k), moved.d == null ? '' : pp(moved.d))}</div>`
-            + so(newIn.length ? `새로 올라온 곳: <b>${newIn.map(x => esc(x.name)).join(', ')}</b>` : `Top ${N}는 기간 내내 큰 변화 없이 상위권`, `${hy[0]} → ${hy[hy.length - 1]} 1위 <b>${esc(t1.name)}</b>${(hist[t1.name] || {})[hy[0]] ? ` (${hy[0]} ${(hist[t1.name] || {})[hy[0]]}위)` : ''}`) + note('2020~22는 코로나로 검색 자체가 줄어든 해라 순위만 봅니다'), 'box')
-        ]));
+        rows.push([cell(12, `<details class="sk-more"><summary>해마다 순위 보기 — ${S} Top ${N}는 해마다 몇 위였나?</summary>${H('', '숫자 = 그해 순위 · 아래 빈 원 = 12위 밖', `${PT} · 선을 따라가면 한 관광지의 순위 변화`)}${bump(rnk, hy, { w: W12, h: 260, cap: 12 })}</details>`)]);
       }
-      // 03 지역 변화 (Q7)
+      // ② 검색 vs 실제 방문
+      if (A && A.span) {
+        const sp2 = A.span, one = sp2[0] === sp2[1], SP = one ? `${sp2[0]}` : `${sp2[0]} → ${sp2[1]}`;
+        const srch = W.top[S].slice(0, N).map(x => ({ name: x.name, lab: `검색 ${(x.n / 10000).toFixed(1)}만 · ${x.kind}`, tip: `${x.name}\n검색 ${fmt(x.n)}회` }));
+        const vis = A.top.slice(0, N).map(r => ({ name: r.name, lab: `계절 평균 ${man(r.visitors)}명`, tip: `${r.name}\n${S} 평균 입장객 ${fmt(r.visitors)}명` }));
+        const onlyS = srch.filter(x => !vis.some(v => v.name === x.name)).map(x => x.name);
+        const chg = [...A.rising.slice(0, 3), ...A.falling.slice(0, 3).filter(x => x.change_pct < 0).reverse()].map(x => ({ label: x.name.length > 7 ? x.name.slice(0, 7) + '…' : x.name, v: x.change_pct, tip: `${x.name}\n${man(x.first)} → ${man(x.last)} (${sgp(x.change_pct)})` }));
+        rows.push([
+          cell(7, H('관심 받는 곳 = 실제로 가는 곳?', '선 = 두 목록에 모두 있는 곳', `왼쪽 검색 수(${PT}) · 오른쪽 유료관광지 입장객 · 해변·오름 같은 무료 개방지는 입장 통계가 없음`) + vsList(S, srch, vis, W7)
+            + note(onlyS.length ? `검색 Top ${N} 중 <b>${onlyS.map(esc).join(' · ')}</b>은(는) 입장객 Top ${N}에 없어요 — 무료 개방지인지, 실제 방문이 적은지 함께 봐야 해요` : '검색과 입장객 상위가 같아요')),
+          cell(5, H(`입장객이 늘어난 · 줄어든 곳`, SP, '기간 첫해 계절 입장객 3천 명 이상 · 두 해 모두 있는 곳') + (one || !chg.length ? note('기간이 1년이라 비교하지 않아요') : dbars(chg, { w: W5, h: chg.length * 26 + 10 }).replace(/%p</g, '%<'))
+            + `<div class="sk-stats">${stat(`전체 입장객`, one ? '-' : sgp(A.total_change_pct))}${stat(`외국인 입장객`, one || !Fo ? '-' : sgp(Fo.total_change_pct))}</div>`)
+        ]);
+      } else rows.push([cell(12, none('유료관광지 입장객 (한국관광 데이터랩)'))]);
+      // ③ 어느 지역 관심이 늘었나
       if (rc) {
         const it = [...rc.rising.slice(0, N), ...rc.falling.slice(0, N).reverse()].map(x => ({ label: x.region_name, v: x.change_pp, tip: `${x.region_name} · ${S}\n첫해 ${x.base_share_pct}% → 마지막 해 ${x.share_pct}%` }));
         const t = rc.top3_share_pct;
-        rows.push(sec('region', '관심이 늘어난 · 줄어든 지역', `${S} 관광지 검색을 읍면동으로 모으면, 어느 지역 관심이 커졌나? (기관 질문 Q7)`, [
-          cell(7, H(`어느 지역 관심이 늘었나? (Q7 · ${FL(S)})`, '%p · 이름을 누르면 지역 정보') + (it.length ? dbars(it, { w: W7, h: Math.max(140, it.length * 30) }) : note('기간이 1년이라 비교할 변화가 없어요'))),
-          cell(5, H('상위 3개 지역 쏠림', '제주 전체 검색 중 상위 3개 읍면동 몫') + `<div class="sk-rings">${ring(t.base, { size: 104, c: 'rgba(255,255,255,.7)', label: t.base + '%', sub: ONE(S) ? '' : String(F(S)) })}<span class="ar">→</span>${ring(t.recent, { size: 104, c: HEX[S], label: t.recent + '%', sub: String(L(S) || '') })}</div>`
-            + so(fa ? `관심이 줄어든 <b>${fa.region_name}</b>(${pp(fa.change_pp)})은 새 관광 소재·재방문 홍보 검토` : '줄어든 지역 없음', ri ? `늘어난 <b>${ri.region_name}</b>(${pp(ri.change_pp)})은 교통·주차 등 수용 여건 점검` : '늘어난 지역 없음', `상위 3개 지역 몫이 ${t.recent < t.base ? '줄어 관심이 조금 <b>분산</b>됐어요' : t.recent > t.base ? '커져 <b>더 쏠렸어요</b>' : '같아요'}`), 'box')
-        ]));
+        rows.push([
+          cell(7, H(`읍면동별 관심 변화 — ${S}`, '%p · 이름을 누르면 지역 정보', `제주 전체 검색 중 그 지역 몫 · ${FL(S)} · 기관 질문 Q7`) + (it.length ? dbars(it, { w: W7, h: Math.max(140, it.length * 28) }) : note('기간이 1년이라 비교할 변화가 없어요'))),
+          cell(5, H('상위 3개 지역 쏠림', ONE(S) ? '' : FL(S), '제주 전체 검색 중 상위 3개 읍면동 몫') + `<div class="sk-stats">${stat(ONE(S) ? '-' : String(F(S)), t.base, '%')}${stat(String(L(S) || ''), t.recent, '%')}</div>`
+            + so(`상위 3개 지역 몫이 ${t.recent < t.base ? `<b>${pp(t.recent - t.base)}</b> 줄어 관심이 조금 <b>분산</b>됐어요` : t.recent > t.base ? `<b>${pp(t.recent - t.base)}</b> 커져 <b>더 쏠렸어요</b>` : '같아요'}`))
+        ]);
       }
-      // 04 이 계절에만 뜨는 곳 · 유형
-      const ka = kindAvg(S);
-      rows.push(sec('kind', `${S}에만 뜨는 곳 · 관광지 유형`, `1년 평균보다 ${S}에 유독 많이 찾는 곳과, 어떤 유형을 찾나?`, [
-        cell(6, H(`★ ${S}에만 뜨는 곳`, '× = 1년 평균 대비 검색 비중', `${S} 검색 비중 ÷ 1년 평균 · 클수록 ${S}에 유독 많이 찾음`) + hrank(W.lift[S].slice(0, N).map(x => ({ name: x.name, sub: `${x.region} · ${x.kind}`, v: x.lift, vlab: `×${x.lift.toFixed(1)}`, c: kc(x.kind), rg: x.region, tip: `${x.name}\n${S} 검색 비중이 1년 평균의 ${x.lift.toFixed(1)}배` })), { w: W6, rowH: 46, nameW: 220, chipW: 0 })),
-        cell(6, H(`${S}에 어떤 유형을 찾나?`, `${PT} 평균`) + donut(W.kinds.map(k => ({ k, v: ka[k] || 0, c: kc(k) })), { w: W6, h: 220, center: [`${(Math.max(...W.kinds.map(k => ka[k] || 0))).toFixed(0)}%`, W.kinds.slice().sort((a, b) => (ka[b] || 0) - (ka[a] || 0))[0]] }) + note(moved.d == null ? '기간이 1년이라 유형 변화는 비교하지 않아요' : `가장 크게 변한 유형: <b>${moved.k}</b> ${pp(moved.d)} (${FL(S)})`))
-      ]));
-      // 05 연령대별
-      rows.push(sec('age', '연령대별 Top 3', `${S}에 연령대마다 가장 많이 찾는 곳은?`, [cell(12,
-        H(`연령대마다 어디를 찾나? — ${S}`, `${PT} 검색 수 기준`) + `<div class="sk-ages">${ages.map(a => `<div class="sk-age"><h4>${a}</h4><ol>${(W.by_age[S][a] || []).map((n, i) => `<li><i>${i + 1}</i>${esc(n)}</li>`).join('')}</ol></div>`).join('')}</div>`
-        + note(`${PT} 검색 수 기준 · 20대는 ${esc((W.by_age[S]['20대'] || [])[0] || '-')}, 60대 이상은 ${esc((W.by_age[S]['60대이상'] || [])[0] || '-')}을(를) 가장 많이 찾음 → 연령별 홍보 채널·코스를 나눠 볼 만해요`))]));
-      // 06 실제 입장객
-      const a = Q(...AT(S, '전체')), f = Q(...AT(S, '외국인')), A = a && a.seasons[S], Fo = f && f.seasons[S];
-      if (A && A.span) {
-        const sp2 = A.span, one = sp2[0] === sp2[1], SP = one ? `${sp2[0]}` : `${sp2[0]} → ${sp2[1]}`, tp = A.top[0];
-        const chg = [...A.rising.slice(0, 3), ...A.falling.slice(0, 3).filter(x => x.change_pct < 0).reverse()].map(x => ({ label: x.name.length > 7 ? x.name.slice(0, 7) + '…' : x.name, v: x.change_pct, tip: `${x.name}\n${man(x.first)} → ${man(x.last)} (${sgp(x.change_pct)})` }));
-        rows.push(sec('visit', '실제 입장객 (유료관광지)', '검색 말고 실제로 들어간 사람은 어디가 많고, 늘었나?', [
-          cell(5, H(`${S} 입장객 Top ${N}`, `${PT} · 그 계절 평균`) + hrank(A.top.map(r => ({ name: r.name, v: r.visitors, vlab: man(r.visitors), c: HEX[S], tip: `${r.name}\n${S} 평균 입장객 ${fmt(r.visitors)}명` })), { w: W5, rowH: 38, nameW: 150, chipW: 0 })
-            + (Fo && Fo.top.length ? note(`외국인 Top 3: ${Fo.top.slice(0, 3).map((r, i) => `${i + 1}. ${esc(r.name)} ${man(r.visitors)}`).join(' · ')}`) : '')),
-          cell(7, H(`${S} 입장객 추이`, '만 명 · 계절 색 = 분석 기간', '계절연도별 합계 · 보고한 관광지 수가 해마다 달라 흐름만 참고') + ybars(A.yearly, S, sp2, { w: W7, h: 200 })
-            + `<div class="sk-stats">${stat(`전체 ${SP}`, one ? '-' : sgp(A.total_change_pct))}${stat(`외국인 ${SP}`, one || !Fo ? '-' : sgp(Fo.total_change_pct))}</div>`),
-          cell(7, H(`입장객이 늘어난 · 줄어든 곳 (${SP})`, '%', '기간 첫해 계절 입장객 3천 명 이상 · 두 해 모두 있는 곳') + (one || !chg.length ? note('기간이 1년이라 비교하지 않아요') : dbars(chg.map(x => Object.assign(x, { label: x.label })), { w: W7, h: chg.length * 26 + 10 }).replace(/%p</g, '%<'))),
-          cell(5, so(`${S} 실제 입장객 1위 <b>${esc(tp.name)}</b> (계절 평균 ${man(tp.visitors)}) — 검색 1위 ${esc(t1.name)}와 ${W.top[S].slice(0, N).some(x => x.name === tp.name) ? '겹쳐요' : '달라요 → 검색 관심과 실제 방문을 함께 봐야 해요'}`,
-            one ? '기간을 2년 이상 고르면 늘어난·줄어든 곳을 비교해요' : `${SP} 입장객 <b>${sgp(A.total_change_pct)}</b>${Fo && Fo.total_change_pct != null ? ` (외국인 ${sgp(Fo.total_change_pct)})` : ''}`) + note(a.note), 'box')
-        ]));
-      } else {
-        rows.push(sec('visit', '실제 입장객 (유료관광지)', '검색 말고 실제로 들어간 사람은 어디가 많고, 늘었나?', [cell(12, none('유료관광지 입장객 (한국관광 데이터랩)'))]));
+      // ③-2 실제로 돈 쓴 지역 (BC카드 읍면동 매출 · 2026-12-21 최글라라) — 검색 관심도와 나란히
+      const cr = Q(...CR(S)), C = cr && cr.seasons[S];
+      if (C && C.top.length) {
+        const csp = C.span, cone = csp[0] === csp[1], CSP = cone ? `${csp[0]}` : `${csp[0]} → ${csp[1]}`;
+        const t1c = C.top.find(x => !x.is_airport) || C.top[0];
+        const ranked = C.regions.filter(x => x.search_rank && !x.is_airport);
+        const hid = ranked.filter(x => x.gap > 0).sort((a, b) => b.gap - a.gap).slice(0, 3);     // 관심보다 돈을 더 씀
+        const low = ranked.filter(x => x.gap < 0).sort((a, b) => a.gap - b.gap).slice(0, 3);     // 관심보다 돈을 덜 씀
+        const grow = r => ({ icon: r.gap > 0 ? 'wallet' : 'map', name: rgCell(r.region_name), sub: r.main_industry ? `${esc(r.main_industry)} ${r.main_industry_pct}%` : '',
+          cells: [`${r.rank}위`, `${r.search_rank}위`, `<span style="color:${r.gap > 0 ? '#ffd0c2' : '#cde9ff'}">${r.gap > 0 ? '+' : ''}${r.gap}</span>`] });
+        rows.push([
+          cell(5, H(`${S} 관광객이 돈 쓴 지역 Top ${N}`, `${PT} · 계절 평균`, 'BC카드 내국인 관광객 매출 · 지역 자료에는 외국인 없음')
+            + big(`${fmt(Math.round(t1c.sales_eok))}억`, `${esc(t1c.region_name)} · 공항 빼고 1위`)
+            + hrank(C.top.map(x => ({ name: x.region_name + (x.is_airport ? ' (공항)' : ''), sub: `${x.main_industry} ${x.main_industry_pct}%`, v: x.sales_eok, vlab: `${fmt(Math.round(x.sales_eok))}억`,
+              c: x.is_airport ? 'rgba(255,255,255,.45)' : HEX[S], rg: x.region_name, tip: `${x.region_name}\n${S} 관광객 카드 매출 ${fmt(x.sales_eok)}억 원 (계절 평균)\n제주 전체의 ${x.share_pct}%${x.is_airport ? '\n제주국제공항이 있어 공항 소비 포함' : ''}` })), { w: W5, rowH: 40, nameW: 170, chipW: 0 })
+            + band(C.industries.slice(0, 3).map(x => [`${x.share_pct}%`, x.industry]))),
+          cell(7, H('관심(검색) 순위 vs 실제 소비(카드) 순위', `${PT}`, '차이 = 검색 순위 − 카드 순위 · + 면 관심보다 돈을 더 씀 · 검색 Top 30 관광지가 있는 지역만')
+            + (hid.length || low.length ? itable(['지역', '카드', '검색', '차이'], [...hid, ...low].map(grow)) : note('비교할 지역이 없어요'))
+            + so(hid[0] ? `<b>${esc(hid[0].region_name)}</b>은 검색 ${hid[0].search_rank}위인데 카드 ${hid[0].rank}위 → 머무는 곳(${esc(hid[0].main_industry)})이라 관광지 홍보보다 체류 상품과 묶기` : '관심보다 돈을 더 쓰는 지역 없음',
+              low[0] ? `<b>${esc(low[0].region_name)}</b>은 검색 ${low[0].search_rank}위인데 카드 ${low[0].rank}위 → 보러는 오지만 돈은 안 씀 → 주변 식당·상점 연계 검토` : '관심보다 돈을 덜 쓰는 지역 없음',
+              cone || C.total_change_pct == null ? `${S} 관광객 카드 매출 계절 평균 ${fmt(Math.round(C.total_eok))}억 원` : `${S} 관광객 카드 매출 ${CSP} <b>${sgp(C.total_change_pct)}</b>`))
+        ]);
       }
-      // 07 날씨 × 유형 (Q12)
+      // ④ 이 계절의 특징
+      const ka = kindAvg(S), ks = W.kinds.map((k, i) => ({ k, v: ka[k] || 0, c: KC[i] })).sort((x, y) => y.v - x.v);
+      rows.push([
+        cell(6, H(`${S}에만 뜨는 곳`, '× = 1년 평균 대비', `${S} 검색 비중 ÷ 1년 평균 · 클수록 ${S}에 유독 많이 찾음`) + hrank(W.lift[S].slice(0, N).map(x => ({ name: x.name, sub: `${x.region} · ${x.kind}`, v: x.lift, vlab: `×${x.lift.toFixed(1)}`, c: HEX[S], rg: x.region, tip: `${x.name}\n${S} 검색 비중이 1년 평균의 ${x.lift.toFixed(1)}배` })), { w: W6, rowH: 46, nameW: 200, chipW: 0 })),
+        cell(6, H(`${S}에 어떤 유형을 찾나?`, '많은 순', `${PT} 평균 · 검색 수 기준 비중`) + hrank(ks.map(x => ({ name: x.k, v: x.v, vlab: `${x.v.toFixed(0)}%`, c: x.c, tip: `${x.k} ${x.v.toFixed(1)}%` })), { w: W6, rowH: 40, nameW: 110, chipW: 0 })
+          + note(moved.d == null ? '기간이 1년이라 유형 변화는 비교하지 않아요' : `가장 크게 변한 유형: <b>${moved.k}</b> ${pp(moved.d)} (${FL(S)})`))
+      ]);
+      // ⑤ 누가 어디를
+      rows.push([cell(12, H(`연령대마다 어디를 찾나? — ${S}`, `${PT} 검색 수 기준 Top 3`) + `<div class="sk-ages">${ages.map(ag => `<div class="sk-age"><h4>${ag}</h4><ol>${(W.by_age[S][ag] || []).map((n, i) => `<li><i>${i + 1}</i>${esc(n)}</li>`).join('')}</ol></div>`).join('')}</div>`)]);
+      // ⑥ 날씨 · 4계절 비교 (계절 버튼과 무관)
       const k = Q('/api/season/weather-kind', { weather: st.wkm });
       if (k) {
         const MMk = { avg_temp_c: '기온', rain_mm: '강수량', max_gust_ms: '순간풍속' };
         const xl = k.months.map((m, i) => [`${m}월`, `${k.monthly_weather[i]}${k.unit}`]);
-        const real = x => x.r_dev != null && Math.abs(x.r_dev) >= 0.2 && (x.r_dev > 0) === (x.per_step_pp > 0) && Math.abs(x.per_step_pp) > 0.5;
-        const pos = k.kinds.filter(x => real(x) && x.per_step_pp > 0).map(x => x.kind), neg = k.kinds.filter(x => real(x) && x.per_step_pp < 0).map(x => x.kind);
-        rows.push(sec('q12', '날씨 × 관광지 유형', '날씨에 따라 찾는 관광지 유형이 바뀌나? (기관 질문 Q12 · 4계절 공통)', [
-          cell(7, H('날씨에 따라 찾는 유형이 바뀌나? (Q12)', `<span class="sk-chips">${Object.entries(MMk).map(([v, n]) => `<button type="button" data-skwk="${v}" class="${v === st.wkm ? 'on' : ''}">${n}</button>`).join('')}</span>`, `제주 관측소 4곳 평균 · 코로나 제외 ${k.n_months}개월의 1~12월 평균`)
+        rows.push([
+          cell(7, H('날씨에 따라 찾는 유형이 바뀌나?', `<span class="sk-chips">${Object.entries(MMk).map(([v, n]) => `<button type="button" data-skwk="${v}" class="${v === st.wkm ? 'on' : ''}">${n}</button>`).join('')}</span>`, `제주 관측소 4곳 평균 · 코로나 제외 ${k.n_months}개월의 1~12월 평균 · 기관 질문 Q12 · 계절 버튼과 무관`)
             + mlines(k.kinds.map(x => ({ key: x.kind, c: kc(x.kind), vals: x.monthly_share_pct })), xl, { w: W7, h: 260 })),
-          cell(5, H(`${k.label} ${k.step}${k.unit} 오를 때 검색 비중`, '%p · 계절 효과 뺀 뒤') + dbars(k.kinds.map(x => ({ label: x.kind, v: x.per_step_pp, tip: `${k.label} ${k.step}${k.unit} 오를 때 ${x.kind} ${x.per_step_pp}%p\n계절 효과 뺀 r ${x.r_dev ?? '-'}` })).sort((a, b) => b.v - a.v), { w: W5, h: k.kinds.length * 30 + 10 })
-            + so(pos.length || neg.length ? `계절 효과를 빼도 ${[pos.length && `${k.label}이 높을수록 <b>${pos.join('·')}</b>`, neg.length && `낮을수록 <b>${neg.join('·')}</b>`].filter(Boolean).join(', ')} 검색 비중이 커요 → 예보에 맞춰 홍보 소재·추천 코스 변경` : `계절 효과를 빼면 ${k.label}과 뚜렷하게 같이 움직이는 유형이 없어요`), 'box')
-        ]));
+          cell(5, H(`${k.label} ${k.step}${k.unit} 오를 때 검색 비중`, '%p · 계절 효과 뺀 뒤') + dbars(k.kinds.map(x => ({ label: x.kind, v: x.per_step_pp, tip: `${k.label} ${k.step}${k.unit} 오를 때 ${x.kind} ${x.per_step_pp}%p\n계절 효과 뺀 r ${x.r_dev ?? '-'}` })).sort((p, q) => q.v - p.v), { w: W5, h: k.kinds.length * 30 + 10 }))
+        ]);
       }
-      // 08 4계절 한눈에
       const avg = Object.fromEntries(SS.map(s => [s, kindAvg(s)]));
-      const peak = W.kinds.slice(0, 5).map(kk => ({ k: kk, s: SS.slice().sort((a, b) => avg[b][kk] - avg[a][kk])[0] }));
-      rows.push(sec('all', '4계절 한눈에', '계절마다 찾는 곳과 유형은 어떻게 다른가?', [
-        cell(6, H('계절별 관광지 유형 비중', `${PT} 평균`) + legendK() + stack(SS.map(s => ({ label: s, v: avg[s] })), W.kinds, KC, { w: W6, h: 150, tipOf: (c, kk, v) => `${c.label} · ${kk}\n${v.toFixed(1)}%` })
+      const peak = W.kinds.slice(0, 5).map(kk => ({ k: kk, s: SS.slice().sort((p, q) => avg[q][kk] - avg[p][kk])[0] }));
+      rows.push([
+        cell(6, H('계절별 관광지 유형 비중', `${PT} 평균 · 계절 버튼과 무관`) + legendK() + stack(SS.map(s => ({ label: s, v: avg[s] })), W.kinds, KC, { w: W6, h: 170, tipOf: (c, kk, v) => `${c.label} · ${kk}\n${v.toFixed(1)}%` })
           + note(`유형별로 가장 강한 계절: ${peak.map(x => `${x.k} → <b>${x.s}</b>`).join(' · ')}`)),
-        cell(6, H('계절별 Top 3 · ★ 그 계절에만 뜨는 곳', '') + `<div class="sk-cols">${SS.map(s => `<div><h4 style="color:${HEX[s]}">${s}</h4><div class="sk-age"><ol>${W.top[s].slice(0, 3).map((x, i) => `<li><i>${i + 1}</i>${esc(x.name)}</li>`).join('')}<li><i style="border-color:${HEX[s]};color:${HEX[s]}">★</i>${esc(W.lift[s][0].name)}</li></ol></div></div>`).join('')}</div>`, 'box')
-      ]));
-      rows.push(sec('ai', 'AI 인사이트', '숫자로 만든 자동 요약 (AI 해설은 팀 토큰 규칙을 정한 뒤 연결)', [cell(12, auto(`어디 가나 — ${S}`, [
-        `${S} 검색 1~3위: ${W.top[S].slice(0, 3).map(x => esc(x.name)).join(', ')}`,
-        `${S}에만 뜨는 곳: ${W.lift[S].slice(0, 3).map(x => `${esc(x.name)}(×${x.lift.toFixed(1)})`).join(', ')}`,
-        ri ? `관심이 가장 늘어난 지역 ${ri.region_name}(${pp(ri.change_pp)}), 줄어든 지역 ${fa ? fa.region_name + '(' + pp(fa.change_pp) + ')' : '-'}` : '지역 변화 비교 없음']))]));
+        cell(6, H('계절별 Top 3 · ★ 그 계절에만 뜨는 곳', '') + `<div class="sk-cols">${SS.map(s => `<div><h4 style="color:${HEX[s]}">${s}</h4><div class="sk-age"><ol>${W.top[s].slice(0, 3).map((x, i) => `<li><i>${i + 1}</i>${esc(x.name)}</li>`).join('')}<li><i style="border-color:${HEX[s]};color:${HEX[s]}">★</i>${esc(W.lift[s][0].name)}</li></ol></div></div>`).join('')}</div>`)
+      ]);
+      // ⑦ 그래서 무엇을 할까
+      const todo = [
+        ['홍보 소재', `${S}에만 뜨는 <b>${W.lift[S].slice(0, 2).map(x => esc(x.name)).join('·')}</b>을(를) 계절 홍보·안내 지도에${newIn.length ? ` · 새로 Top ${N}에 든 <b>${esc(newIn[0].name)}</b>` : ''}`],
+        ['관심 vs 실제', A && A.top.length ? (() => { const on = W.top[S].slice(0, N).filter(x => !A.top.some(r => r.name === x.name)).map(x => x.name); return on.length ? `검색은 많은데 입장객 Top ${N}엔 없는 <b>${on.slice(0, 2).map(esc).join('·')}</b> — 무료 개방지인지 확인 후 방문 수 자료 보강` : '검색과 실제 방문 상위가 같아요'; })() : '입장객 자료 없음'],
+        ['수용 여건', ri ? `관심이 늘어난 <b>${ri.region_name}</b>(${pp(ri.change_pp)}) — 교통·주차 점검${fa ? ` / 줄어든 <b>${fa.region_name}</b>은 새 소재 검토` : ''}` : '-'],
+        ['날씨 대응', '기온이 오를수록 <b>해변</b> 검색 비중이 커지고 비 오는 달엔 <b>문화·체험</b>이 늘어요 — 예보에 맞춰 추천 코스 바꾸기']
+      ];
+      rows.push([cell(12, H('그래서 무엇을 할까', `${S} 기준`) + `<div class="sk-todo">${todo.map(([h, t]) => `<div><h4>${h}</h4><p>${t}</p></div>`).join('')}</div>` + note('AI 해설 자리 — 팀 토큰 규칙을 정한 뒤 연결'))]);
       return { kpis, rows, meta: '아래로 스크롤하면 자세한 분석 · 검색 수 = 관심도 (실제 방문객 아님)' };
     }
+    if (!document.getElementById('sk-todo-css')) {
+      const st2 = document.createElement('style'); st2.id = 'sk-todo-css';
+      st2.textContent = `.sk-todo{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:calc(16*var(--u))}
+        .sk-todo>div{border-top:1px solid rgba(255,255,255,.25);padding-top:calc(8*var(--u))}
+        .sk-todo h4{margin:0 0 calc(4*var(--u));font-size:calc(13*var(--u));color:var(--accent)}
+        .sk-todo p{margin:0;font-size:calc(12.5*var(--u));line-height:1.5;color:rgba(255,255,255,.9)}
+        .sk-todo b{color:#fff}
+        .sk-more summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:calc(8*var(--u));font-size:calc(13.5*var(--u));font-weight:600;padding:calc(4*var(--u)) 0}
+        .sk-more summary::-webkit-details-marker{display:none}
+        .sk-more summary::before{content:"";width:calc(7*var(--u));height:calc(7*var(--u));border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg);transition:transform .2s}
+        .sk-more[open] summary::before{transform:rotate(45deg)}
+        .sk-more summary:focus-visible{outline:2px solid #fff;outline-offset:2px;border-radius:6px}
+        .sk-more svg.ch{margin-top:calc(8*var(--u))}
+        @media (max-width:860px){.sk-todo{grid-template-columns:1fr 1fr}}`;
+      document.head.appendChild(st2);
+    }
+
     const stat = (l, n, u = '') => `<div class="sk-stat"><div class="l">${l}</div><div class="n">${n}${u ? `<small>${u}</small>` : ''}</div></div>`;
 
     /* ── 지역 살펴보기 (읍면 이름을 누르면 오른쪽에 열림) ── */
@@ -280,6 +389,7 @@
       else if (e.target.closest('[data-skclose]') || (openRg && !e.target.closest('.sk-drawer') && e.target.closest('.panel'))) closeRg();
       else if (mp) { st.mapAll = mp.dataset.skmap === '1'; SK.redraw(); }
       else if (wk) { st.wkm = wk.dataset.skwk; SK.redraw(); }
+      else if (e.target.closest('[data-skly]')) { const k = e.target.closest('[data-skly]').dataset.skly; LY[k] = !LY[k]; SK.redraw(); }
     });
 
     SK.page('where', {
@@ -292,5 +402,7 @@
         return page(S, M);
       }
     });
+    // 2026-12-21 질문창 연결 (JejuSearch 가 있는 화면에서만) · AI 에는 집계값만 감 · /api/season/insight/where
+    if (window.JejuSearch) JejuSearch.use({ path: '/api/season/insight/where', params: function (q, season) { return { question: q, season: season }; } });
   }
 })();

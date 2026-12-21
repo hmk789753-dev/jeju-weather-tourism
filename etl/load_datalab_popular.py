@@ -85,7 +85,7 @@ def read_all():
         elif qid in PAID:
             vt, cnt = PAID[qid]
             for r in rows:
-                if r.get(cnt) in (None, ''):
+                if str(r.get(cnt) or '').strip() in ('', '-'):   # 데이터랩은 집계 안 된 달을 '-' 로 줌 → 빈 값과 같이 건너뜀
                     continue
                 k = (ym(r['BASE_YM']), vt, r['TAR_ID'].strip())
                 v = int(float(r[cnt]))

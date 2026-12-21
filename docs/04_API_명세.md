@@ -224,6 +224,15 @@
 | 요청 파라미터 | `industry_name`(선택: 음식점업·소매업·숙박업·예술스포츠여가업·기타서비스업), `start`, `end` |
 | 사용 테이블 | `bccard_industry_spending_monthly` |
 
+### 외국인 카드 소비: 카드 발급 국가별 (계절별)
+| 항목 | 내용 |
+|---|---|
+| 담당 | 김경철 |
+| Method / URL | `GET /api/spending/season/country` |
+| 설명 | 계절마다 외국인 카드 소비 중 나라별 비중(`share_pct`), 결제 1건 평균 금액(`per_use_krw`), 그 나라 소비의 업종 구성(`industry_share_pct`, 5개 업종). '기타'는 '그 외 나라'. 국가는 국적이 아니라 **카드 발급 국가**이고 간편결제(알리페이 등)가 빠져 있어 입도객으로 나눈 1인당 소비로 쓰지 않음. 데이터랩과 달리 2026.3 외국인 소비 급등이 없음(2026.2→3월 +10%). 2020년부터 |
+| 요청 파라미터 | `start`, `end` (계절 단위: 3·6·9·12월 ~ 2·5·8·11월) |
+| 사용 테이블 | `ijto_foreign_spending_country_monthly` |
+
 ### 1인당 관광 소비
 | 항목 | 내용 |
 |---|---|
@@ -272,12 +281,24 @@
 | 요청 파라미터 | 없음 |
 | 사용 테이블 | `ijto_cruise_foreign_country_monthly`, `visitor_island_monthly`, `datalab_tour_spending_industry_monthly` |
 
+### 크루즈 자세히 (누게 오맨 크루즈 줄)
+| 항목 | 내용 |
+|---|---|
+| 담당 | 김경철 |
+| Method / URL | `GET /api/visitors/season/cruise/detail` |
+| 설명 | 고른 기간 중 크루즈 자료(2024-01~)와 입도객 자료가 둘 다 있는 달만 씀. `months` = 월별 외국인 입도객·크루즈 외국인 승객, `all_months` = 기간과 상관없이 2024-01~ 전체의 같은 값(화면 그래프는 이것으로 2024~ 전체를 그리고 고른 계절만 띠로 강조), `countries` = 나라별 입도객 중 크루즈 비중('기타' → '그 외 나라'), `top_ships` = 승객 상위 5척과 크루즈 승객 중 비중, `ship_count`·`ship_passengers` = 입항한 배 수·전체 승객. 선박 이름은 대문자·공백을 없앤 이름으로 묶고, 이름이 바뀐 배(MEDITERRANEA → Adora Mediterranea, Millennium → Celebrity Millennium)는 합침 |
+| 요청 파라미터 | `start`, `end` (YYYY-MM, 계절 단위·최소 1년, 기본 2023-03 ~ 2026-02) |
+| 응답 예시 | `{"data_start": "2024-12", "data_end": "2025-11", "months": [{"year_month": "2024-12", "foreign_visitors": 108954, "cruise_passengers": 23336}, ...], "all_months": [{"year_month": "2024-01", ...}, ...], "countries": [{"country": "중국", "cruise_passengers": 593302, "foreign_visitors": 1589696, "cruise_share_pct": 37.3}, ...], "ship_count": 38, "top_ships": [{"ship_name": "Adora Magic City", "passengers": 298770, "months": 11, "share_pct": ...}, ...]}` |
+| 오류 | 기간에 크루즈 자료가 없으면 404 (2024년 전) |
+| 주의 | 크루즈 승객이 외국인 입도객에 포함된 것으로 보고 비중을 냄 (나라·달 368칸 중 366칸에서 크루즈 ≤ 입도객, 원천 정의 문서로는 미확인). 둘 다 연인원(들어온 횟수), 크루즈는 입항 월 기준 |
+| 사용 테이블 | `ijto_cruise_foreign_country_monthly`, `ijto_cruise_ship_monthly`, `ijto_foreign_visitor_country_monthly`, `visitor_island_monthly` |
+
 ### 계절 AI 인사이트
 | 항목 | 내용 |
 |---|---|
 | 담당 | 김경철 |
 | Method / URL | `GET /api/insights/season` |
-| 설명 | 선택한 계절의 집계값을 숫자 요약(`facts`)으로 만들어 교육용 AI 서버에 해설을 요청. `who`는 누게 오맨 화면과 같은 기준·순서(① 국적 최근 완료 계절 vs 전년 같은 계절·출발 권역 비중 ② 전년 대비·2018년 이후 월별 추이·코로나 기간 최저 ③ 방문 목적·여행 형태·연령 비중), `what`은 계절 지수·소비 분해. 원본 행은 보내지 않음. 호출·응답 정리는 팀 공통 `ai_client`·`insights.answer` 재사용 |
+| 설명 | 선택한 계절의 집계값을 숫자 요약(`facts`)으로 만들어 교육용 AI 서버에 해설을 요청. `who`는 누게 오맨 화면과 같은 기준·순서(① 국적 최근 완료 계절 vs 전년 같은 계절·출발 권역 비중 ② 전년 대비·2018년 이후 월별 추이·코로나 기간 최저 ③ 방문 목적·여행 형태·연령 비중), `what`은 뭐에 쓰젠 화면과 같은 기준·순서(① 최근 완료 계절 하루 평균 관광 소비·전년 대비·월별 추이 ② 업종별 소비 비중 ③ 전년→최근 계절 소비 변화를 입도객·1인당·물가로 분해 ④ BC카드 관광객 vs 도민 계절 쏠림), 기본 기간(최근 3년) 안에서 계산해 2026.3 외국인 집계 변화 뒤 자료는 들어가지 않음. 원본 행은 보내지 않음. 호출·응답 정리는 팀 공통 `ai_client`·`insights.answer` 재사용 |
 | 요청 파라미터 | `tab`(who·what), `season`(봄·여름·가을·겨울), `question`(선택, 200자 이내), `preview`(true 면 AI 없이 근거 숫자와 프롬프트만) |
 | 응답 | 공통 인사이트 형식(`topic`, `params`, `data`, `prompt`, `result{summary, risks, actions, parsed}`, `is_mock`) + `facts`(AI에게 보낸 근거 숫자 줄) |
 | 오류 | `.env`의 `AI_TEAM_TOKEN`이 비면 503, AI 서버 연결 실패·토큰 오류는 502 |
@@ -746,15 +767,16 @@
 | API | 설명 | 요청 파라미터 | 사용 테이블 |
 |---|---|---|---|
 | `GET /api/season/summary` | 계절연도 × 계절 요약: `per_day`, `foreign_pct`, `share_pct`(그해 네 계절 중 비중, 진행 중인 해는 `null`), `vs_prev_pct`, `vs_2019_pct`, `is_partial` | `season` | `visitor_island_monthly` |
-| `GET /api/season/when` | '언제 오나' 화면: 월별 입도객(2017-12 ~ 2026-10), 계절 요약, 요일 지수(코로나 제외, 평균 = 100), 최근 3년 계절 날씨, 코로나 전·코로나·회복기 1일 평균 | `season` | `visitor_island_monthly`, `visitor_island_daily`, `weather_station_monthly` |
+| `GET /api/season/when` | '언제 오나' 화면: 월별 입도객(2017-12 ~ 2026-10), 계절 요약, 요일 지수(코로나 제외, 평균 = 100), 최근 3년 계절 날씨, 코로나 전·코로나·회복기 1일 평균. `start`·`end`를 주면 recent·요일 지수·날씨가 그 기간 기준 (2026-12-21) | `season`, `start`, `end` | `visitor_island_monthly`, `visitor_island_daily`, `weather_station_monthly` |
 | `GET /api/season/where` | '어디 가나' 화면: 계절 검색 Top 10(기간 합계), 계절 특화도(`lift` = 그 계절 검색 비중 ÷ 1년 평균 비중, 4계절 합계 상위 60곳), 연령대별 Top 3, 관광지 유형 비중, 순위 변화, 읍면동 비중(`region.recent`·`pre`, 기간 첫해·마지막 해 `first`·`last`), 기간 안 석 달이 다 있는 계절연도 `span`, 첫해 순위 `rank_first`, 관광지 좌표 | `season`, `start`, `end` | `popular_spot_monthly`, `popular_spot`, `visitjeju_place`, `dim_month` |
 | `GET /api/season/region` | 지도에서 고른 읍면동: 제주 전체 검색 중 비중(기간 vs 2019), 그 계절 인기 관광지 8곳, 유형 비중, 기간 안 그 계절 평균기온·월 강수량 | `region_name`(필수), `season`, `start`, `end` | 위 + `dim_region`, `marine_region_coastal_type`, `weather_region_monthly` |
-| `GET /api/season/insight` | 'AI 인사이트 생성' 버튼: 화면과 같은 집계값만 프롬프트에 넣어 교육용 AI 서버 호출. 응답 모양은 위 AI 인사이트와 같음 | `tab`(`when` \| `where`), `season`, `preview` | 위와 같음 |
+| `GET /api/season/insight` · `/insight/when` · `/insight/where` | **언제 왐서·어디 감나 질문 API (2026-12-21 넓힘):** 화면과 같은 집계값만 숫자 요약(`facts`)으로 만들어 교육용 AI 서버에 보냄(원본 행 X). `question`을 주면 그 질문에 답함. 응답 `{ result: { summary, risks, actions, parsed, truncated }, is_mock, facts, prompt, data }` (누게 오맨·뭐에 쓰젠의 `/api/insights/season`과 같은 모양). when = 하루 평균·전년 대비·외국인 비중·회복률·달별·요일·날씨 나쁜 날·비수기 깊이, where = 검색 Top·계절 특화·유형·연령·지역 관심 변화·유료관광지 입장객·BC카드 소비 지역·검색 vs 소비 순위 | `question`(선택, 200자), `season`(봄·여름·가을·겨울·전체 또는 spring…), `start`, `end`, `preview`, (`/insight`만 `tab`) | 위 화면 API와 같음 |
 | `GET /api/season/offpeak` | **Q1 비수기가 깊어지나:** 연도별 가장 붐비는 달 ÷ 가장 한산한 달(`peak_low_ratio`), `winter_share_pct`, 2019 대비 `ratio_change` | `visitor_type`, `start_year`, `end_year` | `visitor_island_monthly` |
 | `GET /api/season/recovery` | **Q2 회복률:** 계절별 최근 완전한 계절의 1일 평균 ÷ 2019 같은 계절(`recovery_pct`, 2019 = 100), `series`, 가장 느린 계절 `slowest` | `season`, `visitor_type` | `visitor_island_monthly` |
 | `GET /api/season/region-change` | **Q7 관심이 늘어난·줄어든 지역:** 읍면동 검색 비중 변화 `change_pp`, `rising`·`falling`, 상위 3개 지역 비중. `compare=코로나 전`(기본) = 2019(겨울 2018) → 기간, `compare=기간 처음` = 기간 첫해 → 마지막 해(쓴 연도 `span`) | `season`, `limit`(기본 5), `start`, `end`, `compare` | `popular_spot_monthly`, `dim_month` |
 | `GET /api/season/spots` | **Q9 계절마다 뜨는 관광지:** 기간 검색 Top + 계절 특화도 `lift`, 2019(겨울 2018) 순위 `rank_2019`, `is_new` | `season`, `age_group`, `limit`(기본 10), `start`, `end` | `popular_spot_monthly` |
 | `GET /api/season/attractions` | **유료관광지 실제 입장객 (2018~, 한국관광 데이터랩):** 계절연도별 합계 `yearly`(코로나 구간 `is_covid`), 기간 계절 평균 Top `top`, 기간 첫해 → 마지막 해 `rising`·`falling`(첫해 3천 명 이상), 두 해 모두 있는 곳 합계 변화 `total_change_pct`, 쓴 연도 `span` | `season`, `visitor_type`, `limit`(기본 5), `start`, `end` | `datalab_paid_attraction_monthly` (적재 전이면 `503`) |
+| `GET /api/season/card-region` | **실제 소비 지역 (BC카드 읍면동 매출, 2020~):** 기간 계절 평균 매출 Top `top`(억 원·비중·주 업종, 공항 `is_airport`), 같은 계절연도 검색 비중 순위 `search_rank`와 차이 `gap`(검색 순위 − 카드 순위, +면 관심보다 돈을 더 씀), 첫해 → 마지막 해 `rising`·`falling`(첫해 10억 원 이상), 업종 비중 `industries`, 계절연도별 합계 `yearly` (2026-12-21 추가) | `season`, `consumer_type`(내국인 관광객·도민), `limit`(기본 5), `start`, `end` | `card_region_industry_sales`, `popular_spot_monthly` |
 | `GET /api/season/weather-impact` | **Q11 날씨 충격:** 비(1mm↑)·큰비(30mm↑)·강풍(20m/s↑)·폭염(33℃↑) 날 입도객이 같은 연·월·요일 평균보다 몇 % (`vs_expected_pct`). 코로나 구간 제외, 관측소 4곳 | `season`, `visitor_type` | `visitor_island_daily`, `weather_station_daily` |
 | `GET /api/season/weather-kind` | **Q12 날씨 × 관광지 유형:** 12개월 날씨와 유형별 검색 비중, 한 단계 오를 때 변화 `per_step_pp`, 계절 패턴 `r_season`, 계절 효과 뺀 `r_dev`, 설명 `summary` | `weather`(`avg_temp_c`·`rain_mm`·`max_gust_ms`), `age_group` | `weather_station_monthly`, `popular_spot_monthly` |
 
@@ -777,6 +799,41 @@
 - 언제 오나 쪽(`summary`·`recovery`)의 코로나 전 비교 기준은 **봄·여름·가을 2019, 겨울 2018 겨울**(2019 겨울 = 2019.12~2020.02에 코로나 시작이 섞여서). `vs_2019_pct` 이름은 그대로지만 겨울 값은 2018 겨울 기준. `offpeak`은 달력 연도 2019, `recovery`는 계절마다 `base_season_year`를 함께 줌. 설계 근거: `docs/members/최글라라/계절대시보드_v3_설계.md`
 - `weather-kind`의 `r_dev`가 0에 가깝거나 `r_season`과 방향이 반대면 날씨보다 계절(휴가철)이 겹친 결과로 봄
 - 없는 읍면동은 `404`, AI 토큰이 없으면 `/insight`가 `503` (위 AI 인사이트 오류표와 같음)
+
+## 예측 (홍미경)
+
+### 다음 달 입도객 예측
+| 항목 | 내용 |
+|---|---|
+| 담당 | 홍미경 (`backend/app/routers/forecast.py`, 테스트 `backend/tests/test_forecast.py`) |
+| Method / URL | `GET /api/forecast/visitors` |
+| 설명 | DB 마지막 달(`base_month`)의 **다음 달**(`target_month`) 입도객을 전체·내국인·외국인으로 예측. 부를 때마다 DB 최신 자료로 다시 계산 → 새 달이 적재되면 예측도 자동으로 한 달 앞으로 |
+| 요청 파라미터 | 없음 |
+| 사용 테이블 | `visitor_island_monthly` |
+
+```json
+// GET /api/forecast/visitors (items 중 하나, backtest는 12개 중 하나만)
+{ "base_month": "2026-10", "target_month": "2026-11",
+  "items": [{ "visitor_type": "전체", "method": "Holt-Winters 시계열 모델",
+              "predicted": 1130000, "low": 1061000, "high": 1198000, "band_pct": 6.1,
+              "backtest_mape_pct": 4.4, "last_year_actual": 1204000,
+              "backtest": [{ "year_month": "2026-10", "actual": 1260000, "predicted": 1252000, "error_pct": -0.7 }] }],
+  "note": "통계로 계산한 예측값입니다. 실제 자료가 아닙니다. ..." }
+```
+- **방법 고른 근거 (2026-12-21 시험):** 2025-11 ~ 2026-10 12개월을 한 달씩 그 전 자료만 보고 예측해 실제와 비교한 평균 오차
+
+  | 방법 | 전체 | 내국인 | 외국인 |
+  |---|---|---|---|
+  | 작년 같은 달 그대로 | 8.6% | 9.6% | 14.6% |
+  | **작년 같은 달 × 최근 3개월 증가율** | 6.8% | **7.7%** | **7.4%** |
+  | 작년 같은 달 × 최근 12개월 증가율 | 12.3% | 13.6% | 8.2% |
+  | **Holt-Winters** (2023-01부터 학습) | **4.4%** | 7.1% | 22.9% |
+
+  → 전체는 Holt-Winters, 내국인·외국인은 '작년 같은 달 × 최근 3개월 증가율'. 외국인은 단체관광 회복처럼 흐름이 갑자기 바뀌어 Holt-Winters가 크게 틀림(최대 69%)
+- 2월 일수 차이를 없애려고 하루 평균으로 계산한 뒤 그 달 일수를 곱함. Holt-Winters는 코로나 기간을 빼려고 2023-01부터 학습
+- `low`~`high` = 최근 12개월 시험 오차의 80%가 들어가는 폭 ("10번 중 8번은 이 안")
+- 외부 라이브러리 없이 Python 기본 기능만 사용. 자료가 부족하면 `503`
+- 화면에는 반드시 **'예측'** 표시와 함께 실제 값과 구분해서 보여 줄 것
 
 ## 양식
 

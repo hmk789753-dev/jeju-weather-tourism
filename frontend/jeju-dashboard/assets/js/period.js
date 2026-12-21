@@ -78,7 +78,12 @@ window.JejuPeriod = (function () {
   var cur = function () { return range || DEFAULT; };
 
   function monthLabel(r) { return dot(r.start) + ' – ' + dot(r.end > DATA_LAST ? DATA_LAST : r.end); }
-  function yearLabel(r) { var a = seasonYear(r.start), b = seasonYear(r.end); return a === b ? a + '년' : a + ' – ' + b + '년'; }
+  function yearLabel(r) {
+    var a = seasonYear(r.start), b = seasonYear(r.end);
+    // 마지막 해만 고르면 1년을 채우려고 앞 해 겨울이 붙음(2025.12~2026.11) → 고른 해로 보여 주고 자료 끝 달을 알림
+    if (r.end === LAST && count(r.start, r.end) === 12 && M(r.start) !== 3) return b + '년 (자료 ' + M(DATA_LAST) + '월까지)';
+    return a === b ? a + '년' : a + ' – ' + b + '년';
+  }
   // 상단 버튼 글자
   function label() {
     if (MODE === 'year') return yearLabel(cur());
@@ -249,6 +254,7 @@ window.JejuPeriod = (function () {
     get range() { return range; },     // null = 기본(최근 3년), 아니면 { start: '2018-03', end: '2020-02' } (계산 기간)
     get picked() { return picked; },   // 일 단위 달력에서 고른 날짜 { a: '2025-07-08', b: '2026-01-20' } 또는 null
     DEFAULT: DEFAULT,
+    FIRST: FIRST, LAST: LAST,          // 고를 수 있는 전체 계산 기간 (2018-03 ~ 2026-11)
     mode: MODE,
     label: label,
     text: text,

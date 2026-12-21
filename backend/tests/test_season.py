@@ -156,11 +156,57 @@ def test_who_insight_matches_screen():
     """누게 오맨 AI 근거 = 화면 기준: 전년 대비 · 월별 추이 · 비중 % · 국적 최근 계절 vs 전년 (코로나 전 비교 없음)."""
     d = client.get("/api/insights/season", params={"tab": "who", "season": "겨울", "preview": "true"}).json()
     text = "\n".join(d["facts"])
-    assert "전년" in text and "2018년 같은 달" in text and "코로나 기간" in text
+    assert "전년" in text and "년 같은 달" in text and "기간 안 월 최고·최저" in text
     assert "(2024 " in text and "2025 겨울" in text and "비중(최근 3년, 큰 순)" in text  # 겨울 최근 완료 = 2025 겨울
     assert "코로나 전" not in text and "2019 대비" not in text and "지수" not in text
     assert [f[0] for f in d["facts"][1:]] == sorted(f[0] for f in d["facts"][1:])  # ①②③ 화면 순서
     assert "① 어디서 오나" in d["prompt"] and "코로나 전(2019) 대비 비율은 쓰지 마" in d["prompt"]
+
+
+def test_spending_country():
+    r = client.get("/api/spending/season/country", params={"start": "2025-03", "end": "2026-02"})
+    assert r.status_code == 200
+    d = r.json()
+    assert len(d["industries"]) == 5 and all(v == 3 for v in d["months_per_season"].values())
+    names = [i["country"] for i in d["items"]]
+    assert "중국" in names and "그 외 나라" in names and "기타" not in names
+    for s in ["봄", "여름", "가을", "겨울"]:
+        assert abs(sum(i["share_pct"][s] or 0 for i in d["items"]) - 100) < 0.5   # 나라 비중 합 = 100
+    cn = next(i for i in d["items"] if i["country"] == "중국")
+    assert abs(sum(v["여름"] for v in cn["industry_share_pct"].values()) - 100) < 0.5   # 업종 구성 합 = 100
+    assert cn["per_use_krw"]["여름"] > 0
+    assert client.get("/api/spending/season/country", params={"start": "2018-03", "end": "2019-02"}).status_code == 404  # 2020년부터
+
+
+def test_cruise_detail():
+    r = client.get("/api/visitors/season/cruise/detail", params={"start": "2024-12", "end": "2025-11"})
+    assert r.status_code == 200
+    d = r.json()
+    assert d["data_start"] == "2024-12" and d["data_end"] == "2025-11" and len(d["months"]) == 12
+    assert all(m["cruise_passengers"] <= m["foreign_visitors"] for m in d["months"])   # 크루즈 ⊂ 외국인 입도객
+    names = [c["country"] for c in d["countries"]]
+    assert names[0] == "중국" and "그 외 나라" in names and "기타" not in names
+    assert len(d["top_ships"]) == 5 and d["ship_count"] >= 5
+    assert d["top_ships"][0]["passengers"] >= d["top_ships"][1]["passengers"]
+    assert abs(sum(m["cruise_passengers"] for m in d["months"]) - sum(c["cruise_passengers"] for c in d["countries"])) < 5
+    # 크루즈 자료는 2024-01부터 → 그 전 기간은 404, 입도객 자료 뒤의 달(2026-11~)은 쓰지 않음
+    assert client.get("/api/visitors/season/cruise/detail", params={"start": "2018-03", "end": "2020-02"}).status_code == 404
+    late = client.get("/api/visitors/season/cruise/detail", params={"start": "2025-12", "end": "2026-11"}).json()
+    assert late["data_end"] <= "2026-10"
+    # all_months = 기간과 상관없이 2024-01~ 전체 (화면 그래프용) · months 는 그 안의 고른 기간
+    am = [m["year_month"] for m in d["all_months"]]
+    assert am[0] == "2024-01" and am[-1] <= "2026-10" and set(m["year_month"] for m in d["months"]) <= set(am)
+
+
+def test_what_insight_matches_screen():
+    """뭐에 쓰젠 AI 근거 = 화면 기준: 전년 대비 · 월별 소비 · 업종 비중 % · 나라별 · 소비 분해 전년→최근 (도민 비교·코로나 전 비교 없음)."""
+    d = client.get("/api/insights/season", params={"tab": "what", "season": "여름", "preview": "true"}).json()
+    text = "\n".join(d["facts"])
+    assert "전년 여름 대비" in text and "년 같은 달" in text and "소비 비중(최근 3년, 큰 순)" in text
+    assert "여름 2024→2025" in text and "BC카드" not in text and "도민" not in text and "카드 발급 국가 기준" in text and "중분류" in text  # 기본 기간 안 최근 완료 여름 = 2025 (외국인 집계 변화 전)
+    assert "2019" not in text and "코로나 전" not in text
+    assert [f[0] for f in d["facts"][1:]] == sorted(f[0] for f in d["facts"][1:])  # ①②③ 화면 순서
+    assert "① 얼마나 쓰나" in d["prompt"] and "코로나 전(2019) 대비 비율은 쓰지 마" in d["prompt"]
 
 
 def test_season_insight_needs_token(monkeypatch):
