@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 
 from app.db import connect
 from app.main import app
-from app.routers.season import season_range, season_year
+from app.services.season_calc import season_range, season_year
 
 try:
     connect().close()
