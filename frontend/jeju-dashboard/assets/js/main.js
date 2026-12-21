@@ -4,7 +4,7 @@
        /api/season/when           월별 입도객 (dom 내국인 · fgn 외국인) → 월별 곡선, 계절 월평균, 외국인 비율
        /api/weather/jeju/monthly  제주 월 날씨 (관측소 4곳 평균) → 월평균기온 줄
        /api/region/marine/monthly 연안 유형별 월 방문자 → 연안·비연안 월 방문자
-       /api/season/spots          계절 검색 Top 3 관광지 (카드를 누르면 spot.js 가 자세한 내용)
+       /api/season/spots          계절 검색 Top 3 관광지 (카드를 누르면 detail.js 가 자세한 내용)
    · 서버가 꺼져 있으면 data.js 예시값으로 그림 (아래 fallback)
    ───────────────────────────────────────────────────────────── */
 (function () {
@@ -82,7 +82,9 @@
         temp: avg(temp, ms)
       };
     });
-    return { live: true, MV: MV, temp: temp, recent: w.recent, seasons: seasons, filled: filled.sort() };
+    // M: 1~12월 평균 원값 (큰 카드 자세히 보기 detail.js 에서 달별 구성으로 씀)
+    return { live: true, MV: MV, temp: temp, recent: w.recent, seasons: seasons, filled: filled.sort(),
+      M: { tot: tot, fgn: fgn, coastal: coastal, inland: inland } };
   }
 
   function fallback() {
@@ -179,7 +181,7 @@
       card.querySelector('em').textContent = em;
       card.querySelector('use').setAttribute('href', '#i-' + icon);
       card.querySelector('b').textContent = val;
-      // 카드를 누르면 자세한 내용(spot.js)이 이 장소 이름으로 자료를 불러옴 (예시값이면 비워 둠)
+      // 카드를 누르면 자세한 내용(detail.js)이 이 장소 이름으로 자료를 불러옴 (예시값이면 비워 둠)
       card.dataset.name = spots ? t.name : ''; card.dataset.kind = spots ? t.kind : '';
     });
 
@@ -212,6 +214,9 @@
       if (my === seq) drawSeason(key, base, spots);
     });
   });
+
+  // 큰 카드 자세히 보기(detail.js)가 같은 숫자를 쓰도록 공유
+  window.JejuMain = { ready: ready };
 
   JejuApp.start();
 })();

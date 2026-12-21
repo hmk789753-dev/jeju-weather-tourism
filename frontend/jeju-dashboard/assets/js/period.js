@@ -254,6 +254,7 @@ window.JejuPeriod = (function () {
     get range() { return range; },     // null = 기본(최근 3년), 아니면 { start: '2018-03', end: '2020-02' } (계산 기간)
     get picked() { return picked; },   // 일 단위 달력에서 고른 날짜 { a: '2025-07-08', b: '2026-01-20' } 또는 null
     DEFAULT: DEFAULT,
+    FIRST: FIRST, LAST: LAST,          // 고를 수 있는 전체 계산 기간 (2018-03 ~ 2026-11)
     mode: MODE,
     label: label,
     text: text,

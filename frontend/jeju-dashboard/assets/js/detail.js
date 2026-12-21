@@ -1,7 +1,12 @@
-/* 메인 오른쪽 관광지 카드(검색 Top 3)를 누르면 그 장소의 자세한 내용 — 2026-12-21 홍미경
-   · 데스크톱: 카드 왼쪽에 유리 상자로 열림 / 모바일: 누른 카드 바로 아래에 펼쳐짐
-   · 카드에 어떤 장소가 들어 있는지는 main.js 가 카드의 data-name · data-region · data-kind 로 알려 줌
+/* 메인 오른쪽 카드를 누르면 자세한 내용 — 2026-12-21 홍미경
+   · 큰 카드(제주 · 계절 평균): 날씨 영향 · 달별 구성 · 연도별 추이
+   · 관광지 카드(검색 Top 3): 그 장소의 계절별 · 연령대별 순위, 해수욕장이면 이용객
+   · 데스크톱: 카드 왼쪽에 유리 상자 하나로 열림 (한 번에 하나) / 모바일: 누른 카드 바로 아래에 펼쳐짐
+   · 관광지 카드에 어떤 장소가 들어 있는지는 main.js 가 카드의 data-name · data-kind 로 알려 줌
+   · 큰 카드의 달별 숫자는 main.js 가 계산한 값(JejuMain.ready)을 그대로 씀
    · 데이터 (API 호출은 JejuAPI.get 으로만, 기간 달력 기간은 api.js 가 자동으로 붙임)
+       /api/season/weather-impact                 그 계절 비 · 많은 비 · 강풍 · 폭염 날 입도객 차이
+       /api/season/summary (2018~ 전체)           그 계절 연도별 하루 평균 입도객 · 코로나 전 대비
        /api/season/spots (limit 30)               계절별 검색 순위 · 검색 수 · 계절 집중도(lift) · 코로나 전 순위
        /api/season/spots (age_group, limit 30)    연령대별 이 계절 순위
        /api/region/beaches · beaches/yearly       해수욕장이면 시설 · 연간 이용객 */
@@ -24,7 +29,7 @@
   var openCard = null, seq = 0;
 
   // 카드를 버튼처럼: 클릭 · Enter · Space
-  rail.querySelectorAll('.card.row').forEach(function (card) {
+  rail.querySelectorAll('.card.big, .card.row').forEach(function (card) {
     card.setAttribute('role', 'button'); card.setAttribute('tabindex', '0'); card.setAttribute('aria-expanded', 'false');
     card.addEventListener('click', function () { toggle(card); });
     card.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(card); } });
@@ -50,6 +55,7 @@
     if (mobile()) card.parentNode.insertBefore(box, card.nextSibling);
     else if (box.parentNode !== rail.parentNode) rail.parentNode.insertBefore(box, rail.nextSibling);
     box.hidden = false;
+    if (card.classList.contains('big')) { openSeason(card); return; }
 
     var d = card.dataset, s = D.seasons[JejuApp.season], my = ++seq;
     var head = '<button type="button" class="sd-x" aria-label="닫기">×</button>' +
@@ -64,6 +70,93 @@
       function () { if (my === seq) box.innerHTML = head + '<p class="sd-msg">자료를 불러오지 못했습니다. 잠시 뒤 다시 눌러 주세요.</p>'; });
   }
 
+  /* ══ 큰 카드: 제주 · 계절 평균 ══ */
+  function openSeason(card) {
+    var key = JejuApp.season, s = D.seasons[key], my = ++seq;
+    var head = '<button type="button" class="sd-x" aria-label="닫기">×</button>' +
+      '<small>' + esc(card.querySelector('#kLabel').textContent) + ' · ' + esc(JejuPeriod.range ? JejuPeriod.text() : '최근 3년') + '</small>' +
+      '<h3>' + s.ko + ' 자세히 보기</h3>';
+    box.innerHTML = head + '<p class="sd-msg"><span class="sd-spin"></span>' + s.ko + ' 자료를 불러오는 중…</p>';
+    JejuMain.ready.then(function (B) {
+      if (!B.live) throw new Error('demo');
+      return Promise.all([
+        B,
+        JejuAPI.get('/api/season/weather-impact', { season: s.ko }).then(null, function () { return null; }),
+        // 연도별 추이는 고른 기간과 상관없이 전체를 받고, 고른 기간만 강조
+        JejuAPI.get('/api/season/summary', { season: s.ko, start: JejuPeriod.FIRST, end: JejuPeriod.LAST }).then(null, function () { return null; })
+      ]);
+    }).then(function (r) {
+      if (my === seq) box.innerHTML = head + weatherPart(s, r[1]) + monthPart(s, r[0]) + yearPart(key, s, r[0], r[2]);
+    }, function (e) {
+      if (my !== seq) return;
+      box.innerHTML = head + '<p class="sd-msg">' + (e && e.message === 'demo'
+        ? '서버에 연결되지 않아 예시값을 보여 주는 중이라 자세한 내용이 없습니다. backend 서버를 켜고 새로고침하세요.'
+        : '자료를 불러오지 못했습니다. 잠시 뒤 다시 눌러 주세요.') + '</p>';
+    });
+  }
+
+  // ① 날씨 영향: 같은 연·월·요일 평균과 비교해 그런 날 입도객이 몇 % 다른지
+  function weatherPart(s, w) {
+    var h = '<h4>' + s.ko + ' 날씨 영향 <small>그런 날 입도객, 다른 날보다</small></h4>';
+    if (!w || !w.conditions || !w.conditions.length) return h + '<p class="sd-msg">자료를 불러오지 못했습니다.</p>';
+    // 그 계절에 그런 날이 하루도 없으면(예: 겨울 폭염) difference_pct 가 null → '없음'
+    var max = Math.max.apply(null, w.conditions.map(function (c) { return c.difference_pct == null ? 0 : Math.abs(c.difference_pct); })) || 1;
+    h += '<div class="sd-diverge">' + w.conditions.map(function (c) {
+      var v = c.difference_pct, few = c.days < 10;
+      if (v == null) return '<div class="few"><span>' + esc(c.label.replace(/\s*\(.*\)$/, '')) + ' <small>' + c.days + '일</small></span><i></i><em>없음</em></div>';
+      var wd = Math.abs(v) / max * 50;
+      return '<div' + (few ? ' class="few"' : '') + '><span>' + esc(c.label.replace(/\s*\(.*\)$/, '')) + ' <small>' + c.days + '일</small></span>' +
+        '<i><b class="' + (v < 0 ? 'neg' : 'pos') + '" style="width:' + wd + '%"></b></i>' +
+        '<em>' + (v > 0 ? '+' : '') + v.toFixed(1) + '%</em></div>';
+    }).join('') + '</div>';
+    var worst = w.conditions.filter(function (c) { return c.days >= 10 && c.difference_pct != null; }).sort(function (a, b) { return a.difference_pct - b.difference_pct; })[0];
+    h += '<p class="sd-fine">' + (worst && worst.difference_pct < 0 ? '<b>' + esc(worst.label.replace(/\s*\(.*\)$/, '')) + '</b>에 가장 많이 줄어요 · ' : '') +
+      '같은 연·월·요일 평균과 비교 · 비 1mm↑ · 많은 비 30mm↑ · 강풍 20m/s↑ · 폭염 33℃↑ · 흐린 줄은 10일 미만(참고만)</p>';
+    return h;
+  }
+
+  // ② 달별 구성: 그 계절 3개월의 월평균 입도객(내국인 · 외국인)과 연안 · 비연안 방문자
+  function monthPart(s, B) {
+    var M = B.M, ms = s.months, max = Math.max.apply(null, ms.map(function (m) { return M.tot[m - 1] || 0; })) || 1;
+    var h = '<h4>' + s.ko + ' 달별 구성 <small>월평균 입도객</small></h4><div class="sd-stack">' + ms.map(function (m) {
+      var t = M.tot[m - 1], f = M.fgn[m - 1];
+      if (!(t > 0)) return '<div><span>' + m + '월</span><i></i><em>--</em></div>';
+      return '<div><span>' + m + '월</span><i style="width:' + (t / max * 100) + '%"><b class="dom" style="flex:' + (t - f) + '"></b><b class="fgn" style="flex:' + f + '"></b></i>' +
+        '<em>' + man(t) + ' <small>외국인 ' + (f / t * 100).toFixed(1) + '%</small></em></div>';
+    }).join('') + '</div>';
+    // 연안 · 비연안은 달마다 비율이 거의 같아서 한 줄로: 가장 많은 달만 짚음
+    var cm = ms.filter(function (m) { return M.coastal[m - 1] > 0; }).sort(function (a, b) { return M.coastal[b - 1] - M.coastal[a - 1]; })[0];
+    h += '<p class="sd-legend"><span class="dom"></span>내국인 <span class="fgn"></span>외국인' +
+      (cm ? ' · 연안 방문자 최다 ' + cm + '월(' + Math.round(M.coastal[cm - 1] / 10000).toLocaleString('ko-KR') + '만)' : '') + '</p>';
+    return h;
+  }
+
+  // ③ 연도별 추이: 2018~ 그 계절 하루 평균 입도객, 코로나 전 대비
+  function yearPart(key, s, B, rows) {
+    var h = '<h4>' + s.ko + ' 연도별 추이 <small>하루 평균 입도객</small></h4>';
+    if (!rows || !rows.length) return h + '<p class="sd-msg">자료를 불러오지 못했습니다.</p>';
+    // 고른 기간 안에 그 해의 이 계절 첫 달이 들어 있으면 강조 (기본은 최근 3년 연도)
+    var r = JejuPeriod.range, first = s.months[0];
+    var inRange = function (y) {
+      var ym = y + '-' + (first < 10 ? '0' : '') + first;
+      return r ? ym >= r.start && ym <= r.end : y >= B.recent[0] && y <= B.recent[1];
+    };
+    var picked = rows.filter(function (x) { return inRange(x.season_year); }).map(function (x) { return x.season_year; });
+    var max = Math.max.apply(null, rows.map(function (x) { return x.per_day; })) || 1, base = key === 'winter' ? 2018 : 2019;
+    var full = rows.filter(function (x) { return !x.is_partial; }), last = full[full.length - 1];
+    if (last) h += '<p class="sd-note sd-top">' + last.season_year + ' ' + s.ko + ' 하루 평균 <b>' + last.per_day.toLocaleString('ko-KR') + '명</b> — 코로나 전(' + base + ' ' + s.ko + ') 대비 <b>' + (100 + last.vs_2019_pct).toFixed(1) + '%</b>' +
+      (last.vs_prev_pct != null ? ', 전년보다 ' + (last.vs_prev_pct > 0 ? '+' : '') + last.vs_prev_pct.toFixed(1) + '%' : '') + '</p>';
+    h += '<div class="sd-cols sd-years">' + rows.map(function (x) {
+      var on = inRange(x.season_year);
+      return '<div class="' + (on ? 'on' : '') + (x.season_year === base ? ' base' : '') + '"><em>' + (x.per_day / 10000).toFixed(1) + (x.is_partial ? '*' : '') + '</em>' +
+        '<i><b style="height:' + (x.per_day / max * 100) + '%"></b></i><span>' + String(x.season_year).slice(2) + '</span></div>';
+    }).join('') + '</div>';
+    h += '<p class="sd-fine">만 명 · 색 막대 = 고른 기간(' + (picked.length ? picked[0] + (picked.length > 1 ? '–' + picked[picked.length - 1] : '') : '해당 없음') + ') · 테두리 = 코로나 전' + (key === 'winter' ? ' · 겨울은 12월이 든 해' : '') +
+      (rows.some(function (x) { return x.is_partial; }) ? ' · * 자료가 덜 찬 해' : '') + '</p>';
+    return h;
+  }
+
+  /* ══ 관광지 카드 ══ */
   /* ── 데이터 모으기 ── */
   function find(list, name) {
     for (var i = 0; i < list.length; i++) if (list[i].name === name) return { rank: i + 1, t: list[i] };
