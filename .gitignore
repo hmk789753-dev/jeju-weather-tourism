@@ -21,3 +21,6 @@ venv/
 # 서버 로그
 logs/
 *.log
+
+# ORM 전환 전후 비교 결과 (tools/api_snapshot.py)
+backend/snapshots/

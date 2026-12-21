@@ -69,7 +69,7 @@ return list(db.scalars(stmt))
 3. **서비스:** 라우터에 있던 계산을 `app/services/<주제>_service.py`로 옮깁니다. ORM 객체나 숫자 목록을 받아 dict를 돌려줍니다.
 4. **스키마:** 라우터 안 `class ...(BaseModel)`을 `app/schemas/<주제>.py`로 옮깁니다.
 5. **라우터:** `conn: Conn` → `db: Db`(`Depends(get_db)`)로 바꾸고, 리포지토리 → 서비스 순서로 부르기만 남깁니다.
-6. **테스트:** 바꾸기 전 API 응답을 저장해 두고, 바꾼 뒤 응답과 같은지 비교합니다. 서비스 테스트는 DB 없이 추가합니다.
+6. **테스트:** `python tools/api_snapshot.py save api/<내 API> --out snapshots/before.json`으로 바꾸기 전 응답을 저장하고, 바꾼 뒤 `compare`로 같은지 비교합니다 ([10_팀원_작업_가이드 §3-2](10_팀원_작업_가이드.md#3-2-파일-하나-바꾸는-순서-예-rentcarpy)). 서비스 테스트는 DB 없이 추가합니다.
 7. **한 라우터씩** PR로 올립니다. 한꺼번에 바꾸지 않습니다.
 
 ## 5. SQL → ORM 바꾸기 표
