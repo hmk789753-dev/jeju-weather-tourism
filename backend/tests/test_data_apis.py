@@ -88,7 +88,7 @@ def test_insight_preview(url, params):
 def test_insight_with_fake_ai(monkeypatch):
     monkeypatch.setattr(ai_client, "generate", lambda prompt: '{"summary": "요약", "risks": [], "actions": ["제안"]}')
     j = get("/api/insights/month", year_month="2025-08")
-    assert j["result"] == {"summary": "요약", "risks": [], "actions": ["제안"], "parsed": True}
+    assert j["result"] == {"summary": "요약", "risks": [], "actions": ["제안"], "parsed": True, "truncated": False}
     assert j["is_mock"] is False
 
 

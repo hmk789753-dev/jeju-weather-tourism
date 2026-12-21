@@ -88,26 +88,34 @@ window.SK = (function () {
     const SM = { 봄: [3, 5], 여름: [6, 8], 가을: [9, 11], 겨울: [12, 14] };
     const ymOf = (y, m) => (m > 12 ? `${y + 1}-${String(m - 12).padStart(2, '0')}` : `${y}-${String(m).padStart(2, '0')}`);
     const inP = (y, s) => ymOf(y, SM[s][0]) >= P.start && ymOf(y, SM[s][1]) <= P.end;
-    return { D, W: D.where, src, R0, R1, RL: `${R0}~${R1}`, VY, MON, G, full, lastFull, share, avgPd, inP };
+    // 2026-12-21 최글라라: 고른 기간 기준 — 달(ym)이 기간 안인지 · 그 계절이 기간 안에 있고 자료도 있는지(진행 중인 계절 포함)
+    const inYm = ymv => ymv >= P.start && ymv <= P.end;
+    const has = (y, s) => inP(y, s) && !!G(y, s);
+    // 계절 s 의 그해 자료가 있는 달 ('9~10월') — 석 달이 다 있으면 ''
+    const part = (y, s) => { const ms = MON.filter(r => r.sy === y && r.s === s).map(r => r.m); return ms.length && ms.length < 3 ? `${ms[0]}~${ms[ms.length - 1]}월` : ''; };
+    // 기간 창 = 계절마다 기간 안 마지막 해 (4계절이 같은 계절연도에 다 들지 않는 기간, 예: 2025.12~2026.11)
+    const winY = s => { const ys = YEARS.filter(y => has(y, s)); return ys.length ? ys[ys.length - 1] : null; };
+    const shareW = s => { if (!SS.every(k => winY(k) != null)) return null; const t = SS.reduce((a, k) => a + G(winY(k), k).v, 0); return 100 * G(winY(s), s).v / t; };
+    const fgnW = s => { if (!SS.every(k => winY(k) != null)) return null; const t = SS.reduce((a, k) => a + G(winY(k), k).f, 0); return 100 * G(winY(s), s).f / t; };
+    return { D, W: D.where, src, R0, R1, RL: `${R0}~${R1}`, VY, MON, G, full, lastFull, share, avgPd, inP, inYm, has, part, winY, shareW, fgnW, P };
   }
 
   /* ── 분석 기간 (상단 기간 달력 period.js → /api/season/when 의 recent = [첫 계절연도, 끝 계절연도]) ──
      회의(2026-12) 결정: 코로나 전 비교 대신 '기간 첫해 → 마지막 해' 비교. 코로나는 추이 그래프의 '코로나로 감소' 띠로만 표시 */
   const ptxt = M => (window.JejuPeriod && JejuPeriod.range ? JejuPeriod.text() : `최근 3년(${M.RL})`);
-  // 계절 s 의 기간 안 첫해·마지막 해 (석 달이 다 있는 계절만). 기간이 1년뿐이면 첫해 = 그 전년
+  // 계절 s 의 기간 안 첫해·마지막 해 (2026-12-21 최글라라: 고른 기간 기준으로 고침)
+  //  · 기간 밖 해로 대신하지 않음. 기간 안에 그 계절이 한 해뿐이면 [l, l] (= 비교 없음)
+  //  · 마지막 해는 진행 중(자료가 일부 달만)이어도 기간 안이면 씀 → 화면에서 M.part 로 '9~10월' 표시
   function span(M, s) {
-    const ys = YEARS.filter(y => M.inP(y, s) && M.full(y, s));
-    const l = ys.length ? ys[ys.length - 1] : M.lastFull(s);
-    const f = ys.length > 1 ? ys[0] : (M.full(l - 1, s) ? l - 1 : l);
-    return [f, l];
+    const ys = YEARS.filter(y => M.has(y, s));
+    if (!ys.length) { const l = M.lastFull(s); return [l, l]; }   // 기간 안에 자료가 없을 때만 (자료 범위 밖)
+    const fl = ys.filter(y => M.full(y, s)), l = ys[ys.length - 1];
+    return [fl.length ? fl[0] : l, l];
   }
-  // 4계절이 다 있는 해 기준 첫해·마지막 해 (1년 중 비중 비교용)
+  // 4계절이 기간 안에 다 든 계절연도 기준 첫해·마지막 해 (1년 중 비중 비교용). 없으면 null (= 기간 창 하나로 계산: M.shareW)
   function spanYear(M) {
-    const all = YEARS.filter(y => SS.every(s => M.full(y, s)));
-    const ys = all.filter(y => SS.every(s => M.inP(y, s)));
-    const l = ys.length ? ys[ys.length - 1] : all.filter(y => y <= M.R1).pop() || all[all.length - 1];
-    const f = ys.length > 1 ? ys[0] : (all.includes(l - 1) ? l - 1 : l);
-    return [f, l];
+    const ys = YEARS.filter(y => SS.every(s => M.full(y, s) && M.inP(y, s)));
+    return ys.length ? [ys[0], ys[ys.length - 1]] : null;
   }
 
   /* ── 차트 (SVG). viewBox 크기 = 칸의 실제 크기(기준 화면 1357×871)에 맞춰 넘김 ── */
@@ -127,15 +135,22 @@ window.SK = (function () {
     let g = cv.length && years.length > 1 ? covidBand(X, pad, ih, cv[0], cv[cv.length - 1], cv.length > 1) : '';
     for (let v = yMin; v <= yMax + 1e-9; v += step) g += gl(pad.l, w - pad.r, Y(v)) + tx(pad.l - 6, Y(v) + 4, yf(v), 'end');
     years.forEach((y, i) => { g += tx(X(i), h - 3, y); });
+    // 끝 이름표 겹침 방지: 강조 계절 자리를 먼저 잡고, 흐린 선 이름표는 12px 안에 겹치면 생략
+    const endY = se => { const q = se.pts.filter(p => p && !p.part); return q.length ? Y(q[q.length - 1].v) : null; }, taken = [];
+    const hlS = series.find(se => se.key === labelsFor); if (hlS && endY(hlS) != null) taken.push(endY(hlS));
     series.slice().sort((a, b) => (a.key === labelsFor) - (b.key === labelsFor)).forEach(se => {
       const dim = labelsFor && se.key !== labelsFor, pts = se.pts.map((p, i) => p && Object.assign({}, p, { x: X(i), y: Y(p.v) })).filter(Boolean), solid = pts.filter(p => !p.part);
+      // 2026-12-21 최글라라: 고른 계절 선 아래를 옅게 채움 (영역 그래프)
+      if (!dim && labelsFor && solid.length > 1) g += `<path d="M${solid[0].x},${pad.t + ih}${solid.map(p => 'L' + p.x + ',' + p.y).join('')}L${solid[solid.length - 1].x},${pad.t + ih}Z" fill="${se.c}" opacity=".16"/>`;
       g += `<path d="${solid.map((p, i) => (i ? 'L' : 'M') + p.x + ',' + p.y).join('')}" fill="none" stroke="${se.c}" stroke-width="${dim ? 1.5 : 2.6}" opacity="${dim ? 0.35 : 1}"/>`;
       const pt = pts.find(p => p.part);
       if (pt && solid.length) { const l = solid[solid.length - 1]; g += `<path d="M${l.x},${l.y}L${pt.x},${pt.y}" stroke="${se.c}" stroke-width="1.8" stroke-dasharray="4 4" fill="none" opacity="${dim ? 0.35 : 1}"/>`; }
       pts.forEach(p => { g += `<circle cx="${p.x}" cy="${p.y}" r="${dim ? 2.5 : 3.8}" fill="${p.part ? 'rgba(10,34,51,.6)' : se.c}" stroke="${se.c}" stroke-width="1.8" opacity="${dim ? 0.4 : 1}" data-tip="${esc(p.tip)}"/>`; });
       const l = solid[solid.length - 1];
-      if (l) g += tx(l.x + 8, l.y + 4, se.key, 'start', `fill:${se.c};font-weight:700;opacity:${dim ? 0.55 : 1}`);
-      if (se.key === labelsFor) solid.forEach(p => { g += tx(p.x, p.y - 8, pf(p.v), 'middle', 'fill:#fff;font-weight:700;font-size:12px'); });
+      const fit = l && (!dim || taken.every(t => Math.abs(t - l.y) >= 12));
+      if (fit) { g += tx(l.x + 8, l.y + 4, se.key, 'start', `fill:${se.c};font-weight:700;opacity:${dim ? 0.55 : 1}`); if (dim) taken.push(l.y); }
+      // 값 이름표: 첫 점은 오른쪽으로, 끝 점은 왼쪽으로 붙여 축 글자와 안 겹치게
+      if (se.key === labelsFor) solid.forEach((p, i) => { const k = solid.length > 1 && i === 0 ? 'start' : solid.length > 1 && i === solid.length - 1 ? 'end' : 'middle', dx = k === 'start' ? -4 : k === 'end' ? 4 : 0; g += tx(p.x + dx, p.y - 9, pf(p.v), k, 'fill:#fff;font-weight:700;font-size:12px'); });
     });
     return svg(w, h, g);
   }
@@ -297,7 +312,7 @@ window.SK = (function () {
   const K = (icon, label, value, sub, cls = '') => ({ col: 3, row: '1', cls: 'kpi sk-k ' + cls, html: () => `<div class="lb">${use(icon)}${label}</div><div class="v">${value}</div><div class="s">${sub}</div>` });
   const so = (...xs) => `<div class="sk-so"><b class="t">그래서</b>${xs.length > 1 ? `<ul>${xs.map(x => `<li>${x}</li>`).join('')}</ul>` : `<div>${xs[0]}</div>`}</div>`;
   // AI 인사이트 자리 (표시만 · 실제 AI 호출 없음). items 가 있으면 그 자리에 숫자로 만든 자동 요약을 미리 보여 줌
-  const ai = (title, items) => `<div class="sk-ai" aria-label="AI 인사이트 자리 (준비 중)"><div class="sk-ai-h"><b>✦ AI 인사이트</b><span class="sk-badge">준비 중</span></div>
+  const ai = (title, items) => `<div class="sk-ai" aria-label="AI 인사이트 자리 (준비 중)"><div class="sk-ai-h"><b>AI 인사이트</b><span class="sk-badge">준비 중</span></div>
     ${items ? `<div class="sk-ai-lab">${title} · 지금은 숫자로 만든 자동 요약</div><ul>${items.map(x => `<li>${x}</li>`).join('')}</ul>` : ''}
     <div class="sk-note">${items ? '' : '이 보기의 해설·주의할 점·제안 자리 · '}연결 예정 /api/season/insight (팀 토큰 규칙 정한 뒤)</div></div>`;
   const auto = (title, items) => ai(title, items);
@@ -307,8 +322,16 @@ window.SK = (function () {
   const rail = html => T(3, '2 / 4', html.includes('sk-ai') ? html : html + ai(), 'sk-rail');
 
   /* ── 스크롤 페이지 부품 (누게 오맨과 같은 방식): 1줄 = 숫자 카드 4개, 2줄부터 한 줄에 칸 1~2개 ── */
-  const kp = (icon, label, value, sub, cls = '') => ({ col: 3, row: '1', cls: 'kpi ' + cls, html: () => `<div class="lb">${use(icon)}${label}</div><div class="v">${value}</div><div class="s">${sub}</div>` });
+  // 2026-12-21 최글라라: 숫자 카드 = 왼쪽 아이콘 칩 + 오른쪽 숫자·설명 (칸 배치는 그대로, 보여주는 방식만)
+  const kp = (icon, label, value, sub, cls = '') => ({ col: 3, row: '1', cls: 'kpi sk-kc ' + cls, html: () => `<div class="sk-kt"><div class="lb">${use(icon)}${label}</div><div class="v">${value}</div><div class="s">${sub}</div></div>` });
   const cell = (span, html, cls = '') => ({ span, html, cls });
+  // 칸 위 큰 숫자 한 줄 (큰 숫자 + 강조색 설명)
+  const big = (v, label) => `<div class="sk-big"><b>${v}</b><span>${label}</span></div>`;
+  // 칸 아래 색 띠: 숫자 2~4개를 나란히 (items = [[값, 설명], ...])
+  const band = items => `<div class="sk-band">${items.map(([v, l]) => `<div><b>${v}</b><span>${l}</span></div>`).join('')}</div>`;
+  // 아이콘 표: cols = [제목, ...], rows = [{ icon, name, sub, cells: [html, ...] }]
+  const itable = (cols, rows) => `<table class="sk-it"><thead><tr>${cols.map((c, i) => `<th scope="col"${i ? ' class="r"' : ''}>${c}</th>`).join('')}</tr></thead><tbody>${rows.map(r =>
+    `<tr><td><span class="sk-in"><span class="sk-ico sm">${use(r.icon)}</span><span><b>${r.name}</b>${r.sub ? `<small>${r.sub}</small>` : ''}</span></span></td>${r.cells.map(c => `<td class="r">${c}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
   /* ── 12칸 × 3줄 배치 (sub.js 의 layout 과 같은 규칙) ── */
   function layout(tiles) {
     const used = [[], [], []];
@@ -446,7 +469,7 @@ window.SK = (function () {
   .tiles.long .tile svg.sk-ring{width:calc(104*var(--u));flex:none}
   .sk-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:calc(12*var(--u)) calc(16*var(--u))}
   .sk-stat .l{font-size:calc(11.5*var(--u));color:rgba(255,255,255,.72)}
-  .sk-stat .n{font-size:calc(24*var(--u));font-weight:600;letter-spacing:calc(-.6*var(--u))}
+  .sk-stat .n{font-size:calc(22*var(--u));font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
   .sk-stat .n small{font-size:calc(12*var(--u));font-weight:500;margin-left:calc(3*var(--u))}
   .sk-ages{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:calc(16*var(--u))}
   .sk-age h4{margin:0 0 calc(6*var(--u));font-size:calc(14*var(--u));color:var(--accent)}
@@ -455,6 +478,38 @@ window.SK = (function () {
   .sk-age li i{flex:none;width:calc(20*var(--u));height:calc(20*var(--u));border-radius:50%;border:1px solid rgba(255,255,255,.5);display:grid;place-items:center;font-style:normal;font-size:calc(10.5*var(--u));font-weight:800}
   .sk-age li:first-child i{background:#fff;color:#0a2233;border-color:#fff}
   .sk-rings{display:flex;flex-wrap:wrap;align-items:center;gap:calc(14*var(--u))}
+  /* 2026-12-21 최글라라: 보여주는 방식만 바꿈 — 아이콘 칩 숫자 카드 · 큰 숫자 · 색 띠 · 작은 숫자 카드 · 아이콘 표 · 피드형 요약 */
+  .kpi.sk-kc{justify-content:center}
+  .sk-ico{flex:none;display:grid;place-items:center;color:rgba(255,255,255,.7)}
+  .sk-ico svg{font-size:calc(16*var(--u))}
+  .sk-kt{min-width:0;flex:1;display:flex;flex-direction:column;align-items:flex-start;gap:calc(4*var(--u));text-align:left}
+  .kpi.sk-kc .lb{display:flex;align-items:center;gap:calc(7*var(--u));font-size:calc(12.5*var(--u));color:rgba(255,255,255,.82)}
+  .kpi.sk-kc .lb svg{font-size:calc(15*var(--u));color:var(--accent)}
+  .kpi.sk-kc .v{font-size:calc(30*var(--u));letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+  .kpi.sk-kc .s{font-size:calc(11.5*var(--u));line-height:1.35;white-space:normal;color:rgba(255,255,255,.7)}
+  .kpi.sk-kc.up .v{color:#ffd0c2}.kpi.sk-kc.down .v{color:#cde9ff}
+  .sk-big{display:flex;align-items:baseline;flex-wrap:wrap;gap:calc(4*var(--u)) calc(10*var(--u))}
+  .sk-big b{font-size:calc(24*var(--u));font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+  .sk-big span{font-size:calc(12*var(--u));font-weight:500;color:rgba(255,255,255,.72)}
+  .sk-band{display:grid;grid-template-columns:repeat(auto-fit,minmax(calc(90*var(--u)),1fr));border-top:1px solid rgba(255,255,255,.2)}
+  .sk-band div{display:flex;flex-direction:column;align-items:flex-start;gap:calc(2*var(--u));padding:calc(9*var(--u)) calc(12*var(--u)) 0}
+  .sk-band div:first-child{padding-left:0}
+  .sk-band div+div{border-left:1px solid rgba(255,255,255,.14)}
+  .sk-band b{font-size:calc(18*var(--u));font-weight:600;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+  .sk-band span{font-size:calc(11.5*var(--u));color:rgba(255,255,255,.72)}
+  .sk-stat{padding:calc(8*var(--u)) 0 0;border-top:1px solid rgba(255,255,255,.18)}
+  .sk-sw{display:inline-block;width:calc(9*var(--u));height:calc(9*var(--u));border-radius:calc(2*var(--u));margin-right:calc(4*var(--u));vertical-align:baseline}
+  .sk-sw.ln{height:calc(2.5*var(--u));border-radius:1px;width:calc(14*var(--u));vertical-align:middle}
+  .sk-it{width:100%;border-collapse:collapse;font-size:calc(13*var(--u))}
+  .sk-it th{font-size:calc(11.5*var(--u));font-weight:500;color:rgba(255,255,255,.7);text-align:left;padding:calc(4*var(--u)) calc(8*var(--u))}
+  .sk-it td{padding:calc(8*var(--u));border-top:1px solid rgba(255,255,255,.14);font-variant-numeric:tabular-nums}
+  .sk-it .r{text-align:right}
+  .sk-in{display:flex;align-items:center;gap:calc(10*var(--u))}
+  .sk-in b{display:block;font-weight:600}
+  .sk-in small{display:block;font-size:calc(11*var(--u));color:rgba(255,255,255,.7)}
+  .sk-ai ul{list-style:none;padding-left:0}
+  .sk-ai li{padding:calc(6*var(--u)) 0;margin:0;border-top:1px solid rgba(255,255,255,.12)}
+  .sk-ai li:first-child{border-top:0}
   .sk-rings .ar{font-size:calc(20*var(--u));color:rgba(255,255,255,.6)}
 
   .tile svg.ch text{fill:${TX};font-size:12.5px;font-family:inherit}
@@ -462,12 +517,12 @@ window.SK = (function () {
   .sk-d{font-size:calc(11*var(--u));line-height:1.35;color:rgba(255,255,255,.68);margin-top:calc(-2*var(--u))}
   .sk-note{font-size:calc(11*var(--u));line-height:1.4;color:rgba(255,255,255,.7)}
   .sk-note b,.sk-so b,.sk-auto b{color:#fff}
-  .kpi.sk-k .v{font-size:calc(31*var(--u))}
+  .kpi.sk-k .v{font-size:calc(30*var(--u));letter-spacing:-.02em;font-variant-numeric:tabular-nums}
   .kpi.sk-k .v small{font-size:calc(16*var(--u));margin-left:calc(4*var(--u));letter-spacing:0}
   .kpi.sk-k .s{font-size:calc(11.5*var(--u));line-height:1.35;white-space:normal}
   .kpi.sk-k.up .v{color:#ffd0c2}.kpi.sk-k.down .v{color:#cde9ff}
   .sk-rail{overflow:auto;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.35) transparent;gap:calc(9*var(--u))}
-  .sk-so{border-left:calc(3*var(--u)) solid var(--accent);padding:calc(1*var(--u)) 0 calc(1*var(--u)) calc(10*var(--u));font-size:calc(12*var(--u));line-height:1.45;color:rgba(255,255,255,.95)}
+  .sk-so{border-top:1px solid rgba(255,255,255,.18);padding:calc(8*var(--u)) 0 0;font-size:calc(12*var(--u));line-height:1.5;color:rgba(255,255,255,.92)}
   .sk-so .t,.sk-auto .t{display:block;color:var(--accent);font-size:calc(12.5*var(--u));margin-bottom:calc(3*var(--u))}
   .sk-so ul,.sk-auto ul{margin:0;padding-left:calc(15*var(--u))}
   .sk-so li,.sk-auto li{margin:calc(3*var(--u)) 0}
@@ -483,6 +538,7 @@ window.SK = (function () {
   .sk-leg{display:flex;flex-wrap:wrap;gap:calc(4*var(--u)) calc(10*var(--u));font-size:calc(11*var(--u));color:rgba(255,255,255,.85)}
   .sk-leg i{display:inline-block;width:calc(9*var(--u));height:calc(9*var(--u));border-radius:calc(2*var(--u));margin-right:calc(4*var(--u));vertical-align:-1px}
   .sk-chips{display:inline-flex;gap:calc(3*var(--u))}
+  .sk-chips .sk-csep{width:1px;align-self:stretch;margin:0 calc(4*var(--u));background:rgba(255,255,255,.35)}
   .sk-chips button{border:1px solid rgba(255,255,255,.35);background:none;color:#fff;font:inherit;font-size:calc(11*var(--u));padding:0 calc(8*var(--u));border-radius:calc(10*var(--u));cursor:pointer;line-height:1.7}
   .sk-chips button.on{background:#fff;color:#0a2233}
   .sk-cols{flex:1;min-height:0;display:grid;grid-template-columns:repeat(4,1fr);gap:calc(10*var(--u))}
@@ -506,7 +562,7 @@ window.SK = (function () {
   return {
     SS, YEARS, B, SB, PR, PERIODS, ptxt, span, spanYear, HEX, VC, KC, UP, DOWN,
     fmt, pct, sgn, pp, esc, seasonOf, use, st, vtl, qget, Q, qkey,
-    lines, stack, groups, gbars, dbars, mlines, svg, tx, gl, hrank, rchip, donut, ring, bump, kp, cell, covidOn,
+    lines, stack, groups, gbars, dbars, mlines, svg, tx, gl, hrank, rchip, donut, ring, bump, kp, cell, covidOn, big, band, itable,
     H, T, K, so, auto, ai, note, none, rail, layout, page,
     redraw: () => {}
   };
