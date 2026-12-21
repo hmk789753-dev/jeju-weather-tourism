@@ -1,0 +1,103 @@
+# 백엔드 층 구조 · ORM 전환 가이드
+
+> 2026-12-21 홍미경. 강사님 피드백: **SQL을 라우터에 직접 쓰지 말고 ORM(SQLAlchemy)으로 DB를 다루고, 코드를 여러 층으로 잘게 나눌 것.**
+> 본보기로 `/api/forecast/visitors`(홍미경)를 먼저 바꿨습니다. 다른 라우터는 **각 담당자가** 이 문서를 보고 바꿉니다.
+
+## 1. 왜 나누나
+
+지금 라우터 파일 하나에 URL 처리, SQL, 계산, 응답 모양이 모두 들어 있습니다(예: `season_trend.py` 1,077줄).
+
+| 문제 | 층으로 나누면 |
+|---|---|
+| 계산 하나 고치려 해도 SQL·URL 코드 사이를 뒤져야 함 | 계산은 `services/`만 보면 됨 |
+| 테스트하려면 항상 DB가 켜져 있어야 함 | 서비스는 가짜 값으로 DB 없이 시험 가능 |
+| 같은 테이블을 여러 파일이 각자 SQL로 읽음 | 테이블 읽기는 `repositories/` 한 곳 |
+| 열 이름을 문자열로 씀 → 오타가 실행 때 터짐 | ORM 모델 속성(`VisitorIslandMonthly.total_visitors`)이라 편집기가 잡아 줌 |
+
+## 2. 층과 폴더
+
+```
+요청 → routers/      URL · 요청 값 · 응답 · 오류 코드만         (얇게)
+         ↓
+       services/     계산 · 판단. DB도 HTTP도 모름                (순수 함수)
+         ↓
+       repositories/ DB 읽기. ORM select 로만                     (계산 X)
+         ↓
+       models/       테이블 하나 = 클래스 하나 (SQLAlchemy)
+       database.py   엔진 · 세션 · get_db
+                     ↓
+                   PostgreSQL (jeju_db)
+
+       schemas/      API 응답 모양 (Pydantic) — 라우터의 response_model
+```
+
+| 층 | 해도 되는 것 | 하면 안 되는 것 |
+|---|---|---|
+| 라우터 | `Depends(get_db)`, 리포지토리·서비스 부르기, `HTTPException` | SQL, 계산 |
+| 서비스 | 계산, 판단, 자체 예외(`NotEnoughData`) | `db.`·SQL, `HTTPException` |
+| 리포지토리 | `select(...)`, `func.sum`, `group_by`, `join` | 비율·예측 같은 계산 |
+| 모델 | 열 정의 | 테이블 만들기·바꾸기 (그건 `db/` Alembic) |
+
+## 3. 본보기: 다음 달 입도객 예측
+
+| 파일 | 줄 수 | 하는 일 |
+|---|---|---|
+| [`app/routers/forecast.py`](../backend/app/routers/forecast.py) | 50 | URL, 503 처리 |
+| [`app/services/forecast_service.py`](../backend/app/services/forecast_service.py) | 50 | 전체·내국인·외국인 예측 묶기 |
+| [`app/services/forecast_methods.py`](../backend/app/services/forecast_methods.py) | 80 | Holt-Winters · 증가율 계산 |
+| [`app/repositories/visitor_repository.py`](../backend/app/repositories/visitor_repository.py) | 10 | 월별 입도객 읽기 |
+| [`app/models/visitor.py`](../backend/app/models/visitor.py) | 25 | `visitor_island_monthly` 모델 |
+| [`app/schemas/forecast.py`](../backend/app/schemas/forecast.py) | 30 | 응답 모양 |
+| [`app/database.py`](../backend/app/database.py) | 40 | 엔진 · 세션 |
+| [`tests/test_forecast.py`](../backend/tests/test_forecast.py) | 층마다 | 계산·서비스는 DB 없이, 리포지토리·API는 팀 DB |
+
+바꾸기 전과 바꾼 뒤 API 결과가 **숫자 하나까지 같음**을 확인했습니다 (2026-12-21).
+
+```python
+# 전 (라우터 안에 SQL 문자열)
+rows = conn.execute("SELECT year_month, total_visitors ... FROM visitor_island_monthly ORDER BY year_month").fetchall()
+
+# 후 (리포지토리, ORM)
+stmt = select(VisitorIslandMonthly).order_by(VisitorIslandMonthly.year_month)
+return list(db.scalars(stmt))
+```
+
+## 4. 내 라우터 바꾸는 순서
+
+1. **모델:** 쓰는 테이블을 `app/models/<주제>.py`에 클래스로 만듭니다. 열 이름·타입은 [`db/migrations/versions/0001_baseline.py`](../db/migrations/versions/0001_baseline.py)에서 복사합니다. 만든 뒤 `app/models/__init__.py`에 한 줄 추가합니다.
+2. **리포지토리:** `app/repositories/<주제>_repository.py`에 "무엇을 읽는지" 이름 붙은 함수를 만듭니다. 예: `list_monthly(db, start, end)`.
+3. **서비스:** 라우터에 있던 계산을 `app/services/<주제>_service.py`로 옮깁니다. ORM 객체나 숫자 목록을 받아 dict를 돌려줍니다.
+4. **스키마:** 라우터 안 `class ...(BaseModel)`을 `app/schemas/<주제>.py`로 옮깁니다.
+5. **라우터:** `conn: Conn` → `db: Db`(`Depends(get_db)`)로 바꾸고, 리포지토리 → 서비스 순서로 부르기만 남깁니다.
+6. **테스트:** `python tools/api_snapshot.py save api/<내 API> --out snapshots/before.json`으로 바꾸기 전 응답을 저장하고, 바꾼 뒤 `compare`로 같은지 비교합니다 ([10_팀원_작업_가이드 §3-2](10_팀원_작업_가이드.md#3-2-파일-하나-바꾸는-순서-예-rentcarpy)). 서비스 테스트는 DB 없이 추가합니다.
+7. **한 라우터씩** PR로 올립니다. 한꺼번에 바꾸지 않습니다.
+
+## 5. SQL → ORM 바꾸기 표
+
+| SQL | SQLAlchemy 2.0 |
+|---|---|
+| `SELECT * FROM t ORDER BY ym` | `select(T).order_by(T.ym)` |
+| `WHERE ym BETWEEN :s AND :e` | `.where(T.ym.between(s, e))` |
+| `SUM(x) ... GROUP BY season` | `select(T.season, func.sum(T.x)).group_by(T.season)` |
+| `AVG(x) OVER (PARTITION BY month)` | `func.avg(T.x).over(partition_by=T.month)` |
+| `JOIN w USING (ym)` | `.join(W, W.ym == T.ym)` |
+| `WITH cte AS (...)` | `cte = select(...).cte("cte")` |
+| `ROUND(x::numeric, 1)` | 서비스에서 `round(x, 1)` (계산은 서비스로) |
+
+- 집계(SUM·AVG·GROUP BY)는 DB에서 하는 게 빠르므로 **리포지토리에 그대로** 둡니다. 다만 비율·편차·예측처럼 "읽은 뒤의 계산"은 서비스로 옮깁니다.
+- 결과 행: 모델 전체를 읽으면 `db.scalars(stmt)`(객체 목록), 고른 열만 읽으면 `db.execute(stmt).mappings().all()`(dict 목록).
+
+## 6. 주의
+
+- **DB 구조는 ORM으로 바꾸지 않습니다.** `Base.metadata.create_all()`은 쓰지 않습니다. 테이블 추가·변경은 지금처럼 [`db/`](../db/README.md) Alembic 마이그레이션으로 합니다.
+- Alembic의 `target_metadata`는 아직 `None`입니다. 모델이 61개 테이블을 다 갖추기 전에 연결하면 `--autogenerate`가 "모델에 없는 테이블 = 지울 테이블"로 봅니다.
+- 기존 `app/db.py`(psycopg)는 모든 라우터를 옮길 때까지 그대로 둡니다. 두 방식이 한동안 같이 돕니다.
+- 접속 정보는 둘 다 레포 루트 `.env`의 `PG*` 값입니다. 코드에 비밀번호를 쓰지 않습니다.
+
+## 7. 진행 현황
+
+| 라우터 | 담당 | ORM · 층 구조 |
+|---|---|---|
+| `forecast.py` | 홍미경 | ✅ 2026-12-21 |
+| `season.py` | 김경철 | ⬜ |
+| `analysis.py` · `analysis_spending.py` · `insights.py` · `region.py` · `rentcar.py` · `season_trend.py` · `spending.py` · `visitors.py` · `weather.py` | 최글라라 | ⬜ |
