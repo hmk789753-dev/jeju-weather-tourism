@@ -24,8 +24,8 @@
     return JejuAPI.get('/api/season/when').then(function (w) {
       // 기간 달력으로 기간을 골랐으면 그 기간, 아니면 최근 3년(연 단위)
       var r = JejuPeriod.range, start = r ? r.start : w.recent[0] + '-01', end = r ? r.end : w.recent[1] + '-12';
-      // 1년 앞부터 받아 둠: 기간 안에 자료가 없는 달(예: 2026.11)은 그 달의 가장 최근 자료로 채우려고
-      var from = (+start.slice(0, 4) - 1) + start.slice(4);
+      // 고른 기간 안 자료만 받음 (2026-12-21 규칙: 기간 밖 자료로 채우지 않음)
+      var from = start;
       return Promise.all([
         JejuAPI.get('/api/weather/jeju/monthly', { start: from, end: end }),
         JejuAPI.get('/api/region/marine/monthly', { start: from, end: end })

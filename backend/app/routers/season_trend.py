@@ -776,21 +776,24 @@ WEATHER_KIND_METRIC = {"avg_temp_c": ("평균기온", "℃", 5), "rain_mm": ("�
 @router.get(
     "/weather-kind",
     summary="Q12 날씨에 따라 찾는 관광지 유형이 바뀌나",
-    description="월별 날씨(제주 관측소 4곳 평균)와 관광지 유형별 검색 비중(자료 2020-01 ~ 2026-10 중 코로나 구간을 뺀 2023-01 ~ 2026-10, 기간 달력과 무관한 전체 패턴). r_season = 12개월 평균끼리 상관(계절 패턴), r_dev = 같은 달 평균 대비 편차끼리 상관(계절 효과를 뺀 값). per_step_pp = 날씨가 한 단계(step) 오를 때 비중이 몇 %p 달라지는지 (12개월 평균 기준 직선 기울기).",
+    description="월별 날씨(제주 관측소 4곳 평균)와 관광지 유형별 검색 비중. 고른 기간(start·end) 안의 달 중 코로나(2020-01 ~ 2023-12)를 뺀 달만 씀. 1~12월이 한 번씩은 있어야 계산해서, 없으면 404 '자료 없음'. r_season = 12개월 평균끼리 상관(계절 패턴), r_dev = 같은 달 평균 대비 편차끼리 상관(계절 효과를 뺀 값). per_step_pp = 날씨가 한 단계(step) 오를 때 비중이 몇 %p 달라지는지 (12개월 평균 기준 직선 기울기).",
 )
 def weather_kind(conn: Conn,
                  weather: Annotated[Literal["avg_temp_c", "rain_mm", "max_gust_ms"], Query(description="날씨 지표")] = "avg_temp_c",
-                 age_group: AgeParam = "전체") -> dict[str, Any]:
+                 age_group: AgeParam = "전체", start: StartParam = None, end: EndParam = None) -> dict[str, Any]:
+    p = period(start, end)
     label, unit, step = WEATHER_KIND_METRIC[weather]
     wm = {r["ym"]: float(r["v"]) for r in conn.execute(
         f"SELECT year_month ym, avg({weather}) v FROM weather_station_monthly WHERE year_month BETWEEN %(s)s AND %(e)s GROUP BY 1",
-        {"s": START, "e": END}) if r["v"] is not None}
+        {"s": p[0], "e": p[1]}) if r["v"] is not None}
     ks: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
     for r in conn.execute(
         "SELECT year_month ym, spot_name n, search_count c FROM popular_spot_monthly WHERE age_group = %(a)s AND year_month BETWEEN %(s)s AND %(e)s",
-        {"a": age_group, "s": START, "e": END}):
+        {"a": age_group, "s": p[0], "e": p[1]}):
         ks[r["ym"]][kind_of(r["n"])] += r["c"]
     yms = sorted(ym for ym in ks if ym in wm and not covid_excluded(ym))
+    if {int(ym[5:]) for ym in yms} != set(range(1, 13)):
+        raise HTTPException(status_code=404, detail="자료 없음: 고른 기간에 코로나(2020~2023) 뒤 1~12월 자료가 모두 있어야 계산할 수 있어요.")
     share = {ym: {k: 100 * ks[ym][k] / sum(ks[ym].values()) for k in KINDS} for ym in yms}
     kinds4 = KINDS[:4]
     prof = lambda f: [st.mean(f(ym) for ym in yms if int(ym[5:]) == m) for m in range(1, 13)]  # noqa: E731
@@ -810,7 +813,7 @@ def weather_kind(conn: Conn,
                     "per_step_pp": round(slope * step, 1), "monthly_share_pct": [round(v, 1) for v in kp]})
     top = max(res, key=lambda x: abs(x["per_step_pp"]))
     return {
-        "params": {"weather": weather, "age_group": age_group}, "label": label, "unit": unit, "step": step,
+        "params": {"weather": weather, "age_group": age_group, "start": p[0], "end": p[1]}, "label": label, "unit": unit, "step": step,
         "months": list(range(1, 13)), "monthly_weather": [round(v, 1) for v in wprof], "n_months": len(yms), "kinds": res,
         "summary": f"{label}이 {step}{unit} 오를 때 {top['kind']} 검색 비중 {top['per_step_pp']:+.1f}%p (12개월 평균 기준)"
                    + ("" if top["r_dev"] is not None and abs(top["r_dev"]) >= 0.2 and (top["r_dev"] > 0) == (top["per_step_pp"] > 0)

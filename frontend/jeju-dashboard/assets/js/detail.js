@@ -5,9 +5,10 @@
    · 관광지 카드에 어떤 장소가 들어 있는지는 main.js 가 카드의 data-name · data-kind 로 알려 줌
    · 큰 카드의 달별 숫자는 main.js 가 계산한 값(JejuMain.ready)을 그대로 씀
    · 데이터 (API 호출은 JejuAPI.get 으로만, 기간 달력 기간은 api.js 가 자동으로 붙임)
-       /api/season/weather-impact                 그 계절 비 · 많은 비 · 강풍 · 폭염 날 입도객 차이
-       /api/season/summary (2018~ 전체)           그 계절 연도별 하루 평균 입도객 · 코로나 전 대비
-       /api/season/spots (limit 30)               계절별 검색 순위 · 검색 수 · 계절 집중도(lift) · 코로나 전 순위
+       /api/season/weather-impact                 그 계절 비가 잦은 · 많은 비 · 강풍 · 폭염 달 입도객 차이 (월 단위)
+       /api/season/summary (고른 기간)            그 계절 연도별 하루 평균 입도객 · 전년 대비 · 코로나(2020~2023) 표시
+       /api/season/spots (limit 30)               계절별 검색 순위 · 검색 수 · 계절 집중도(lift) · 기간 첫해 순위
+       (2026-12-21 최글라라: 자료 2020-01~2026-10 월별만·코로나 전 비교 없음 규칙에 맞춤)
        /api/season/spots (age_group, limit 30)    연령대별 이 계절 순위
        /api/region/beaches · beaches/yearly       해수욕장이면 시설 · 연간 이용객 */
 (function () {
@@ -83,7 +84,7 @@
         B,
         JejuAPI.get('/api/season/weather-impact', { season: s.ko }).then(null, function () { return null; }),
         // 연도별 추이는 고른 기간과 상관없이 전체를 받고, 고른 기간만 강조
-        JejuAPI.get('/api/season/summary', { season: s.ko, start: JejuPeriod.FIRST, end: JejuPeriod.LAST }).then(null, function () { return null; })
+        JejuAPI.get('/api/season/summary', { season: s.ko }).then(null, function () { return null; })
       ]);
     }).then(function (r) {
       if (my === seq) box.innerHTML = head + weatherPart(s, r[1]) + monthPart(s, r[0]) + yearPart(key, s, r[0], r[2]);
@@ -95,23 +96,23 @@
     });
   }
 
-  // ① 날씨 영향: 같은 연·월·요일 평균과 비교해 그런 날 입도객이 몇 % 다른지
+  // ① 날씨 영향: 날씨가 나쁜 달의 입도객이 같은 달(다른 해) 평균과 비교해 몇 % 다른지 (월 단위)
   function weatherPart(s, w) {
-    var h = '<h4>' + s.ko + ' 날씨 영향 <small>그런 날 입도객, 다른 날보다</small></h4>';
+    var h = '<h4>' + s.ko + ' 날씨 영향 <small>날씨가 나쁜 달 입도객, 다른 달보다</small></h4>';
     if (!w || !w.conditions || !w.conditions.length) return h + '<p class="sd-msg">자료를 불러오지 못했습니다.</p>';
     // 그 계절에 그런 날이 하루도 없으면(예: 겨울 폭염) difference_pct 가 null → '없음'
     var max = Math.max.apply(null, w.conditions.map(function (c) { return c.difference_pct == null ? 0 : Math.abs(c.difference_pct); })) || 1;
     h += '<div class="sd-diverge">' + w.conditions.map(function (c) {
-      var v = c.difference_pct, few = c.days < 10;
-      if (v == null) return '<div class="few"><span>' + esc(c.label.replace(/\s*\(.*\)$/, '')) + ' <small>' + c.days + '일</small></span><i></i><em>없음</em></div>';
+      var v = c.difference_pct, few = c.months < 3;
+      if (v == null) return '<div class="few"><span>' + esc(c.label.replace(/\s*\(.*\)$/, '')) + ' <small>' + c.months + '달</small></span><i></i><em>없음</em></div>';
       var wd = Math.abs(v) / max * 50;
-      return '<div' + (few ? ' class="few"' : '') + '><span>' + esc(c.label.replace(/\s*\(.*\)$/, '')) + ' <small>' + c.days + '일</small></span>' +
+      return '<div' + (few ? ' class="few"' : '') + '><span>' + esc(c.label.replace(/\s*\(.*\)$/, '')) + ' <small>' + c.months + '달</small></span>' +
         '<i><b class="' + (v < 0 ? 'neg' : 'pos') + '" style="width:' + wd + '%"></b></i>' +
         '<em>' + (v > 0 ? '+' : '') + v.toFixed(1) + '%</em></div>';
     }).join('') + '</div>';
-    var worst = w.conditions.filter(function (c) { return c.days >= 10 && c.difference_pct != null; }).sort(function (a, b) { return a.difference_pct - b.difference_pct; })[0];
+    var worst = w.conditions.filter(function (c) { return c.months >= 3 && c.difference_pct != null; }).sort(function (a, b) { return a.difference_pct - b.difference_pct; })[0];
     h += '<p class="sd-fine">' + (worst && worst.difference_pct < 0 ? '<b>' + esc(worst.label.replace(/\s*\(.*\)$/, '')) + '</b>에 가장 많이 줄어요 · ' : '') +
-      '같은 연·월·요일 평균과 비교 · 비 1mm↑ · 많은 비 30mm↑ · 강풍 20m/s↑ · 폭염 33℃↑ · 흐린 줄은 10일 미만(참고만)</p>';
+      '같은 달(다른 해) 평균과 비교 · 월별 자료 · 코로나(2020–2023) 달은 뺌 · 흐린 줄은 3달 미만(참고만)</p>';
     return h;
   }
 
@@ -131,7 +132,7 @@
     return h;
   }
 
-  // ③ 연도별 추이: 2018~ 그 계절 하루 평균 입도객, 코로나 전 대비
+  // ③ 연도별 추이: 고른 기간 안 그 계절 하루 평균 입도객, 전년 대비 · 코로나(2020~2023) 표시
   function yearPart(key, s, B, rows) {
     var h = '<h4>' + s.ko + ' 연도별 추이 <small>하루 평균 입도객</small></h4>';
     if (!rows || !rows.length) return h + '<p class="sd-msg">자료를 불러오지 못했습니다.</p>';
@@ -142,16 +143,16 @@
       return r ? ym >= r.start && ym <= r.end : y >= B.recent[0] && y <= B.recent[1];
     };
     var picked = rows.filter(function (x) { return inRange(x.season_year); }).map(function (x) { return x.season_year; });
-    var max = Math.max.apply(null, rows.map(function (x) { return x.per_day; })) || 1, base = key === 'winter' ? 2018 : 2019;
+    var max = Math.max.apply(null, rows.map(function (x) { return x.per_day; })) || 1;
     var full = rows.filter(function (x) { return !x.is_partial; }), last = full[full.length - 1];
-    if (last) h += '<p class="sd-note sd-top">' + last.season_year + ' ' + s.ko + ' 하루 평균 <b>' + last.per_day.toLocaleString('ko-KR') + '명</b> — 코로나 전(' + base + ' ' + s.ko + ') 대비 <b>' + (100 + last.vs_2019_pct).toFixed(1) + '%</b>' +
-      (last.vs_prev_pct != null ? ', 전년보다 ' + (last.vs_prev_pct > 0 ? '+' : '') + last.vs_prev_pct.toFixed(1) + '%' : '') + '</p>';
+    if (last) h += '<p class="sd-note sd-top">' + last.season_year + ' ' + s.ko + ' 하루 평균 <b>' + last.per_day.toLocaleString('ko-KR') + '명</b>' +
+      (last.vs_prev_pct != null ? ' — 전년보다 <b>' + (last.vs_prev_pct > 0 ? '+' : '') + last.vs_prev_pct.toFixed(1) + '%</b>' : '') + (last.is_covid ? ' (코로나 기간)' : '') + '</p>';
     h += '<div class="sd-cols sd-years">' + rows.map(function (x) {
       var on = inRange(x.season_year);
-      return '<div class="' + (on ? 'on' : '') + (x.season_year === base ? ' base' : '') + '"><em>' + (x.per_day / 10000).toFixed(1) + (x.is_partial ? '*' : '') + '</em>' +
+      return '<div class="' + (on ? 'on' : '') + (x.is_covid ? ' base' : '') + '"><em>' + (x.per_day / 10000).toFixed(1) + (x.is_partial ? '*' : '') + '</em>' +
         '<i><b style="height:' + (x.per_day / max * 100) + '%"></b></i><span>' + String(x.season_year).slice(2) + '</span></div>';
     }).join('') + '</div>';
-    h += '<p class="sd-fine">만 명 · 색 막대 = 고른 기간(' + (picked.length ? picked[0] + (picked.length > 1 ? '–' + picked[picked.length - 1] : '') : '해당 없음') + ') · 테두리 = 코로나 전' + (key === 'winter' ? ' · 겨울은 12월이 든 해' : '') +
+    h += '<p class="sd-fine">만 명 · 색 막대 = 고른 기간(' + (picked.length ? picked[0] + (picked.length > 1 ? '–' + picked[picked.length - 1] : '') : '해당 없음') + ') · 테두리 = 코로나(2020–2023)' + (key === 'winter' ? ' · 겨울은 12월이 든 해' : '') +
       (rows.some(function (x) { return x.is_partial; }) ? ' · * 자료가 덜 찬 해' : '') + '</p>';
     return h;
   }
@@ -203,13 +204,12 @@
     if (cur) {
       var t = cur.t, lift = t.lift, items = [];
       if (lift != null) items.push(s.ko + ' 집중도 <b>' + lift.toFixed(2) + '배</b> <small>(1 = 4계절 평균)</small> — ' + (lift >= 1.5 ? s.ko + '에 특히 많이 찾는 곳' : lift >= 1.1 ? s.ko + '에 조금 더 찾는 곳' : lift <= .9 ? '다른 계절에 더 많이 찾는 곳' : '4계절 내내 비슷하게 찾는 곳'));
-      // 고른 기간이 코로나 전(2020.02까지)이면 코로나 전과 비교하는 줄은 뺌
-      var preCovid = JejuPeriod.range && JejuPeriod.range.end <= '2020-02';
-      if (preCovid) { /* 비교 안 함 */ } else if (t.rank_2019) {
-        var diff = t.rank_2019 - cur.rank;
-        items.push('코로나 전(' + (key === 'winter' ? '2018' : '2019') + ' ' + s.ko + ') <b>' + t.rank_2019 + '위</b> → 지금 <b>' + cur.rank + '위</b>' + (diff ? ' (' + (diff > 0 ? '▲' : '▼') + Math.abs(diff) + ')' : ' (그대로)'));
-      } else {
-        items.push('코로나 전 같은 계절에는 상위권 밖 → <b>새로 뜬 곳</b>');
+      // 기간 첫해와 비교 (코로나 전 비교 없음 · 2026-12-21)
+      if (t.rank_first) {
+        var diff = t.rank_first - cur.rank;
+        if (diff) items.push('기간 첫해 ' + s.ko + ' <b>' + t.rank_first + '위</b> → 지금 <b>' + cur.rank + '위</b> (' + (diff > 0 ? '▲' : '▼') + Math.abs(diff) + ')');
+      } else if (t.is_new) {
+        items.push('기간 첫해 같은 계절에는 상위권 밖 → <b>새로 뜬 곳</b>');
       }
       h += '<h4>' + s.ko + ' 특징</h4><ul class="sd-list">' + items.map(function (i) { return '<li>' + i + '</li>'; }).join('') + '</ul>';
     }

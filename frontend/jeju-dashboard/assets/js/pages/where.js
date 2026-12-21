@@ -282,6 +282,7 @@
       rows.push([cell(12, H(`연령대마다 어디를 찾나? — ${S}`, `${PT} 검색 수 기준 Top 3`) + `<div class="sk-ages">${ages.map(ag => `<div class="sk-age"><h4>${ag}</h4><ol>${(W.by_age[S][ag] || []).map((n, i) => `<li><i>${i + 1}</i>${esc(n)}</li>`).join('')}</ol></div>`).join('')}</div>`)]);
       // ⑥ 날씨 · 4계절 비교 (계절 버튼과 무관)
       const k = Q('/api/season/weather-kind', { weather: st.wkm });
+      if (!k) rows.push([cell(12, H('날씨에 따라 찾는 유형이 바뀌나?', '') + note('고른 기간에 코로나(2020~2023) 뒤 1~12월 자료가 모두 있어야 볼 수 있어요 · 기간을 2024년 이후가 1년 넘게 들어가게 골라 주세요'))]);
       if (k) {
         const MMk = { avg_temp_c: '기온', rain_mm: '강수량', max_gust_ms: '순간풍속' };
         const xl = k.months.map((m, i) => [`${m}월`, `${k.monthly_weather[i]}${k.unit}`]);
