@@ -112,7 +112,7 @@
       if (!d || !f) return { html: none('Q11'), so: '' };
       const cats = d.conditions.map(c => ({ label: L11[c.condition][0], sub: `${L11[c.condition][1]} · ${c.months}달`, c }));
       const by = (x, k) => x.conditions.find(c => c.condition === k), hv = by(d, 'heavy_rain'), wd = by(d, 'strong_wind'), ht = by(d, 'heat');
-      if (!d.total_months) return { html: H(`${S} 날씨가 나쁜 달 입도객`) + note('기간 안에 같은 달이 두 해 이상 있어야 비교할 수 있어요 (코로나 2020-02~2022-12 제외) — 기간을 넓히세요'), so: '' };
+      if (!d.total_months) return { html: H(`${S} 날씨가 나쁜 달 입도객`) + note('기간 안에 같은 달이 두 해 이상 있어야 비교할 수 있어요 (코로나 2020~2023 제외) — 기간을 넓히세요'), so: '' };
       const few = d.conditions.filter(c => c.months < 3).map(c => L11[c.condition][0]);
       const html = H(`${S} 날씨가 나쁜 달 입도객`, `<i class="sk-sw" style="background:${VC.내국인}"></i>내국인 <i class="sk-sw" style="background:${VC.외국인}"></i>외국인`,
         `그달 하루 평균 ÷ 같은 달(다른 해) 평균 − 1 · 월별 자료 · 제주 관측소 4곳 · ${d.total_months}달 (코로나 제외)${few.length ? ` · ${few.join('·')}은 3달 미만이라 참고만` : ''}`)

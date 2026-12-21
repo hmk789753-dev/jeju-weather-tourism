@@ -199,16 +199,16 @@ def test_q11_weather_impact():
     d = get("/api/season/weather-impact", visitor_type="내국인")
     c = {x["condition"]: x for x in d["conditions"]}
     assert set(c) == {"rainy", "heavy_rain", "strong_wind", "heat"}
-    assert d["total_months"] == 36 and all(0 <= x["months"] <= 36 for x in c.values())
+    assert d["total_months"] == 26 and all(0 <= x["months"] <= 26 for x in c.values())   # 2024-01 ~ 2026-02 (코로나 2020~2023 제외)
     assert "days" not in c["rainy"]
     full = get("/api/season/weather-impact", start="2020-01", end="2026-10")
-    assert full["total_months"] == 47   # 2020-01 + 2023-01 ~ 2026-10 (코로나 2020-02 ~ 2022-12 제외)
+    assert full["total_months"] == 34   # 2024-01 ~ 2026-10 (코로나 2020-01 ~ 2023-12 제외)
     assert get("/api/season/weather-impact", season="겨울")["total_months"] < d["total_months"]
 
 
 def test_q12_weather_kind():
     d = get("/api/season/weather-kind")
-    assert len(d["monthly_weather"]) == 12 and d["n_months"] == 47   # 2020-01 ~ 2026-10 중 코로나 제외
+    assert len(d["monthly_weather"]) == 12 and d["n_months"] == 34   # 2024-01 ~ 2026-10 (코로나 2020~2023 제외)
     beach = next(x for x in d["kinds"] if x["kind"] == "해변·바다")
     assert beach["r_season"] > 0.5 and beach["per_step_pp"] > 0  # 더울수록 해변 검색 비중이 큼
     get("/api/season/weather-kind", status=422, weather="snow")

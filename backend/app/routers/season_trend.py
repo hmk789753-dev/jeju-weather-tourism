@@ -6,7 +6,7 @@
   2020-01 ~ 2026-10 밖은 422 (자료 없음). **응답에는 그 기간 안의 달만** 들어감 (화면에서 거르지 않게).
 - 비교는 기간 안에서만 (기간 첫해 → 마지막 해, 전년 대비). 코로나 전(2019) 비교는 없음.
 - 계절 = 3~5 / 6~8 / 9~11 / 12~2, 겨울은 12월이 속한 해(계절연도 season_year, 2024.12~2025.02 = 2024 겨울). 계절 비교는 1일 평균(per_day).
-- season 파라미터: 전체 | 봄 | 여름 | 가을 | 겨울 (전체면 4계절 모두). 코로나 표시(is_covid) = 2020-01 ~ 2023-12 (2026-12-21 팀 결정). 계산에서 빼는 구간은 2020-02 ~ 2022-12 그대로
+- season 파라미터: 전체 | 봄 | 여름 | 가을 | 겨울 (전체면 4계절 모두). 코로나 = 2020-01 ~ 2023-12 (2026-12-21 팀 결정, 표시·계산 제외 모두 같은 기준)
 
 흐름: 팀 DB 조회 → 계절 집계 → JSON. /insight 는 집계값만 프롬프트에 넣어 교육용 AI 서버를 부름.
 """
@@ -58,19 +58,16 @@ def season_months(sy: int, s: str) -> list[str]:
 
 
 def period_of(sy: int, s: str) -> str:
-    """계절 하나가 코로나 전 · 코로나 · 회복기 중 어디인지 (코로나 표시 달이 하나라도 있으면 코로나)."""
-    ms = season_months(sy, s)
-    return "코로나" if any(is_covid(m) for m in ms) else "코로나 전" if ms[-1] < "2020-01" else "회복기"
+    """계절 하나가 코로나 · 코로나 후 중 어디인지 (코로나 달이 하나라도 있으면 코로나). 자료가 2020-01 부터라 '코로나 전'은 없음."""
+    return "코로나" if any(is_covid(m) for m in season_months(sy, s)) else "코로나 후"
 
 
 def is_covid(ym: str) -> bool:
-    """화면·응답의 코로나 표시: 2020-01 ~ 2023-12 (2026-12-21 팀 결정)."""
+    """코로나 = 2020-01 ~ 2023-12 (2026-12-21 팀 결정). 화면 표시(is_covid)와 계산에서 빼는 달 모두 이 기준."""
     return "2020-01" <= ym <= "2023-12"
 
 
-def covid_excluded(ym: str) -> bool:
-    """계산(같은 달 평균 비교·날씨 패턴)에서 빼는 달: 입도객이 크게 줄었던 2020-02 ~ 2022-12 (자료가 너무 줄지 않게 표시보다 좁게)."""
-    return "2020-02" <= ym <= "2022-12"
+covid_excluded = is_covid   # 같은 달 평균 비교·날씨 패턴 계산에서 빼는 달 (= 코로나)
 
 
 def kind_of(name: str) -> str:
@@ -468,7 +465,7 @@ def detrend(v: list[float]) -> list[float]:
     "/offpeak",
     summary="Q1 비수기가 더 깊어지고 있나 (가장 붐비는 달 ÷ 가장 한산한 달)",
     description="달력 연도별 월 1일 평균 입도객의 최대·최소 달과 배수(peak_low_ratio), 겨울(그해 1·2·12월) 비중. 배수가 커질수록 성수기·비수기 차이가 큼. "
-                "2026은 1~10월만이라 is_partial. base = 기간 안 첫 완전한 해, ratio_change = 마지막 완전한 해 - base. 2020~2022는 코로나 구간.",
+                "2026은 1~10월만이라 is_partial. base = 기간 안 첫 완전한 해, ratio_change = 마지막 완전한 해 - base. 2020~2023은 코로나 구간.",
 )
 def offpeak(conn: Conn, visitor_type: VisitorParam = "전체",
             start_year: Annotated[int, Query(ge=2020, le=2026)] = 2020,
@@ -495,7 +492,7 @@ def offpeak(conn: Conn, visitor_type: VisitorParam = "전체",
         "params": {"visitor_type": visitor_type, "start_year": start_year, "end_year": end_year},
         "years": years, "base": base, "latest": latest,
         "ratio_change": round(latest["peak_low_ratio"] - base["peak_low_ratio"], 2) if base and latest else None,
-        "note": "달력 연도 기준(1~12월), 월 1일 평균 입도객. 2020~2022는 코로나 구간",
+        "note": "달력 연도 기준(1~12월), 월 1일 평균 입도객. 2020~2023은 코로나 구간",
     }
 
 
@@ -738,7 +735,7 @@ WEATHER_CONDITIONS = {
     "/weather-impact",
     summary="Q11 날씨가 나쁜 달에 관광객이 얼마나 빠지나 (월 단위)",
     description="기간 안 각 달의 1일 평균 입도객을 '같은 달(다른 해) 평균'(기대값)과 비교. 날씨도 같은 달 평균과 비교해 비 많은 달·강풍 달 등을 고름. "
-                "월별 자료만 씀(일별 자료를 쓰지 않음, 2026-12-21). 코로나 구간(2020-02 ~ 2022-12)은 빼고, 같은 달이 기간 안에 두 해 이상 있어야 계산.",
+                "월별 자료만 씀(일별 자료를 쓰지 않음, 2026-12-21). 코로나 구간(2020-01 ~ 2023-12)은 빼고, 같은 달이 기간 안에 두 해 이상 있어야 계산.",
 )
 def weather_impact(conn: Conn, season: SeasonParam = "전체", visitor_type: VisitorParam = "전체",
                    start: StartParam = None, end: EndParam = None) -> dict[str, Any]:
@@ -824,7 +821,7 @@ def weather_kind(conn: Conn,
 
 SEASON_ROLE = ("너는 제주 관광 데이터 분석가야. 제주관광공사 같은 관광 기관 담당자가 정책·마케팅을 정할 수 있게, "
                "계절에 따라 제주 관광(입도객, 찾는 관광지, 실제 동선의 중심 관광지·소비 지역)이 어떻게 달라지는지 쉽게 설명해.")
-SEASON_CAUTION = ("주의: 2020 ~ 2023은 코로나 구간(특히 2020-02 ~ 2022-12는 수준이 크게 낮다). 진행 중인 계절은 일부 달만 있다. 원인(방학·연휴·항공편·환율 등)은 단정하지 말고, "
+SEASON_CAUTION = ("주의: 2020 ~ 2023은 코로나 구간이라 수준이 낮거나 회복 중이다. 진행 중인 계절은 일부 달만 있다. 원인(방학·연휴·항공편·환율 등)은 단정하지 말고, "
                   "아래 숫자에 없는 내용은 지어내지 마. 질문에 답할 숫자가 없으면 '이 화면 자료로는 알 수 없다'고 말해.")
 WHERE_CAUTION = (" 검색 수는 관심도이지 방문객 수가 아니다. 카드 매출은 BC카드 '내국인 관광객'만(지역 자료에 외국인 없음)이고, "
                  "용담2동에는 제주국제공항이 있어 공항 소비가 섞인다. 중심 관광지는 내비게이션 동선의 연결 점수라 방문객 수가 아니다.")
@@ -942,7 +939,7 @@ def season_insight(conn, tab: str, season: str, question: str | None, start: str
     p = period(start, end)
     q = (question or "").strip()
     facts: list[str] = [f"분석 기간: {p[0]} ~ {p[1]}(계절연도 {recent_label(p)[0]}~{recent_label(p)[1]}), 월별 자료만, 계절은 3개월 단위(겨울 = 12월이 속한 해, 2024 겨울 = 2024.12~2025.02)이고 기간 밖 달은 계산·비교에 넣지 않음, "
-                        f"코로나 = 2020~2023 (계산에서 빼는 달은 2020-02~2022-12)"]
+                        f"코로나 = 2020-01~2023-12 (같은 달 비교·날씨 계산에서는 뺌)"]
     data: dict[str, Any] = {}
     if s0 != "전체":   # 한 계절: 화면과 같은 집계값을 넉넉히
         f, data = (_when_facts if tab == "when" else _where_facts)(conn, s0, start, end)
