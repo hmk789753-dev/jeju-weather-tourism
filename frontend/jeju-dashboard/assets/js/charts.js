@@ -436,23 +436,31 @@ window.JejuCharts = (function () {
     askAI(box.dataset.aiTab, box.dataset.aiSeason, q);
   });
 
-  /* 비교 짝 (누게 오맨·뭐에 쓰젠 공통, 백엔드 season.py _pair 와 같은 규칙) — 2026-12-21
-     고른 기간 안에서 석 달이 다 찬 이 계절 중 처음 → 끝. 기간 안에 하나뿐이면 기간 밖 전년과 비교.
-     trend 는 기간보다 1년 앞(span.from())부터 받아야 전년을 찾을 수 있음. 비교하는 두 계절 중 하나라도 코로나 기간(2020~2022)이면 covid = true + '코로나 기간 포함' 문구 */
+  /* 비교 짝 (누게 오맨·뭐에 쓰젠 공통, 백엔드 season.py _pair 와 같은 규칙) — 2026-12-21 (최글라라: 팀 기간 규칙)
+     고른 기간 안 이 계절 중 처음 → 끝 (석 달이 다 찬 계절이 둘 이상이면 그것끼리). 기간 안에 하나뿐이면 비교 없음 — 기간 밖 전년을 쓰지 않음.
+     trend 는 고른 기간 그대로(span.from() = 기간 시작) 받음. 비교하는 두 계절 중 하나라도 코로나 기간(2020~2023)이면 covid = true + '코로나 기간 포함' 문구 */
   function span(trend, ko) {
-    var R = span.range(), all = trend.filter(function (p) { return p.season === ko && p.is_complete; });
-    var ins = all.filter(function (p) { return p.start_month >= R.start && p.end_month <= R.end; });
+    var R = span.range(), all = trend.filter(function (p) { return p.season === ko && p.end_month >= R.start && p.start_month <= R.end; });
+    var full = all.filter(function (p) { return p.is_complete; }), ins = full.length ? full : all;
     if (!ins.length) return null;
-    var now = ins[ins.length - 1], mode = ins.length > 1 ? 'span' : 'prev';
-    var base = mode === 'span' ? ins[0] : all.filter(function (p) { return p.season_year === now.season_year - 1; })[0];
+    var now = ins[ins.length - 1], mode = ins.length > 1 ? 'span' : 'one';
+    var base = mode === 'span' ? ins[0] : null;
     var n = base ? now.season_year - base.season_year : 0;
-    var inCovid = function (p) { return !!p && p.start_month <= '2022-12' && p.end_month >= '2020-01'; };
+    var inCovid = function (p) { return !!p && p.start_month <= '2023-12' && p.end_month >= '2020-01'; };
     var cy = base ? [base, now].filter(inCovid).map(function (p) { return p.season_year; }) : [];   // 코로나 기간에 든 비교 계절의 연도
     var cov = cy.length ? '코로나 기간 포함(' + cy.join('·') + ')' : '';
     var x = {
       now: now, base: base, mode: mode, n: n,
+      pts: all,   // 고른 기간 안 이 계절 전부 (기간 평균용)
+      // 기간 평균 1일 값: 날수로 가중 (dailyKey = 1일 평균, totKey = 그 계절 합계 → 날수 = 합계 ÷ 1일 평균)
+      avg: function (dailyKey, totKey, daysFrom) {
+        var t = 0, d = 0;
+        all.forEach(function (p) { var dd = daysFrom ? daysFrom(p) : (p[dailyKey] ? p[totKey] / p[dailyKey] : 0); if (dd > 0 && p[dailyKey] != null) { t += p[dailyKey] * dd; d += dd; } });
+        return d ? t / d : null;
+      },
+      days: function (p) { return p.total_visitors && p.total_daily ? p.total_visitors / p.total_daily : (p.spending_krw && p.daily_avg_krw ? p.spending_krw / p.daily_avg_krw : 0); },
       covid: !!cov,
-      by: base ? (mode === 'span' ? base.season_year + '' : '전년(' + base.season_year + ')') : '',   // '2019' / '전년(2021)'
+      by: base ? base.season_year + '' : '',   // 기간 첫 계절의 해
       yy: base ? base.season_year + '→' + now.season_year : '',                                      // '2019→2022'
       chg: function (a, b) { return a && b != null ? (b / a - 1) * 100 : null; },
       cagr: function (a, b) { return n > 1 && a > 0 && b > 0 ? (Math.pow(b / a, 1 / n) - 1) * 100 : null; },
@@ -461,12 +469,12 @@ window.JejuCharts = (function () {
       yyTxt: function (a, b, ko) { var c = x.chg(a, b), g = x.cagr(a, b); return c == null ? now.season_year + ' ' + ko : base.season_year + ' → ' + now.season_year + ' ' + ko + ' ' + pct(c) + (g == null ? '' : ' (연 ' + pct(g) + ')'); },
       txt: function (a, b) { var c = x.chg(a, b), g = x.cagr(a, b); return c == null ? '' : x.by + '보다 ' + pct(c) + (g == null ? '' : ' (연 ' + pct(g) + ')'); },
       short: cov,   // 숫자 카드용 짧은 경고: '코로나 기간 포함(2020)'
-      warn: [mode === 'prev' && base ? '기간 안에 이 계절이 하나뿐이라 기간 밖 전년과 비교' : '', cov ? cov + ' — 증감이 크게 튈 수 있습니다' : ''].filter(Boolean).join(' · ')
+      warn: [mode === 'one' ? '기간 안에 이 계절이 하나뿐이라 비교하지 않음' : '', cov ? cov + ' — 증감이 크게 튈 수 있습니다' : ''].filter(Boolean).join(' · ')
     };
     return x;
   }
   span.range = function () { return window.JejuPeriod ? (JejuPeriod.range || JejuPeriod.DEFAULT) : { start: '2023-03', end: '2026-02' }; };
-  span.from = function () { var s = span.range().start; return (+s.slice(0, 4) - 1) + s.slice(4); };
+  span.from = function () { return span.range().start; };   // 2026-12-21: 기간보다 앞 자료를 받지 않음
 
   return {
     span: span,

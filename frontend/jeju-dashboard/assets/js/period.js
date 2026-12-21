@@ -4,7 +4,7 @@
    · 메인(index.html)  : 연도 달력 — 시작 연도 → 끝 연도 (계절연도, 2023 = 2023.03 ~ 2024.02)
    · 메뉴 4개 페이지   : 월 달력 — 시작 달 → 끝 달 (‹ › 로 연도 이동)
        picked = 고른 달 그대로 { a: '2024-03', b: '2025-02' } (언제 왐서·어디 감나는 이 달만 계산)
-       range  = 계절 단위·최소 1년으로 맞춘 계산 기간 (다른 페이지·api.js 자동 기간)
+       range  = 고른 달 그대로 (2026-12-21: 계절·1년으로 늘리지 않음 → 모든 페이지·api.js 자동 기간이 고른 달만)
    · 주소에 ?from=&to= (계산 기간) + m1·m2 (고른 달) → 메뉴로 이동해도 유지. 없으면 기본 '최근 3년'(2023.03 ~ 2026.02)
    · API 에 붙이는 일은 api.js 가 함 (JejuPeriod.range 를 보고 start·end 를 자동으로 붙임)
    · 적용하면 페이지를 새로 불러옴. 이때 첫 등장 애니메이션은 짧게
@@ -48,6 +48,12 @@ window.JejuPeriod = (function () {
     }
     return { start: s, end: e };
   }
+  // 월 달력: 고른 달 그대로 (계절·1년으로 늘리지 않음, 2026-12-21) — 자료 범위 안으로만 자름
+  function exact(a, b) {
+    if (a > b) { var t = a; a = b; b = t; }
+    return { start: a < DATA_FIRST ? DATA_FIRST : a, end: b > DATA_LAST ? DATA_LAST : b };
+  }
+  var norm = function (a, b) { return MODE === 'year' ? normalize(a, b) : exact(a, b); };
   // 연도 두 개(계절연도) → 계산 기간: 2018 = 2018.03 ~ 2019.02
   var fromYears = function (y1, y2) { return normalize(ym(Math.min(y1, y2), 3), ym(Math.max(y1, y2) + 1, 2)); };
   var same = function (a, b) { return a && b && a.start === b.start && a.end === b.end; };
@@ -66,11 +72,11 @@ window.JejuPeriod = (function () {
   /* ── 주소에서 읽기: range(계산 기간, 기본과 같으면 null) · picked(고른 달, 없으면 null) ── */
   var q = new URLSearchParams(location.search);
   var range = null, picked = null;
-  if (validYm(q.get('from')) && validYm(q.get('to'))) range = normalize(q.get('from'), q.get('to'));
+  if (validYm(q.get('from')) && validYm(q.get('to'))) range = norm(q.get('from'), q.get('to'));
   if (MODE === 'month' && inData(q.get('m1')) && inData(q.get('m2')) && q.get('m1') <= q.get('m2')) {
     picked = { a: q.get('m1'), b: q.get('m2') };
     // 고른 달과 계산 기간이 서로 맞지 않으면(주소를 손으로 고친 경우 등) 고른 달은 버림
-    if (!same(normalize(picked.a, picked.b), range || DEFAULT)) picked = null;
+    if (!same(exact(picked.a, picked.b), range || DEFAULT)) picked = null;
   }
   if (same(range, DEFAULT)) range = null;
   var cur = function () { return range || DEFAULT; };
@@ -137,7 +143,7 @@ window.JejuPeriod = (function () {
       var b = sel.b != null ? sel.b : (hover != null ? hover : sel.a);
       if (MODE === 'year') return fromYears(sel.a, b);
       var x = sel.a < b ? [sel.a, b] : [b, sel.a];
-      return { r: normalize(x[0], x[1]), a: x[0], b: x[1] };
+      return { r: exact(x[0], x[1]), a: x[0], b: x[1] };
     }
 
     function cell(cls, attr, txt, off) {

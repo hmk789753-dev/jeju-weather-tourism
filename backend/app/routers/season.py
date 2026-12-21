@@ -20,6 +20,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
 from app.common import YEAR_MONTH_PATTERN
+from app.data_range import DATA_END, DATA_START, check_month_range
 from app.db import get_conn
 
 router = APIRouter(tags=["계절 (누가 오나 · 무엇에 쓰나)"])
@@ -74,12 +75,17 @@ def season_range(sy: int, season: str) -> tuple[str, str]:
 
 
 def check_season_period(start: str, end: str) -> None:
-    if start > end:
-        raise HTTPException(422, "start 가 end 보다 늦습니다.")
-    if int(start[5:]) not in SEASON_START_MONTHS or int(end[5:]) not in SEASON_END_MONTHS:
-        raise HTTPException(
-            422, "계절이 잘리지 않게 start 는 3·6·9·12월, end 는 2·5·8·11월로 주세요 (예: 2023-03 ~ 2026-02)."
-        )
+    """2026-12-21 (최글라라, 팀 규칙): 고른 달 그대로 — 아무 달이나 받되 자료 기간(2020-01 ~ 2026-10) 안만.
+    기간에 걸친 계절은 그 안의 달로만 계산 (예: 2024-07 ~ 2024-09 → 여름은 7·8월, 가을은 9월)."""
+    check_month_range(start, end)
+
+
+def in_months(rows: list[dict], start: str | None, end: str | None) -> list[dict]:
+    """월별 행을 고른 기간(비우면 자료 전체 2020-01 ~ 2026-10) 안으로만 자름 — 기간 밖 달로 계산하지 않게."""
+    lo, hi = start or DATA_START, end or DATA_END
+    if start or end:
+        check_month_range(lo, hi)
+    return [r for r in rows if lo <= r["year_month"] <= hi]
 
 
 def r1(x: float | None) -> float | None:
@@ -216,7 +222,7 @@ class SegmentsResponse(BaseModel):
     description=(
         "집단마다 계절 1일 평균 입도객을 기간 평균(=100)과 비교합니다. "
         "`share_pct`는 그 계절 안에서 집단이 차지하는 몫(%)입니다 (예: 겨울 외국인 중 일본 몫). "
-        "items는 쏠림 지수(spread) 큰 순. 2019 비교는 start=2019-03&end=2020-02 처럼 기간을 바꿔 한 번 더 부르면 됩니다."
+        "items는 쏠림 지수(spread) 큰 순. 기간은 2020-01 ~ 2026-10 안에서 아무 달이나 (고른 달만 계산)."
     ),
 )
 def visitor_segments(
@@ -278,14 +284,16 @@ def group_by_season_year(rows: list[dict], fields: list[str]) -> list[dict]:
     acc: dict[tuple[int, str], dict] = {}
     for r in rows:
         key = (season_year(r["year"], r["month"]), _season(r["month"]))
-        a = acc.setdefault(key, {"months": 0, "days": 0, **{f: 0.0 for f in fields}})
+        a = acc.setdefault(key, {"months": 0, "days": 0, "lo": r["year_month"], "hi": r["year_month"], **{f: 0.0 for f in fields}})
+        a["lo"], a["hi"] = min(a["lo"], r["year_month"]), max(a["hi"], r["year_month"])
         a["months"] += 1
         a["days"] += r["days_in_month"]
         for f in fields:
             a[f] += float(r[f] or 0)
     out = []
     for (sy, s), a in sorted(acc.items(), key=lambda kv: (kv[0][0], SEASONS.index(kv[0][1]))):
-        sm, em = season_range(sy, s)
+        # 기간에 걸쳐 잘린 계절은 실제 들어간 달로 (예: 2024-07 ~ 2024-08 여름) — 기간 밖 달을 가리키지 않게
+        sm, em = (season_range(sy, s) if a["months"] == 3 else (a["lo"], a["hi"]))
         out.append({"season_year": sy, "season": s, "start_month": sm, "end_month": em,
                     "months": a["months"], "is_complete": a["months"] == 3, "days": a["days"],
                     **{f: a[f] for f in fields}})
@@ -340,7 +348,7 @@ def add_shares(pts: list[dict], fields: dict[str, str]) -> None:
     description=(
         "계절연도(겨울 = 12월이 속한 해) × 계절마다 내국인·외국인 1일 평균과 외국인 비율. "
         "`is_complete=false`는 석 달이 다 차지 않은 계절(데이터 처음·끝) — 그래프에선 빈 점, 비교에선 빼세요. "
-        "`vs_2019_pct`: 2019년 같은 계절 대비 전체 입도객 증감. "
+        "`vs_2019_pct`: 항상 null (2026-12-21 코로나 전 비교 없음, 필드만 남김). "
         "`share_pct`(전체)·`domestic_share_pct`·`foreign_share_pct`: 그 계절연도 입도객 중 이 계절 몫(%), 네 계절이 다 찬 해만."
     ),
 )
@@ -351,7 +359,7 @@ def visitor_season_trend(conn: Conn, start: AnyStart = None, end: AnyEnd = None)
            FROM visitor_island_monthly v JOIN dim_month m USING (year_month)
            ORDER BY 1"""
     ).fetchall()
-    pts = group_by_season_year(rows, ["d", "f"])
+    pts = group_by_season_year(in_months(rows, start, end), ["d", "f"])   # 고른 기간 안 달만 (전년 대비도 기간 안끼리)
     base2019 = {p["season"]: (p["d"] + p["f"]) / p["days"] for p in pts if p["season_year"] == 2019 and p["is_complete"]}
     for p in pts:
         p["domestic_daily"] = round(p["d"] / p["days"])
@@ -667,7 +675,7 @@ class SpendingSeasonPoint(SeasonPoint):
     description=(
         "계절연도 × 계절마다 소비 합계·1일 평균·그해 안의 계절 비중(%). "
         "`share_pct`는 네 계절이 모두 완전한 계절연도에만 채웁니다. `yoy_pct`는 전년 같은 계절 대비, "
-        "`vs_2019_pct`는 2019년 같은 계절 대비 1일 평균 증감 (명목 금액)."
+        "`vs_2019_pct`는 항상 null (2026-12-21 코로나 전 비교 없음). 모든 값은 고른 기간 안 달로만 계산."
     ),
 )
 def spending_season_trend(
@@ -694,7 +702,7 @@ def spending_season_trend(
     ).fetchall()
     if not rows:
         raise HTTPException(404, f"업종 '{industry_mid or industry_large}' 데이터가 없습니다.")
-    pts = group_by_season_year(rows, ["v"])
+    pts = group_by_season_year(in_months(rows, start, end), ["v"])   # 고른 기간 안 달만
     by_year: dict[int, list[dict]] = defaultdict(list)
     for p in pts:
         p["spending_krw"] = round(p["v"])
@@ -774,8 +782,8 @@ def pct(a: float, b: float) -> float:
 )
 def spending_decompose(
     conn: Conn,
-    base_year: Annotated[int, Query(ge=2018, le=2026, description="기준 계절연도 (기본 2019, 코로나 전)")] = 2019,
-    target_year: Annotated[int, Query(ge=2018, le=2026, description="비교 계절연도 (기본 2025 = 2025.03~2026.02)")] = 2025,
+    base_year: Annotated[int, Query(ge=2020, le=2026, description="기준 계절연도 (기간 안 처음 해, 자료 2020~)")] = 2023,
+    target_year: Annotated[int, Query(ge=2020, le=2026, description="비교 계절연도 (기본 2025 = 2025.03~2026.02)")] = 2025,
 ):
     if base_year >= target_year:
         raise HTTPException(422, "base_year 는 target_year 보다 앞서야 합니다.")
@@ -960,9 +968,9 @@ INSIGHT_ROLE = (
 )
 INSIGHT_CAUTION = (
     "주의: 숫자는 함께 나타난 현상일 뿐 원인을 단정하지 마. 계절 차이를 설명할 때는 날씨 하나로 돌리지 말고 "
-    "축제·방학·연휴, 2020~2022년 코로나, 항공편 공급, 환율 같은 다른 요인도 가능성으로 함께 언급해. "
+    "축제·방학·연휴, 2020~2023년 코로나, 항공편 공급, 환율 같은 다른 요인도 가능성으로 함께 언급해. "
     "계절 지수 100 = 그 집단의 1년 평균. "
-    "'물가 반영'은 제주 외식 메뉴 8개 가격으로 나눈 근사치다. 2019 겨울(2019.12~2020.02)에는 코로나 초기 영향이 섞여 있다. "
+    "'물가 반영'은 제주 외식 메뉴 8개 가격으로 나눈 근사치다. "
     "출발 권역은 통신 기반 방문 건수라 사람 수가 아니므로 비중으로만 말해. "
     "외국인 카드 소비의 국가는 국적이 아니라 카드 발급 국가이고 간편결제가 빠져 있으니 1인당 소비로 바꿔 말하지 마. "
     "데이터랩 외국인 소비는 2026.3부터 집계 기준 변화가 의심돼 비교에서 뺐다. "
@@ -979,7 +987,7 @@ WHO_BASIS = (
     "근거에 없는 연도와의 비교는 만들지 마. 근거에 '코로나 기간 포함'이 있으면 증감이 코로나 영향으로 크게 튄 것일 수 있다고 꼭 밝혀."
 )
 SEG_DIMS = {"purpose": "방문 목적", "travel_type": "여행 형태", "age": "연령"}
-COVID = ("2020-01", "2022-12")  # 화면 선그래프의 코로나 띠와 같은 기간
+COVID = ("2020-01", "2023-12")  # 코로나 = 2020~2023 (2026-12-21 팀 결정)
 
 
 def _plain(x):
@@ -1064,16 +1072,13 @@ def _plab(start: str, end: str) -> str:
 
 
 def _pair(trend: list[dict], s: str, start: str, end: str) -> tuple[dict | None, dict | None, str]:
-    """화면과 같은 비교 짝: 고른 기간 안 석 달이 다 찬 이 계절 중 처음 → 끝.
-    기간 안에 하나뿐이면 그 전년(기간 밖)과 비교. trend = 완료 계절만, 전체 기간."""
-    inside = [p for p in trend if p["season"] == s and start <= p["start_month"] and p["end_month"] <= end]
+    """화면과 같은 비교 짝: 고른 기간 안 이 계절 중 처음 → 끝. 기간 안에 하나뿐이면 비교 없음
+    (2026-12-21: 기간 밖 전년과 비교하지 않음). trend = 고른 기간으로 자른 계절."""
+    inside = [p for p in trend if p["season"] == s and p["end_month"] >= start and p["start_month"] <= end]
     if not inside:
         return None, None, ""
     lp = inside[-1]
-    if len(inside) >= 2:
-        return lp, inside[0], "span"
-    prev = next((p for p in trend if p["season"] == s and p["season_year"] == lp["season_year"] - 1), None)
-    return lp, prev, "prev"
+    return (lp, inside[0], "span") if len(inside) >= 2 else (lp, None, "")
 
 
 def _cmp_lab(base: dict | None, mode: str, s: str, lp: dict | None = None) -> str:
@@ -1125,7 +1130,7 @@ def _month_facts(conn: psycopg.Connection, start: str = DEFAULT_START, end: str 
 def _who_facts(conn: psycopg.Connection, s: str, start: str = DEFAULT_START, end: str = DEFAULT_END) -> tuple[list[str], dict]:
     """누게 오맨 화면과 같은 기준의 숫자: 전년 대비 · 2018년 이후 월별 추이 · 집단 비중 % · 국적 2024→2025 · 출발 권역 비중."""
     # 화면과 같게 고른 기간(start~end, 기본 최근 3년) 안에서 가장 최근 완료 계절
-    trend = [p for p in _plain(visitor_season_trend(conn, None, None)) if p["is_complete"]]
+    trend = [p for p in _plain(visitor_season_trend(conn, start, end)) if p["is_complete"]]
     lp, prev, mode = _pair(trend, s, start, end)   # 화면과 같은 비교 짝: 기간 처음 → 끝 (하나뿐이면 전년)
     cl = _cmp_lab(prev, mode, s, lp)
     facts = [f"선택 계절: {s} (계절연도, 겨울 = 12월 + 다음 해 1·2월)"]
@@ -1211,7 +1216,7 @@ def _spend_month_facts(conn: psycopg.Connection, start: str = DEFAULT_START, end
 def _what_facts(conn: psycopg.Connection, s: str, start: str = DEFAULT_START, end: str = DEFAULT_END) -> tuple[list[str], dict]:
     """뭐에 쓰젠 화면과 같은 기준의 숫자: 전년 같은 계절 대비 · 월별 추이 · 업종 비중 % · 나라별 외국인 소비 · 소비 변화 분해."""
     # 화면과 같게 고른 기간(start~end, 기본 최근 3년) 안에서 가장 최근 완료 계절
-    tr = [p for p in _plain(spending_season_trend(conn, "전체", None, None, None, None)) if p["is_complete"]]
+    tr = [p for p in _plain(spending_season_trend(conn, "전체", None, None, start, end)) if p["is_complete"]]
     lp, prev, mode = _pair(tr, s, start, end)   # 화면과 같은 비교 짝: 기간 처음 → 끝 (하나뿐이면 전년)
     cl = _cmp_lab(prev, mode, s, lp)
     facts = [f"선택 계절: {s} (계절연도, 겨울 = 12월 + 다음 해 1·2월), 금액은 카드 결제 명목값"]
