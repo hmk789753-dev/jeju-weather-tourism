@@ -842,6 +842,112 @@ def visitor_cruise(conn: Conn):
     return out
 
 
+# 이름이 바뀐 같은 배 (대문자·공백 제거한 이름 → 묶을 이름)
+SHIP_ALIAS = {
+    "MEDITERRANEA": "ADORAMEDITERRANEA",   # 2024 MEDITERRANEA → 2025~ Adora Mediterranea (같은 선사 배, 이름 변경으로 봄)
+    "MILLENNIUM": "CELEBRITYMILLENNIUM",   # 2024 Millennium → 2025~ Celebrity Millennium
+}
+
+
+class CruiseMonth(BaseModel):
+    year_month: str
+    foreign_visitors: int
+    cruise_passengers: int
+
+
+class CruiseCountry(BaseModel):
+    country: str
+    cruise_passengers: int
+    foreign_visitors: int
+    cruise_share_pct: float | None
+
+
+class CruiseShip(BaseModel):
+    ship_name: str
+    passengers: int
+    foreign_passengers: int
+    months: int
+    share_pct: float
+
+
+class CruiseDetailResponse(BaseModel):
+    start: str
+    end: str
+    data_start: str
+    data_end: str
+    months: list[CruiseMonth]
+    all_months: list[CruiseMonth]
+    countries: list[CruiseCountry]
+    ship_count: int
+    ship_passengers: int
+    top_ships: list[CruiseShip]
+
+
+@router.get(
+    "/api/visitors/season/cruise/detail",
+    response_model=CruiseDetailResponse,
+    summary="고른 기간의 크루즈: 월별 항공·크루즈 외국인, 나라별 크루즈 비중, 승객 상위 5척 (2024~)",
+    description=(
+        "고른 기간 중 크루즈 자료(2024-01~)와 입도객 자료가 둘 다 있는 달만 씁니다. "
+        "`months` = 월별 외국인 입도객·크루즈 외국인 승객, `all_months` = 기간과 상관없이 크루즈 자료 전체(2024-01~)의 같은 값, `countries` = 나라별 입도객 중 크루즈 비중('기타'는 '그 외 나라'), "
+        "`top_ships` = 승객(내·외국인 합계) 상위 5척과 전체 크루즈 승객 중 비중. "
+        "크루즈 승객은 입도객에 포함된 것으로 보고 비중을 계산합니다(나라·달 368칸 중 366칸에서 크루즈 ≤ 입도객). "
+        "둘 다 들어온 횟수(연인원)이며, 크루즈는 입항한 달 기준입니다."
+    ),
+)
+def visitor_cruise_detail(conn: Conn, start: SeasonStart = DEFAULT_START, end: SeasonEnd = DEFAULT_END):
+    check_season_period(start, end)
+    rng = conn.execute(
+        """SELECT min(year_month) a, max(year_month) b FROM visitor_island_monthly
+           WHERE year_month BETWEEN greatest(%s, %s) AND %s
+             AND year_month IN (SELECT year_month FROM ijto_cruise_foreign_country_monthly)""",
+        (start, CRUISE_START, end),
+    ).fetchone()
+    if not rng or not rng["a"]:
+        raise HTTPException(404, f"{start}~{end} 기간에 크루즈 자료가 없습니다 ({CRUISE_START}부터).")
+    a, b = rng["a"], rng["b"]
+    # 화면 그래프는 기간과 상관없이 2024-01~ 전체를 그리고 고른 계절만 강조 → 전체를 한 번에 읽고 기간 안만 잘라 씀
+    all_months = conn.execute(
+        """SELECT v.year_month, v.foreign_visitors,
+                  coalesce((SELECT sum(passengers) FROM ijto_cruise_foreign_country_monthly c WHERE c.year_month = v.year_month), 0) AS cr
+           FROM visitor_island_monthly v
+           WHERE v.year_month >= %s AND v.year_month IN (SELECT year_month FROM ijto_cruise_foreign_country_monthly) ORDER BY 1""",
+        (CRUISE_START,),
+    ).fetchall()
+    months = [r for r in all_months if a <= r["year_month"] <= b]
+    countries = conn.execute(
+        """WITH c AS (SELECT CASE WHEN country = '기타' THEN '그 외 나라' ELSE country END AS k, sum(passengers)::float AS cr
+                      FROM ijto_cruise_foreign_country_monthly WHERE year_month BETWEEN %s AND %s GROUP BY 1),
+                v AS (SELECT CASE WHEN country = '기타' THEN '그 외 나라' ELSE country END AS k, sum(visitors)::float AS vis
+                      FROM ijto_foreign_visitor_country_monthly WHERE year_month BETWEEN %s AND %s GROUP BY 1)
+           SELECT c.k, c.cr, v.vis FROM c JOIN v USING (k) ORDER BY c.cr DESC""",
+        (a, b, a, b),
+    ).fetchall()
+    # 원본 선박 이름은 해마다 대소문자·띄어쓰기가 달라(ADORA MAGIC CITY / Adora Magic City, ASUKA2 / Asuka 2) 대문자·공백 제거로 묶고,
+    # 이름이 바뀐 배는 SHIP_ALIAS 로 합침 · 화면 이름은 가장 최근 달의 표기
+    ships = conn.execute(
+        """WITH t AS (SELECT year_month, ship_name, total_passengers, foreign_passengers,
+                             coalesce((SELECT a.k FROM unnest(%s::text[], %s::text[]) AS a(f, k) WHERE a.f = upper(replace(ship_name, ' ', ''))),
+                                      upper(replace(ship_name, ' ', ''))) AS k
+                      FROM ijto_cruise_ship_monthly WHERE year_month BETWEEN %s AND %s)
+           SELECT (array_agg(ship_name ORDER BY year_month DESC))[1] AS ship_name, sum(total_passengers)::float AS p,
+                  sum(foreign_passengers)::float AS f, count(DISTINCT year_month) AS n
+           FROM t GROUP BY k ORDER BY 2 DESC""",
+        (list(SHIP_ALIAS), list(SHIP_ALIAS.values()), a, b),
+    ).fetchall()
+    tot = sum(r["p"] for r in ships) or 1
+    return CruiseDetailResponse(
+        start=start, end=end, data_start=a, data_end=b,
+        months=[CruiseMonth(year_month=r["year_month"], foreign_visitors=r["foreign_visitors"], cruise_passengers=r["cr"]) for r in months],
+        all_months=[CruiseMonth(year_month=r["year_month"], foreign_visitors=r["foreign_visitors"], cruise_passengers=r["cr"]) for r in all_months],
+        countries=[CruiseCountry(country=r["k"], cruise_passengers=round(r["cr"]), foreign_visitors=round(r["vis"]),
+                                 cruise_share_pct=r1(100 * r["cr"] / r["vis"]) if r["vis"] else None) for r in countries],
+        ship_count=len(ships), ship_passengers=round(sum(r["p"] for r in ships)),
+        top_ships=[CruiseShip(ship_name=r["ship_name"], passengers=round(r["p"]), foreign_passengers=round(r["f"]), months=r["n"],
+                              share_pct=r1(100 * r["p"] / tot)) for r in ships[:5]],
+    )
+
+
 # ---------------------------------------------------------------------------
 # AI 인사이트: 화면에 쓰는 집계값만 숫자 요약으로 만들어 교육용 AI 서버에 보냄
 # ---------------------------------------------------------------------------
@@ -999,7 +1105,7 @@ def _spend_month_facts(conn: psycopg.Connection, start: str = DEFAULT_START, end
 
 
 def _what_facts(conn: psycopg.Connection, s: str) -> tuple[list[str], dict]:
-    """뭐에 쓰젠 화면과 같은 기준의 숫자: 전년 같은 계절 대비 · 월별 추이 · 업종 비중 % · 소비 변화 분해 · 관광객 vs 도민."""
+    """뭐에 쓰젠 화면과 같은 기준의 숫자: 전년 같은 계절 대비 · 월별 추이 · 업종 비중 % · 나라별 외국인 소비 · 소비 변화 분해."""
     # 화면 기본과 같게 최근 3년(DEFAULT_START~DEFAULT_END) 안에서 가장 최근 완료 계절
     tr = [p for p in _plain(spending_season_trend(conn, "전체", None, None, None, None)) if p["is_complete"]]
     lp = next((p for p in reversed(tr) if p["season"] == s and DEFAULT_START <= p["start_month"] and p["end_month"] <= DEFAULT_END), None)
@@ -1059,10 +1165,6 @@ def _what_facts(conn: psycopg.Connection, s: str) -> tuple[list[str], dict]:
             f"(1인당 {i['base_per_capita_krw'] / 1e4:.1f}만 → {i['target_per_capita_krw'] / 1e4:.1f}만 원){real}"
         )
     data["decompose"] = ds
-    # ④ 계절은 관광객이 만든다: BC카드 소비자 유형별 쏠림 (가장 센 계절 − 가장 약한 계절)
-    con = _plain(spending_season_consumer(conn, None, DEFAULT_START, DEFAULT_END))["items"]
-    facts.append("④ BC카드 소비의 계절 쏠림(가장 센 계절 − 가장 약한 계절, 1년 평균 = 100 기준, 최근 3년): " + ", ".join(f"{i['consumer_type']} {i['spread']:.1f}" for i in con))
-    data["consumer"] = [{"type": i["consumer_type"], "spread": i["spread"]} for i in con]
     return facts, data
 
 
@@ -1091,7 +1193,7 @@ def season_insight(
         f"③ 누가 오나(방문 목적·여행 형태·연령 비중) 짚고, 지자체·관광공사가 할 일 1~2개를 제안해."
         if tab == "who"
         else f"{season} 관광 소비를 화면 순서대로 ① 얼마나 쓰나(전년 대비·월별 추이) ② 어디에 쓰나(업종 비중) "
-        f"③ 실제로 늘었나(사람 수·1인당·물가로 나눈 전년 대비 변화) ④ 관광객 vs 도민 짚고, 지자체·관광공사가 할 일 1~2개를 제안해."
+        f"③ 실제로 늘었나(사람 수·1인당·물가로 나눈 전년 대비 변화) 짚고, 지자체·관광공사가 할 일 1~2개를 제안해."
     )
     caution = INSIGHT_CAUTION + (WHO_BASIS if tab == "who" else WHAT_BASIS)
     prompt = "\n".join([INSIGHT_ROLE, "", f"[할 일] {task}", "", "[근거 데이터: 집계값]", *[f"- {f}" for f in facts], "", caution, "", OUTPUT_RULE])
