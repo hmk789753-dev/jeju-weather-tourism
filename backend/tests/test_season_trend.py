@@ -80,6 +80,28 @@ def test_insight_preview_has_only_aggregates():
     assert all(s in d["prompt"] for s in ["봄:", "여름:", "가을:", "겨울:"])
 
 
+def test_question_api_preview_facts():
+    # 2026-12-21 최글라라: 언제 왐서·어디 감나 질문 API — AI 에는 집계값(facts)만
+    d = get("/api/season/insight/when", season="winter", question="겨울 비수기 대책은?", preview="true")
+    assert d["result"] is None and d["params"]["season"] == "겨울" and d["params"]["question"] == "겨울 비수기 대책은?"
+    assert d["facts"] and all(f in d["prompt"] for f in d["facts"]) and "겨울 비수기 대책은?" in d["prompt"]
+    assert any("회복률" in f for f in d["facts"]) and any("요일" in f for f in d["facts"])
+    w = get("/api/season/insight/where", season="여름", preview="true")
+    assert any("카드 매출" in f for f in w["facts"]) and any("입장객" in f for f in w["facts"])
+    assert "방문객 수가 아니다" in w["prompt"]   # 검색 = 관심도 주의
+    assert "2024-06 ~ 2025-08" in get("/api/season/insight/where", season="여름", start="2024-06", end="2025-08", preview="true")["facts"][0]
+    get("/api/season/insight/when", 422, season="장마")
+
+
+def test_question_api_with_fake_ai(monkeypatch):
+    # 실제 AI 서버는 부르지 않음 (팀 토큰 규칙) — 잘린 가짜 답(#13)으로 확인
+    from app import ai_client
+    monkeypatch.setattr(ai_client, "generate", lambda prompt: '{"summary": "겨울은 토요일에 가장 붐벼요. 화요일은')
+    d = get("/api/season/insight/when", season="겨울", question="언제 붐벼?")
+    assert d["is_mock"] is False and d["facts"]
+    assert d["result"]["summary"] == "겨울은 토요일에 가장 붐벼요." and d["result"]["truncated"] is True
+
+
 # ---------- 기관 질문 API (v3) ----------
 def test_q1_offpeak_ratio():
     d = get("/api/season/offpeak")
@@ -143,6 +165,26 @@ def test_attractions():
     assert get("/api/season/attractions", season="겨울")["seasons"]["겨울"]["span"] == [2023, 2024]
 
 
+def test_card_region():
+    # 2026-12-21 최글라라: BC카드 읍면동 매출 (어디 감나 '실제 소비 지역')
+    w = get("/api/season/card-region", season="겨울")["seasons"]["겨울"]
+    assert w["span"] == [2023, 2025]  # 2025 겨울(2025.12~2026.02)까지 석 달이 다 있음
+    top = w["top"]
+    assert len(top) == 5 and [x["rank"] for x in top] == [1, 2, 3, 4, 5]
+    assert top[0]["region_name"] == "용담2동" and top[0]["is_airport"]  # 공항 소비 표시
+    assert abs(sum(x["share_pct"] for x in w["regions"]) - 100) < 0.5
+    assert abs(sum(x["share_pct"] for x in w["industries"]) - 100) < 0.5
+    # 검색 순위가 있는 지역은 gap = 검색 순위 - 카드 순위
+    x = next(r for r in w["regions"] if r["search_rank"])
+    assert x["gap"] == x["search_rank"] - x["rank"]
+    assert all(r["first_eok"] >= 10 for r in w["rising"] + w["falling"])
+    assert w["yearly"][0]["season_year"] == 2019 and w["yearly"][0]["is_covid"]  # 카드 자료는 2020-01 부터 → 2019 겨울은 두 달
+    # 기간을 주면 그 기간 안 계절만, 1년이면 변화 비교 없음
+    one = get("/api/season/card-region", season="여름", start="2025-06", end="2025-08")["seasons"]["여름"]
+    assert one["span"] == [2025, 2025] and one["rising"] == [] and one["total_change_pct"] is None
+    get("/api/season/card-region", 422, consumer_type="외국인 관광객")
+
+
 def test_q11_weather_impact():
     d = get("/api/season/weather-impact", visitor_type="내국인")
     c = {x["condition"]: x for x in d["conditions"]}
@@ -204,3 +246,22 @@ def test_period_weather_impact_counts_only_period_days():
     all_days = get("/api/season/weather-impact", season="여름")["total_days"]
     one = get("/api/season/weather-impact", season="여름", start="2025-03", end="2026-02")["total_days"]
     assert 0 < one < all_days and one <= 92
+
+
+def test_one_year_period_stays_inside_period():
+    # 2026-12-21 최글라라: 2026.09 하루만 골라도 계산 기간은 2025-12 ~ 2026-11 (계절 단위·최소 1년)
+    #  → 기간 밖 해(2024 겨울 등)를 비교 기준으로 끌어오지 않음
+    P = dict(start="2025-12", end="2026-11")
+    w = get("/api/season/when", **P)
+    assert w["recent"] == [2025, 2026]
+    # 요일 지수도 그 기간의 날만 → 전체 기간 값과 달라야 함
+    assert w["weekday"]["겨울"] != get("/api/season/when")["weekday"]["겨울"]
+    facts = get("/api/season/insight/when", season="겨울", preview="true", **P)["facts"]
+    head = next(f for f in facts if f.startswith("겨울 하루 평균 입도객"))
+    assert "2025" in head and "2024" not in head and "한 해뿐" in head
+    # 진행 중인 가을(2026 9~10월)은 '일부 달만'으로 표시하고 기간 밖 2025 가을로 대신하지 않음
+    fa = next(f for f in get("/api/season/insight/when", season="가을", preview="true", **P)["facts"] if f.startswith("가을 하루 평균 입도객"))
+    assert "2026 (일부 달만)" in fa and "2025" not in fa
+    # 비수기 깊이도 기간과 겹치는 달력 연도(2026)만
+    off = [f for f in facts if f.startswith("1년 중 가장 붐비는 달")]
+    assert off and "2019" not in off[0] and "2025" not in off[0]
