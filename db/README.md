@@ -1,0 +1,96 @@
+# db/ — 팀 DB 구조 변경 이력 (Alembic 마이그레이션)
+
+> 2026-12-21 홍미경. 팀 DB(`jeju_db`)의 **테이블 구조**(열 · 기본키 · 외래키 · 인덱스 · 설명)를 코드로 남기고, 바뀔 때마다 순서대로 기록하는 폴더입니다.
+> 데이터(행)는 여기서 다루지 않습니다. 데이터는 지금처럼 적재 스크립트(`etl/`, `weather/`, `region/` …)가 채웁니다.
+
+## 마이그레이션이 뭔가요?
+
+**DB 구조를 바꾸는 작업을 순서가 있는 파일로 남겨 두는 것**입니다. 코드의 변경 기록은 Git이 남기고, DB 구조의 변경 기록은 마이그레이션이 남깁니다.
+
+| 마이그레이션이 없을 때 | 마이그레이션이 있을 때 |
+|---|---|
+| 테이블 구조가 choi PC의 DB 안에만 있음 | 구조가 `migrations/versions/` 파일로 GitHub에 있음 |
+| 새 PC에 DB를 만들려면 적재 스크립트를 하나씩 찾아 실행 | `alembic upgrade head` 한 줄로 같은 구조가 생김 |
+| 누가 열을 추가하면 다른 사람은 모름 | 새 파일(예: `0002_...py`)이 PR로 올라와서 리뷰할 수 있음 |
+| 지금 DB가 어느 상태인지 알 수 없음 | DB 안 `alembic_version` 표에 "몇 번까지 적용됐는지"가 남음 |
+
+파일 하나가 변경 하나이고, 각 파일은 앞 파일 번호를 가리킵니다 (`0001_baseline` → `0002_...` → …).
+- `upgrade()`: 바꾸는 방법 (예: 열 추가)
+- `downgrade()`: 되돌리는 방법 (예: 그 열 삭제)
+
+## 무엇을 썼나
+
+- **Alembic**: Python에서 가장 많이 쓰는 마이그레이션 도구. 내부적으로 SQLAlchemy를 씁니다.
+- **ORM 모델은 만들지 않았습니다.** 백엔드 API는 지금처럼 psycopg + SQL로 DB를 읽습니다 ([기획서 §7](../docs/01_프로젝트_기획서.md#7-기술-선택-이유)).
+  - 그래서 `alembic revision --autogenerate`(모델과 DB를 비교해서 파일 자동 생성)는 쓰지 않습니다.
+  - 마이그레이션은 `op.add_column` 같은 명령이나 SQL(`op.execute`)로 직접 씁니다.
+
+## 지금 들어 있는 것
+
+| 번호 | 내용 |
+|---|---|
+| `0001_baseline` | **기준점.** 2026-12-21 팀 DB에 있는 테이블 61개(열 453개 · 제약조건 127개 · 인덱스 80개 · 테이블/열 설명)를 그대로 옮김 |
+
+- 기준점은 팀 DB 구조를 읽어서 만들었습니다.
+- [`check_baseline.py`](check_baseline.py)로 확인한 결과, 이 파일로 만든 구조가 팀 DB와 **차이 0**입니다.
+- 기준점의 `downgrade()`는 실행되지 않게 막아 두었습니다. 실행되면 팀 데이터 테이블이 모두 지워지기 때문입니다.
+
+## 설치
+
+백엔드 가상환경을 같이 씁니다.
+
+```powershell
+cd backend
+.\.venv\Scripts\Activate.ps1
+pip install -r ..\db\requirements.txt
+cd ..\db
+```
+
+- 접속 정보는 레포 루트 `.env`의 `PGHOST` · `PGPORT` · `PGDATABASE` · `PGUSER` · `PGPASSWORD`를 읽습니다. 백엔드와 같은 값입니다.
+- 비밀번호를 `alembic.ini`나 코드에 쓰지 마세요.
+
+## 자주 쓰는 명령 (`db/` 폴더에서)
+
+| 하고 싶은 것 | 명령 | DB를 바꾸나 |
+|---|---|---|
+| 마이그레이션 목록 보기 | `alembic history` | 아니요 |
+| DB가 몇 번까지 적용됐는지 보기 | `alembic current` | 아니요 |
+| 실행될 SQL만 미리 보기 | `alembic upgrade head --sql` | 아니요 |
+| 기준점과 팀 DB가 같은지 확인 | `python check_baseline.py` | 아니요 (임시 스키마에 만들어 보고 ROLLBACK) |
+| **빈 DB**에 구조 만들기 | `alembic upgrade head` | 예 |
+| **이미 테이블이 있는 팀 DB**에 기준점 표시만 하기 | `alembic stamp 0001_baseline` | `alembic_version` 표 하나만 생김 |
+| 새 마이그레이션 만들기 | `alembic revision -m "설명"` | 아니요 (파일만 생김) |
+
+> ⚠️ **팀 DB(choi PC)에는 `alembic upgrade head`를 바로 실행하지 마세요.** 테이블이 이미 있어서 "already exists" 오류가 납니다.
+> 처음 한 번은 `alembic stamp 0001_baseline`으로 표시만 합니다. 이 작업은 DB 관리자(최글라라)와 정한 뒤에 합니다.
+
+## 구조를 바꿀 때 (예: 열 하나 추가)
+
+1. `alembic revision -m "visitjeju_place에 rating 열 추가"` → `migrations/versions/xxxx_....py` 파일이 생김
+2. 파일을 채움
+
+   ```python
+   def upgrade() -> None:
+       op.add_column("visitjeju_place", sa.Column("rating", sa.Numeric(3, 1), comment="평점"))
+
+   def downgrade() -> None:
+       op.drop_column("visitjeju_place", "rating")
+   ```
+
+3. `alembic upgrade head --sql`로 SQL을 확인
+4. PR로 올려 리뷰받기 → 병합 후 DB 관리자가 팀 DB에 `alembic upgrade head`
+5. 적재 스크립트도 새 열에 맞게 고치기
+
+## 파일
+
+```
+db/
+├─ alembic.ini            # Alembic 설정 (영문만: Windows가 cp949로 읽어서 한글이 있으면 오류)
+├─ requirements.txt       # alembic · sqlalchemy · psycopg · python-dotenv
+├─ check_baseline.py      # 기준점 ↔ 팀 DB 구조 비교 (DB는 바꾸지 않음)
+└─ migrations/
+   ├─ env.py              # .env 읽어서 접속
+   ├─ script.py.mako      # 새 마이그레이션 파일 틀
+   └─ versions/
+      └─ 0001_baseline.py # 기준점: 테이블 61개
+```
