@@ -7,8 +7,7 @@
 받는 차트 (qid)
 - 인기관광지 순위 Top 100 (모바일 내비게이션 목적지 검색 수). 기간을 넓히면 합산 순위가 되므로 **한 달씩** 받음
     LN_03_01_038 전체 / LN_03_01_036 현지인 / LN_03_01_037 외지인
-- 주요 유료관광지점 입장객 수 (문화체육관광부 집계, 행에 BASE_YM이 있어 **1년씩** 받아도 월별로 나옴)
-    LN_03_012_001_001 전체 / _002 내국인 / _003 외국인
+- (2026-12-21 삭제) 주요 유료관광지점 입장객 — 어디 감나에서 빼고 중심 관광지(collect_datalab_center.py)로 바꿈
 
 차단 안 당하게 (visitkorea_daily.py 와 같은 방식)
 - 요청 사이 5~10초 무작위 대기, 60건마다 10분 휴식, 한 번 실행에 최대 1000건
@@ -41,11 +40,6 @@ RANK_QIDS = {            # 한 달씩
     "LN_03_01_038": "인기관광지_전체",
     "LN_03_01_036": "인기관광지_현지인",
     "LN_03_01_037": "인기관광지_외지인",
-}
-ADMISSION_QIDS = {       # 1년씩 (행마다 BASE_YM)
-    "LN_03_012_001_001": "유료관광지점_입장객_전체",
-    "LN_03_012_001_002": "유료관광지점_입장객_내국인",
-    "LN_03_012_001_003": "유료관광지점_입장객_외국인",
 }
 
 SLEEP_SEC, SLEEP_JITTER = 5.0, 5.0       # 실제 대기 5~10초
@@ -160,13 +154,8 @@ def months():
 
 
 def jobs():
-    """(qid, 시작 YYYYMM, 끝 YYYYMM) 목록. 순위는 달마다, 입장객은 해마다."""
-    out = [(q, ym, ym) for ym in months() for q in RANK_QIDS]
-    for y in range(START_YM[0], END_YM[0] + 1):
-        a = f"{y}01" if y > START_YM[0] else f"{START_YM[0]}{START_YM[1]:02d}"
-        b = f"{y}12" if y < END_YM[0] else f"{END_YM[0]}{END_YM[1]:02d}"
-        out += [(q, a, b) for q in ADMISSION_QIDS]
-    return out
+    """(qid, 시작 YYYYMM, 끝 YYYYMM) 목록. 순위는 달마다."""
+    return [(q, ym, ym) for ym in months() for q in RANK_QIDS]
 
 
 def params(qid, a, b):

@@ -70,18 +70,6 @@ def test_jeju_monthly():
     assert aug["avg_temp_c"] > jan["avg_temp_c"]
 
 
-def test_station_daily():
-    rows = get("/api/weather/station/daily", start_date="2025-08-01", end_date="2025-08-31", station_id=184)
-    assert len(rows) == 31 and {r["station_id"] for r in rows} == {184}
-    all4 = get("/api/weather/station/daily", start_date="2025-08-01", end_date="2025-08-01")
-    assert [r["station_id"] for r in all4] == [184, 185, 188, 189]
-
-
-def test_station_daily_too_long():
-    r = client.get("/api/weather/station/daily", params={"start_date": "2024-01-01", "end_date": "2025-12-31"})
-    assert r.status_code == 422
-
-
 def test_bad_month_format():
     r = client.get("/api/weather/region/monthly", params={"start": "202501"})
     assert r.status_code == 422
@@ -91,3 +79,9 @@ def test_monsoon():
     rows = get("/api/weather/monsoon", start_year=2023, end_year=2023)
     assert len(rows) == 4
     assert all(r["monsoon_days"] for r in rows)
+
+
+def test_daily_api_removed_and_range_checked():
+    # 2026-12-21 팀 규칙: 월별 자료만 · 2020-01 ~ 2026-10
+    assert client.get("/api/weather/station/daily", params={"start_date": "2025-08-01", "end_date": "2025-08-31"}).status_code == 404
+    assert client.get("/api/weather/jeju/monthly", params={"start": "2026-01", "end": "2026-11"}).status_code == 422

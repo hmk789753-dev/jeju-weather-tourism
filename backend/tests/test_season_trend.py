@@ -23,20 +23,20 @@ def get(url, status=200, **params):
 
 
 def test_summary_fields_and_season_year():
+    # 2026-12-21: 기본 기간 2023-03 ~ 2026-02, 응답은 기간 안 계절만 (2019 비교 없음)
     rows = get("/api/season/summary")
     assert {r["season"] for r in rows} == {"봄", "여름", "가을", "겨울"}
-    assert (rows[0]["season_year"], rows[0]["season"]) == (2018, "봄")  # 2017 겨울(2017.12~2018.02)은 뺌
-    # 겨울 = 12월이 속한 해 (김경철 계절 API와 같은 기준), 겨울 비교 기준은 2018 겨울
-    w = next(r for r in rows if r["season_year"] == 2018 and r["season"] == "겨울")
-    assert w["vs_2019_pct"] == 0.0 and not w["is_partial"]
-    # 2025 겨울 = 2025.12~2026.02 → 데이터가 2026-10 까지라 온전함, 2026 겨울은 아직 없음
-    assert not next(r for r in rows if r["season_year"] == 2025 and r["season"] == "겨울")["is_partial"]
-    assert not any(r["season_year"] == 2026 and r["season"] == "겨울" for r in rows)
+    assert (rows[0]["season_year"], rows[0]["season"]) == (2023, "봄") and (rows[-1]["season_year"], rows[-1]["season"]) == (2025, "겨울")
+    assert all("vs_2019_pct" not in r for r in rows)
+    # 코로나 표시 = 2020-01 ~ 2023-12 → 2023 봄~가을은 코로나, 2023 겨울(2023.12~2024.02)도 12월이 걸려 코로나, 2024 부터 아님
+    assert all(r["is_covid"] == (r["season_year"] <= 2023) for r in rows)
+    # 겨울 = 12월이 속한 해: 2025 겨울 = 2025.12~2026.02
+    assert not rows[-1]["is_partial"]
     # 2026 가을은 9~10월만 → 진행 중, 그해 비중 없음
-    fall26 = next(r for r in rows if r["season_year"] == 2026 and r["season"] == "가을")
+    fall26 = next(r for r in get("/api/season/summary", start="2020-01", end="2026-10") if r["season_year"] == 2026 and r["season"] == "가을")
     assert fall26["is_partial"] and fall26["share_pct"] is None
     # 한 해 네 계절 비중 합 = 100
-    assert abs(sum(r["share_pct"] for r in rows if r["season_year"] == 2025) - 100) < 0.5
+    assert abs(sum(r["share_pct"] for r in rows if r["season_year"] == 2024) - 100) < 0.5
 
 
 def test_summary_filter():
@@ -47,12 +47,11 @@ def test_summary_filter():
 
 def test_when_filters_by_season():
     all_ = get("/api/season/when")
-    assert set(all_["weekday"]) == {"봄", "여름", "가을", "겨울"}
-    assert all_["monthly"][0]["ym"] == "2017-12" and all_["monthly"][-1]["ym"] == "2026-10"
+    assert "weekday" not in all_ and "periods" not in all_   # 일별 자료(요일)·2019 비교 없음
+    assert all_["period"] == ["2023-03", "2026-02"]
+    assert all_["monthly"][0]["ym"] == "2023-03" and all_["monthly"][-1]["ym"] == "2026-02"
     one = get("/api/season/when", season="겨울")
-    assert set(one["weekday"]) == {"겨울"} and set(one["weather"]) == {"겨울"}
-    assert [p["period"] for p in one["periods"]["겨울"]] == ["코로나 전", "코로나", "회복기"]
-    assert len(one["weekday"]["겨울"]) == 7
+    assert set(one["weather"]) == {"겨울"} and {r["season"] for r in one["summary"]} == {"겨울"}
 
 
 def test_where_top_and_lift():
@@ -85,9 +84,10 @@ def test_question_api_preview_facts():
     d = get("/api/season/insight/when", season="winter", question="겨울 비수기 대책은?", preview="true")
     assert d["result"] is None and d["params"]["season"] == "겨울" and d["params"]["question"] == "겨울 비수기 대책은?"
     assert d["facts"] and all(f in d["prompt"] for f in d["facts"]) and "겨울 비수기 대책은?" in d["prompt"]
-    assert any("회복률" in f for f in d["facts"]) and any("요일" in f for f in d["facts"])
+    assert not any("회복률" in f or "요일" in f or "2019" in f for f in d["facts"])
+    assert any("날씨가 나쁜 달" in f for f in d["facts"])
     w = get("/api/season/insight/where", season="여름", preview="true")
-    assert any("카드 매출" in f for f in w["facts"]) and any("입장객" in f for f in w["facts"])
+    assert any("카드 매출" in f for f in w["facts"]) and not any("입장객" in f for f in w["facts"])
     assert "방문객 수가 아니다" in w["prompt"]   # 검색 = 관심도 주의
     assert "2024-06 ~ 2025-08" in get("/api/season/insight/where", season="여름", start="2024-06", end="2025-08", preview="true")["facts"][0]
     get("/api/season/insight/when", 422, season="장마")
@@ -105,21 +105,17 @@ def test_question_api_with_fake_ai(monkeypatch):
 # ---------- 기관 질문 API (v3) ----------
 def test_q1_offpeak_ratio():
     d = get("/api/season/offpeak")
-    assert d["base"]["year"] == 2019 and d["base"]["peak_low_ratio"] > 1
+    assert d["years"][0]["year"] == 2020 and d["base"]["year"] == 2020 and d["base"]["peak_low_ratio"] > 1
     assert d["latest"]["year"] == 2025 and not d["latest"]["is_partial"]
     assert d["years"][-1]["is_partial"]  # 2026 은 1~10월
     assert d["ratio_change"] == round(d["latest"]["peak_low_ratio"] - d["base"]["peak_low_ratio"], 2)
-    get("/api/season/offpeak", status=422, start_year=2025, end_year=2019)
+    get("/api/season/offpeak", status=422, start_year=2025, end_year=2023)
+    get("/api/season/offpeak", status=422, start_year=2019)   # 2020 전은 자료 없음
 
 
-def test_q2_recovery():
-    d = get("/api/season/recovery", visitor_type="외국인")
-    assert len(d["seasons"]) == 4 and d["slowest"] == d["seasons"][0]["season"]
-    for s in d["seasons"]:
-        assert s["base_season_year"] == (2018 if s["season"] == "겨울" else 2019)  # 2019 겨울엔 코로나 시작(2020-02)이 섞임
-        base = next(x for x in s["series"] if x["season_year"] == s["base_season_year"])
-        assert base["recovery_pct"] == 100.0 and s["base_per_day"] == base["per_day"]
-    assert len(get("/api/season/recovery", season="겨울")["seasons"]) == 1
+def test_recovery_removed():
+    # 2026-12-21: 코로나 전(2019) 대비 회복률은 2019 자료를 안 쓰기로 해서 삭제
+    assert client.get("/api/season/recovery").status_code == 404
 
 
 def test_q7_region_change():
@@ -132,37 +128,48 @@ def test_q7_region_change():
 
 def test_q9_spots():
     d = get("/api/season/spots", season="가을", age_group="20대", limit=5)
-    top = d["seasons"]["가을"]["top"]
+    g = d["seasons"]["가을"]
+    top = g["top"]
     assert len(top) == 5 and [x["search"] for x in top] == sorted((x["search"] for x in top), reverse=True)
-    assert all(x["is_new"] == (x["rank_2019"] is None or x["rank_2019"] > 5) for x in top)
+    assert g["first_year"] == 2023   # 비교 기준 = 기간 첫해 (2019 아님)
+    assert all(x["is_new"] == (x["rank_first"] is None or x["rank_first"] > 5) for x in top)
 
 
 def test_where_first_last_span():
-    """어디 가나: 코로나 전 대신 기간 첫해 → 마지막 해 (석 달이 다 있는 계절만)"""
+    """어디 가나: 기간 첫해 → 마지막 해 (석 달이 다 있는 계절만)"""
     W = get("/api/season/where")
-    assert W["span"]["봄"] == [2023, 2024, 2025]                               # 기본 = 최근 3년
-    W = get("/api/season/where", start="2018-03", end="2026-08")
-    assert W["span"]["여름"][0] == 2018 and W["span"]["여름"][-1] == 2026 and W["span"]["겨울"][-1] == 2025
+    assert W["span"]["봄"] == [2023, 2024, 2025]                               # 기본 = 2023-03 ~ 2026-02
+    W = get("/api/season/where", start="2020-03", end="2026-08")
+    assert W["span"]["여름"][0] == 2020 and W["span"]["여름"][-1] == 2026 and W["span"]["겨울"][-1] == 2025
     assert set(W["rank_first"]["여름"]) <= {x["name"] for x in W["top"]["여름"]}
     assert abs(sum(W["region"]["여름"]["first"].values()) - 100) < 1
-    d = get("/api/season/region-change", season="여름", compare="기간 처음", start="2018-03", end="2026-08", limit=3)
-    assert d["span"] == {"여름": [2018, 2026]} and d["params"]["compare"] == "기간 처음"
+    d = get("/api/season/region-change", season="여름", start="2020-03", end="2026-08", limit=3)
+    assert d["span"] == {"여름": [2020, 2026]}
     assert all(x["change_pp"] > 0 for x in d["rising"]) and all(x["change_pp"] < 0 for x in d["falling"])
-    assert get("/api/season/region-change")["span"] is None                    # 기본은 예전과 같음 (코로나 전 비교)
+    assert get("/api/season/region-change")["span"]["봄"] == [2023, 2025]
+    get("/api/season/region-change", 404, season="여름", start="2025-06", end="2025-08")   # 한 해뿐 → 비교 불가
 
 
-def test_attractions():
-    r = client.get("/api/season/attractions", params={"season": "여름", "start": "2018-03", "end": "2026-08"})
+def test_center_spots():
+    # 2026-12-21: 유료관광지 입장객 대신 데이터랩 중심 관광지 (내비게이션 동선의 중심, 2020-01 ~ 2026-10)
+    r = client.get("/api/season/center-spots", params={"season": "여름", "start": "2020-03", "end": "2022-08"})
     if r.status_code == 503:
-        pytest.skip("유료관광지 입장객 표 적재 전")
+        pytest.skip("중심 관광지 표 적재 전")
     d = r.json()["seasons"]["여름"]
-    # 입장객은 2025-12 까지만 공개 (2026 은 데이터랩에 아직 없음) → 기간을 2026-08 까지 줘도 마지막 해는 2025
-    assert d["span"] == [2018, 2025] and d["yearly"][0]["season_year"] == 2018
-    assert any(x["is_covid"] for x in d["yearly"]) and len(d["top"]) == 5
-    assert [x["visitors"] for x in d["top"]] == sorted((x["visitors"] for x in d["top"]), reverse=True)
-    assert all(x["change_pct"] > 0 for x in d["rising"][:1]) and d["n_both"] > 0
-    # 2025 겨울(2025-12~2026-02)은 입장객 자료가 2025-12 까지라 석 달이 안 됨 → 마지막 해 2024
-    assert get("/api/season/attractions", season="겨울")["seasons"]["겨울"]["span"] == [2023, 2024]
+    assert d["span"][0] == 2020 and len(d["top"]) == 5 and [x["rank"] for x in d["top"]] == [1, 2, 3, 4, 5]
+    assert [x["score"] for x in d["top"]] == sorted((x["score"] for x in d["top"]), reverse=True)
+    assert all(x["latlon"] and 33 < x["latlon"][0] < 34 for x in d["top"])
+    assert all(x["rank_change"] > 0 for x in d["rising"]) and all(x["rank_change"] < 0 for x in d["falling"])
+    assert all(x["is_covid"] for x in d["yearly"])
+    # 교통 거점(공항·항구·여객터미널)과 숙박은 뺌
+    allx = get("/api/season/center-spots", start="2020-01", end="2026-10", limit=30)["seasons"]
+    names = {x["name"] for g in allx.values() for x in g["top"] + g["rising"] + g["falling"]}
+    assert "제주국제공항" not in names and not any(n.endswith("항") or "여객터미널" in n for n in names)
+    assert all(x["kind"] != "숙박" for g in allx.values() for x in g["top"])
+    # 기간이 한 계절뿐이면 순위 변화 비교 없음
+    one = get("/api/season/center-spots", season="여름", start="2021-06", end="2021-08")["seasons"]["여름"]
+    assert one["span"] == [2021, 2021] and one["rising"] == [] and one["new_in_top"] == []
+    assert client.get("/api/season/attractions").status_code == 404   # 유료관광지 API 삭제
 
 
 def test_card_region():
@@ -178,7 +185,9 @@ def test_card_region():
     x = next(r for r in w["regions"] if r["search_rank"])
     assert x["gap"] == x["search_rank"] - x["rank"]
     assert all(r["first_eok"] >= 10 for r in w["rising"] + w["falling"])
-    assert w["yearly"][0]["season_year"] == 2019 and w["yearly"][0]["is_covid"]  # 카드 자료는 2020-01 부터 → 2019 겨울은 두 달
+    assert [y["season_year"] for y in w["yearly"]] == [2023, 2024, 2025]   # 기간 안 계절만
+    first = get("/api/season/card-region", season="겨울", start="2020-01", end="2026-10")["seasons"]["겨울"]["yearly"][0]
+    assert first["season_year"] == 2019 and first["months"] == 2 and first["is_covid"]   # 2019 겨울 중 기간 안 1·2월만
     # 기간을 주면 그 기간 안 계절만, 1년이면 변화 비교 없음
     one = get("/api/season/card-region", season="여름", start="2025-06", end="2025-08")["seasons"]["여름"]
     assert one["span"] == [2025, 2025] and one["rising"] == [] and one["total_change_pct"] is None
@@ -186,17 +195,20 @@ def test_card_region():
 
 
 def test_q11_weather_impact():
+    # 2026-12-21: 월 단위 (일별 자료 안 씀) — 같은 달(다른 해) 평균 대비, 코로나 구간 제외
     d = get("/api/season/weather-impact", visitor_type="내국인")
     c = {x["condition"]: x for x in d["conditions"]}
-    assert set(c) == {"rain", "heavy_rain", "strong_wind", "heat"}
-    assert c["heavy_rain"]["days"] < c["rain"]["days"]          # 30mm 이상은 1mm 이상의 일부
-    assert c["heavy_rain"]["vs_expected_pct"] < 0               # 큰비 오는 날은 평소보다 적음
-    assert get("/api/season/weather-impact", season="겨울")["total_days"] < d["total_days"]
+    assert set(c) == {"rainy", "heavy_rain", "strong_wind", "heat"}
+    assert d["total_months"] == 26 and all(0 <= x["months"] <= 26 for x in c.values())   # 2024-01 ~ 2026-02 (코로나 2020~2023 제외)
+    assert "days" not in c["rainy"]
+    full = get("/api/season/weather-impact", start="2020-01", end="2026-10")
+    assert full["total_months"] == 34   # 2024-01 ~ 2026-10 (코로나 2020-01 ~ 2023-12 제외)
+    assert get("/api/season/weather-impact", season="겨울")["total_months"] < d["total_months"]
 
 
 def test_q12_weather_kind():
     d = get("/api/season/weather-kind")
-    assert len(d["monthly_weather"]) == 12 and d["n_months"] > 60
+    assert len(d["monthly_weather"]) == 12 and d["n_months"] == 34   # 2024-01 ~ 2026-10 (코로나 2020~2023 제외)
     beach = next(x for x in d["kinds"] if x["kind"] == "해변·바다")
     assert beach["r_season"] > 0.5 and beach["per_step_pp"] > 0  # 더울수록 해변 검색 비중이 큼
     get("/api/season/weather-kind", status=422, weather="snow")
@@ -205,63 +217,80 @@ def test_q12_weather_kind():
 # ---------------------------------------------------------------------------
 # 분석 기간 (start·end, 대시보드 기간 달력)
 # ---------------------------------------------------------------------------
+# 2026-12-21: 아무 달이나 되지만 2020-01 ~ 2026-10 밖은 '자료 없음' (하나만·거꾸로도 막음)
 @pytest.mark.parametrize("params", [
-    {"start": "2023-04", "end": "2026-02"},   # 계절 중간에서 시작
-    {"start": "2023-03", "end": "2026-01"},   # 계절 중간에서 끝
     {"start": "2025-03"},                     # 하나만
     {"start": "2025-03", "end": "2024-02"},   # 거꾸로
+    {"start": "2019-03", "end": "2020-02"},   # 2020 전
+    {"start": "2026-01", "end": "2026-12"},   # 2026-10 뒤
 ])
-def test_period_must_be_whole_seasons(params):
-    for url in ["/api/season/when", "/api/season/where", "/api/season/recovery", "/api/season/spots", "/api/season/region-change", "/api/season/weather-impact"]:
+def test_period_bad(params):
+    for url in ["/api/season/when", "/api/season/where", "/api/season/spots", "/api/season/region-change", "/api/season/weather-impact", "/api/season/summary"]:
         assert client.get(url, params=params).status_code == 422
 
 
 def test_period_default_is_recent_3_years():
-    # 2023-03 ~ 2026-02 = 기본 '최근 3년(2023~2025 계절연도)'과 같은 결과
+    # 기본 = 2023-03 ~ 2026-02
     assert get("/api/season/spots", season="여름")["seasons"] == get("/api/season/spots", season="여름", start="2023-03", end="2026-02")["seasons"]
     assert get("/api/season/region-change", season="겨울")["rising"] == get("/api/season/region-change", season="겨울", start="2023-03", end="2026-02")["rising"]
 
 
 def test_period_when_and_summary():
-    # /when 은 recent(계절연도)만 기간으로 바뀌고 월별은 전체 그대로 (화면이 코로나 전과 비교하므로)
-    w = get("/api/season/when", season="봄", start="2018-03", end="2020-02")
-    assert w["recent"] == [2018, 2019]
-    assert len(w["monthly"]) == len(get("/api/season/when", season="봄")["monthly"])
-    assert get("/api/season/when", start="2023-03", end="2026-02")["weather"] == get("/api/season/when")["weather"]
+    # /when 은 월별·날씨·요약 모두 기간 안만 (강사 피드백: 요청한 기간만 보내기)
+    w = get("/api/season/when", season="봄", start="2020-03", end="2022-02")
+    assert w["recent"] == [2020, 2021]
+    assert w["monthly"][0]["ym"] == "2020-03" and w["monthly"][-1]["ym"] == "2022-02"
+    assert all(r["is_covid"] for r in w["summary"])
     rows = get("/api/season/summary", start="2024-12", end="2025-11")
     assert [(r["season_year"], r["season"]) for r in rows] == [(2024, "겨울"), (2025, "봄"), (2025, "여름"), (2025, "가을")]
 
 
-def test_period_recovery_and_offpeak():
-    d = get("/api/season/recovery", season="여름", start="2018-03", end="2020-02")
-    s = d["seasons"][0]
-    assert s["latest_season_year"] == 2019 and s["recovery_pct"] == 100.0  # 기준(2019 여름) 자신
-    assert [x["season_year"] for x in s["series"]] == [2018, 2019]
-    # 기간에 2019가 없어도 비교 기준은 그대로 나옴
+def test_period_offpeak():
     o = get("/api/season/offpeak", start_year=2023, end_year=2026)
-    assert o["base"]["year"] == 2019 and o["years"][0]["year"] == 2023 and o["latest"]["year"] == 2025
+    assert o["base"]["year"] == 2023 and o["years"][0]["year"] == 2023 and o["latest"]["year"] == 2025
 
 
-def test_period_weather_impact_counts_only_period_days():
-    all_days = get("/api/season/weather-impact", season="여름")["total_days"]
-    one = get("/api/season/weather-impact", season="여름", start="2025-03", end="2026-02")["total_days"]
-    assert 0 < one < all_days and one <= 92
+def test_period_weather_impact_counts_only_period_months():
+    all_m = get("/api/season/weather-impact", season="여름", start="2020-01", end="2026-10")["total_months"]
+    one = get("/api/season/weather-impact", season="여름", start="2024-03", end="2026-02")["total_months"]
+    assert 0 < one < all_m and one == 6
 
 
 def test_one_year_period_stays_inside_period():
-    # 2026-12-21 최글라라: 2026.09 하루만 골라도 계산 기간은 2025-12 ~ 2026-11 (계절 단위·최소 1년)
-    #  → 기간 밖 해(2024 겨울 등)를 비교 기준으로 끌어오지 않음
-    P = dict(start="2025-12", end="2026-11")
+    # 기간 밖 해(2024 겨울 등)를 비교 기준으로 끌어오지 않음
+    P = dict(start="2025-12", end="2026-10")
     w = get("/api/season/when", **P)
     assert w["recent"] == [2025, 2026]
-    # 요일 지수도 그 기간의 날만 → 전체 기간 값과 달라야 함
-    assert w["weekday"]["겨울"] != get("/api/season/when")["weekday"]["겨울"]
     facts = get("/api/season/insight/when", season="겨울", preview="true", **P)["facts"]
     head = next(f for f in facts if f.startswith("겨울 하루 평균 입도객"))
     assert "2025" in head and "2024" not in head and "한 해뿐" in head
     # 진행 중인 가을(2026 9~10월)은 '일부 달만'으로 표시하고 기간 밖 2025 가을로 대신하지 않음
     fa = next(f for f in get("/api/season/insight/when", season="가을", preview="true", **P)["facts"] if f.startswith("가을 하루 평균 입도객"))
-    assert "2026 (일부 달만)" in fa and "2025" not in fa
+    assert "2026 (기간 안 일부 달만)" in fa and "2025" not in fa
     # 비수기 깊이도 기간과 겹치는 달력 연도(2026)만
     off = [f for f in facts if f.startswith("1년 중 가장 붐비는 달")]
     assert off and "2019" not in off[0] and "2025" not in off[0]
+
+
+def test_one_month_period_uses_only_that_month():
+    # 2026-12-21 최글라라: 9월만 고르면 9월만 계산 (계절 단위·최소 1년으로 늘리지 않음)
+    P = dict(start="2026-09", end="2026-09")
+    w = get("/api/season/when", **P)
+    assert w["recent"] == [2026, 2026]
+    assert [(r["season_year"], r["season"]) for r in w["summary"]] == [(2026, "가을")]
+    g = w["summary"][0]
+    sep = next(r for r in w["monthly"] if r["ym"] == "2026-09")
+    assert g["per_day"] == round((sep["dom"] + sep["fgn"]) / sep["days"]) and g["is_partial"]
+    assert [r["ym"] for r in w["monthly"]] == ["2026-09"]
+    # 검색·카드·입장객도 9월만 (기간 밖 해 X)
+    wh = get("/api/season/where", **P)
+    assert wh["top"]["가을"] and not wh["top"]["겨울"]
+    assert wh["span"]["가을"] == []   # 석 달이 다 있는 가을이 없음 → 첫해·마지막 해 비교 없음
+    cr = get("/api/season/card-region", season="가을", **P)["seasons"]["가을"]
+    assert all(y["season_year"] == 2026 for y in cr["yearly"]) and cr["total_change_pct"] is None
+    # 질문용 숫자: 기간 안에 없는 겨울은 '자료 없음', 가을은 9월만
+    fw = get("/api/season/insight/when", season="겨울", preview="true", **P)["facts"]
+    assert any("자료가 없음" in f for f in fw) and not any("2025" in f for f in fw[1:])
+    fa = get("/api/season/insight/when", season="가을", preview="true", **P)["facts"]
+    assert any("9월" in f and "10월" not in f for f in fa if f.startswith("가을 달별"))
+    assert not any(f.startswith("1년 중 가장 붐비는 달") for f in fa)   # 1년이 안 되는 기간 → 비수기 깊이 생략
