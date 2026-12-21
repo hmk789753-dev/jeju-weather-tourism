@@ -112,7 +112,9 @@
 .ask button:hover,.ask button:focus-visible{background:var(--accent)}
 .ask-box{position:absolute;z-index:40;width:calc(520*var(--u));max-height:calc(540*var(--u));overflow:auto;
   padding:calc(18*var(--u)) calc(22*var(--u));font-size:calc(13.5*var(--u));line-height:1.6;
-  -webkit-backdrop-filter:blur(calc(40*var(--u))) saturate(125%);backdrop-filter:blur(calc(40*var(--u))) saturate(125%)}
+  -webkit-backdrop-filter:blur(calc(40*var(--u))) saturate(125%);backdrop-filter:blur(calc(40*var(--u))) saturate(125%);
+  /* 밝은 배경(봄 벚꽃 등) 위에서도 흰 글자가 읽히도록 어두운 유리 */
+  background:linear-gradient(160deg,rgba(22,30,44,.72),rgba(22,30,44,.58));color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.35)}
 .ask-box[hidden]{display:none}
 .ask-box h4{margin:0 calc(24*var(--u)) calc(10*var(--u)) 0;font-size:calc(15*var(--u));font-weight:600}
 .ask-box h4 small{margin-left:calc(6*var(--u));font-weight:500;color:rgba(255,255,255,.72)}
