@@ -208,7 +208,11 @@ def test_q11_weather_impact():
 
 def test_q12_weather_kind():
     d = get("/api/season/weather-kind")
-    assert len(d["monthly_weather"]) == 12 and d["n_months"] == 34   # 2024-01 ~ 2026-10 (코로나 2020~2023 제외)
+    assert len(d["monthly_weather"]) == 12 and d["n_months"] == 26   # 기본 기간 2023-03~2026-02 중 2024-01 ~ 2026-02 (코로나 제외)
+    assert get("/api/season/weather-kind", start="2020-01", end="2026-10")["n_months"] == 34
+    assert get("/api/season/weather-kind", start="2024-03", end="2025-02")["n_months"] == 12   # 기간이 바뀌면 쓰는 달도 바뀜
+    get("/api/season/weather-kind", status=404, start="2021-03", end="2023-02")               # 전부 코로나 → 자료 없음
+    get("/api/season/weather-kind", status=422, start="2019-03", end="2020-02")
     beach = next(x for x in d["kinds"] if x["kind"] == "해변·바다")
     assert beach["r_season"] > 0.5 and beach["per_step_pp"] > 0  # 더울수록 해변 검색 비중이 큼
     get("/api/season/weather-kind", status=422, weather="snow")
