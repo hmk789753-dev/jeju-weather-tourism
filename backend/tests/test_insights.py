@@ -6,24 +6,20 @@
 
 실행 (backend/ 폴더에서): python -m pytest tests/test_insights.py -q
 """
-from datetime import date
-
 from app.services import insight_service as svc
 
 
 # ── 1. 서비스 ──
 def test_helpers():
-    assert svc.month_bounds("2024-02", "2025-02") == (date(2024, 2, 1), date(2025, 2, 28))
     assert svc.signed(3.14) == "+3.1%" and svc.signed(-2, "%p") == "-2.0%p" and svc.signed(None) == "자료 없음"
     assert svc.sales_vs_avg_pct({"this": 110, "avg": 100, "n": 3}) == 10.0
     assert svc.sales_vs_avg_pct({"this": None, "avg": 100, "n": 3}) is None
 
 
-def test_condition_row():
-    r = {"description": "비 온 날", "difference_pct": -3.0,
-         "groups": [{"group": "해당", "day_count": 5, "vs_expected_pct": -2.5}, {"group": "아님", "day_count": 25}]}
-    assert svc.condition_row(r) == {"condition": "비 온 날", "days": 5, "vs_expected_pct": -2.5, "difference_pct": -3.0}
-    assert svc.condition_row({**r, "groups": []})["days"] == 0
+def test_weather_visitors_monthly_only():
+    corrs = [{"weather": "강수량", "r_seasonal_adjusted": -0.3, "n": 34}]
+    data, prompt = svc.weather_visitors("2023-03", "2026-02", corrs)
+    assert data == {"correlations": corrs} and "r=-0.3 (34개월)" in prompt and "요일" not in prompt
 
 
 def _mrow(ym, daily, temp):

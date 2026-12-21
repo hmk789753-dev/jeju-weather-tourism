@@ -5,8 +5,6 @@
 - DB를 모릅니다. 원본 행은 AI에게 보내지 않고 집계값만 넣습니다.
 - preview=true 면 AI를 부르지 않습니다 (테스트 · 프롬프트 점검은 늘 이쪽).
 """
-import calendar
-from datetime import date
 
 from app import ai_client
 
@@ -36,37 +34,18 @@ def answer(topic: str, params: dict, data: dict, prompt: str, preview: bool) -> 
     }
 
 
-def month_bounds(start: str, end: str) -> tuple[date, date]:
-    y1, m1 = map(int, start.split("-"))
-    y2, m2 = map(int, end.split("-"))
-    return date(y1, m1, 1), date(y2, m2, calendar.monthrange(y2, m2)[1])
-
-
 def signed(x: float | None, unit: str = "%") -> str:
     return "자료 없음" if x is None else f"{x:+.1f}{unit}"
 
 
-# ── 1. 기간 전체: 날씨가 입도객에 주는 영향 ──
-def weather_visitors(start: str, end: str, conditions: list[dict], corrs: list[dict]) -> tuple[dict, str]:
-    """conditions: 날씨 조건별 {condition, days, vs_expected_pct, difference_pct} / corrs: {weather, r_seasonal_adjusted, n}."""
-    data = {"conditions": conditions, "correlations": corrs}
-    facts = [f"기간: {start} ~ {end}, 날씨는 제주시 관측소 기준, 입도객은 그날 평소(같은 연월·같은 요일 평균) 대비"]
-    facts += [
-        f"{c['condition']}: {c['days']}일, 평소 대비 {signed(c['vs_expected_pct'])} (해당 안 되는 날과의 차이 {signed(c['difference_pct'], '%p')})"
-        for c in conditions
-    ]
-    facts += [f"월 단위 상관계수(계절 효과 제거) {c['weather']} ↔ 입도객: r={c['r_seasonal_adjusted']}" for c in corrs]
-    prompt = build_prompt("어떤 날씨에서 제주 입도객이 얼마나 줄거나 느는지 해설하고, 관광업계가 대비할 점을 제안해.", facts)
+# ── 1. 기간 전체: 날씨가 입도객에 주는 영향 (월 단위만, 2026-12-21 일 단위 조건 비교 삭제) ──
+def weather_visitors(start: str, end: str, corrs: list[dict]) -> tuple[dict, str]:
+    """corrs: {weather, r_seasonal_adjusted, n} — 월 날씨 ↔ 월 입도객."""
+    data = {"correlations": corrs}
+    facts = [f"기간: {start} ~ {end}, 월별 자료(날씨는 관측소 4곳 평균), 같은 달 평균과의 차이끼리 비교해 계절 효과를 뺌"]
+    facts += [f"월 단위 상관계수(계절 효과 제거) {c['weather']} ↔ 입도객: r={c['r_seasonal_adjusted']} ({c['n']}개월)" for c in corrs]
+    prompt = build_prompt("어떤 날씨일 때 제주 입도객이 늘거나 주는 경향이 있는지 해설하고, 관광업계가 대비할 점을 제안해.", facts)
     return data, prompt
-
-
-def condition_row(r: dict) -> dict:
-    """analysis.visitors_daily_condition 결과에서 '해당' 날 묶음만 뽑기."""
-    hit = next((g for g in r["groups"] if g["group"] == "해당"), None)
-    return {
-        "condition": r["description"], "days": hit["day_count"] if hit else 0,
-        "vs_expected_pct": hit["vs_expected_pct"] if hit else None, "difference_pct": r["difference_pct"],
-    }
 
 
 # ── 2. 한 달 해설 ──

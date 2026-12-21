@@ -22,7 +22,8 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from app import ai_client
-from app.common import DEFAULT_END, DEFAULT_START, EndMonth, StartMonth, YearMonth, check_range
+from app.common import DEFAULT_END, DEFAULT_START, EndMonth, StartMonth, YearMonth
+from app.data_range import DATA_END, DATA_START, check_month_range
 from app.database import db_unavailable, get_db
 from app.db import get_conn
 from app.repositories import insight_repository
@@ -50,18 +51,13 @@ def ai_health() -> dict:
 @router.get(
     "/weather-visitors",
     response_model=Insight,
-    summary="날씨가 입도객에 주는 영향 해설 (기간 전체)",
-    description="날씨 조건별 일 입도객 차이(비·폭우·강풍·폭염)와 계절 효과를 뺀 상관계수를 AI에게 해설시킵니다. 기간 24개월 이상.",
+    summary="날씨가 입도객에 주는 영향 해설 (기간 전체, 월 단위)",
+    description="월 날씨와 월 입도객의 상관계수(계절 효과 제거)를 AI에게 해설시킵니다. 월별 자료만(2020-01 ~ 2026-10), 기간 24개월 이상.",
 )
 def weather_visitors(conn: Conn, start: StartMonth = DEFAULT_START, end: EndMonth = DEFAULT_END, preview: Preview = False):
-    check_range(start, end)
-    s_date, e_date = svc.month_bounds(start, end)
-    conditions = [
-        svc.condition_row(analysis.visitors_daily_condition(conn, condition=c, start_date=s_date, end_date=e_date, station_id=184))
-        for c in analysis.CONDITIONS
-    ]
+    check_month_range(start, end)
     corrs = [corr(conn, w, "visitors", start, end, None) for w in svc.CORR_METRICS]
-    data, prompt = svc.weather_visitors(start, end, conditions, corrs)
+    data, prompt = svc.weather_visitors(start, end, corrs)
     return svc.answer("weather-visitors", {"start": start, "end": end}, data, prompt, preview)
 
 
@@ -72,6 +68,8 @@ def weather_visitors(conn: Conn, start: StartMonth = DEFAULT_START, end: EndMont
     summary="한 달 해설 (그달 날씨·입도객·카드 매출이 같은 월 평균과 얼마나 달랐나)",
 )
 def month(conn: Conn, db: Db, year_month: YearMonth, preview: Preview = False):
+    if not DATA_START <= year_month <= DATA_END:
+        raise HTTPException(status_code=404, detail=f"{year_month} 은(는) 자료 범위({DATA_START} ~ {DATA_END}) 밖입니다.")
     start = min(DEFAULT_START, year_month)
     end = max(DEFAULT_END, year_month)
     rows = analysis.visitors_monthly(conn, start=start, end=end)
@@ -100,6 +98,7 @@ def region(
     end: EndMonth = DEFAULT_END,
     preview: Preview = False,
 ):
+    check_month_range(start, end)
     rows = analysis.region_spending_monthly(conn, start=start, end=end, region_name=region_name, consumer_type=None)
     try:
         info = insight_repository.region_info(db, region_name)
