@@ -1,15 +1,13 @@
 /* 메뉴 4개 페이지 공통 — 반투명 유리 타일 레이아웃
    (when.html · who.html · spend.html · where.html) */
 
-/* ── 페이지 제목 ── */
-.page-head{position:absolute;left:calc(40*var(--u));right:calc(38*var(--u));top:calc(108*var(--u));
-  display:flex;justify-content:space-between;align-items:flex-end;gap:calc(24*var(--u))}
-.page-head h1{margin:calc(14*var(--u)) 0 0;font-family:'Inter Tight','Inter','Pretendard Variable','Pretendard','Noto Sans KR',sans-serif;
-  font-weight:600;font-size:calc(44*var(--u));line-height:calc(54*var(--u));letter-spacing:calc(-.4*var(--u))}
+/* ── 페이지 제목 ──
+   화면에서는 숨김(유리 박스를 상단 바 바로 아래까지 올림). 화면 읽기 프로그램용으로 제목은 남겨 둠 */
+.page-head{position:absolute;top:0;left:0;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .page-meta{font-size:calc(12.5*var(--u));color:rgba(255,255,255,.75);text-align:right;line-height:1.6}
 
 /* ── 큰 유리 박스 1개 + 안쪽 섹션 (12칸 그리드) ── */
-.panel{position:absolute;left:calc(40*var(--u));right:calc(38*var(--u));top:calc(226*var(--u));bottom:calc(46*var(--u));
+.panel{position:absolute;left:calc(40*var(--u));right:calc(38*var(--u));top:calc(92*var(--u));bottom:calc(46*var(--u));
   border-radius:calc(28*var(--u));padding:calc(10*var(--u)) calc(14*var(--u))}
 .tiles{height:100%;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));grid-template-rows:calc(124*var(--u)) minmax(0,1fr) minmax(0,1fr);
   column-gap:calc(28*var(--u));row-gap:calc(20*var(--u))}
@@ -153,9 +151,8 @@
   .page-side{flex-direction:column;align-items:stretch;margin:calc(10*var(--u)) 0 calc(6*var(--u))}
   .ask{width:100%}
   .ask-box{position:static;width:auto;max-height:none}
-  .page-head,.panel,.sub-foot{position:static}
+  .panel,.sub-foot{position:static}
   .panel{padding:calc(6*var(--u)) calc(16*var(--u))}
-  .page-head{flex-direction:column;align-items:flex-start}
   .page-meta{text-align:left}
   .tiles{display:flex;flex-direction:column;gap:calc(16*var(--u))}
   .tile{min-height:calc(110*var(--u))}
