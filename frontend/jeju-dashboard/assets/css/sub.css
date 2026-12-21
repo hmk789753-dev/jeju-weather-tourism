@@ -97,8 +97,44 @@
 .swap .page-head .chip{animation:wipeRight .6s var(--e-out) both}
 .swap .tile>*:not(.tile-h){--ry:8px;animation:riseIn .55s var(--e-out) both}
 
+/* ── 페이지 제목 옆 AI 검색창 (search.js) ── */
+/* 제목 줄 오른쪽 위에 겹쳐 둠 → 아래 설명 글(p)이 줄어들지 않고 한 줄 그대로 */
+.page-side{position:absolute;top:0;right:0;z-index:5;width:calc(440*var(--u));display:flex;flex-direction:column;align-items:flex-end;gap:calc(12*var(--u))}
+.ask{width:100%;height:calc(46*var(--u));display:flex;align-items:center;gap:calc(10*var(--u));padding:0 calc(6*var(--u)) 0 calc(17*var(--u));
+  border-radius:calc(23*var(--u));background:rgba(255,255,255,.175);box-shadow:inset 0 0 0 1px rgba(255,255,255,.28);
+  -webkit-backdrop-filter:blur(calc(16*var(--u))) saturate(115%);backdrop-filter:blur(calc(16*var(--u))) saturate(115%);transition:background .3s,box-shadow .3s}
+.ask:focus-within{background:rgba(255,255,255,.24);box-shadow:inset 0 0 0 1px rgba(255,255,255,.55)}
+.ask>.ic{font-size:calc(18*var(--u));opacity:.85}
+.ask input{flex:1;min-width:0;height:100%;border:0;outline:0;background:none;color:#fff;font:inherit;font-size:calc(14*var(--u));font-weight:500;letter-spacing:calc(-.2*var(--u))}
+.ask input::placeholder{color:rgba(255,255,255,.72)}
+.ask button{flex:none;width:calc(34*var(--u));height:calc(34*var(--u));border:0;border-radius:50%;display:grid;place-items:center;cursor:pointer;
+  color:#fff;background:rgba(255,255,255,.22);font-size:calc(16*var(--u));transition:background .3s}
+.ask button:hover,.ask button:focus-visible{background:var(--accent)}
+.ask-box{position:absolute;z-index:40;width:calc(520*var(--u));max-height:calc(540*var(--u));overflow:auto;
+  padding:calc(18*var(--u)) calc(22*var(--u));font-size:calc(13.5*var(--u));line-height:1.6;
+  -webkit-backdrop-filter:blur(calc(40*var(--u))) saturate(125%);backdrop-filter:blur(calc(40*var(--u))) saturate(125%)}
+.ask-box[hidden]{display:none}
+.ask-box h4{margin:0 calc(24*var(--u)) calc(10*var(--u)) 0;font-size:calc(15*var(--u));font-weight:600}
+.ask-box h4 small{margin-left:calc(6*var(--u));font-weight:500;color:rgba(255,255,255,.72)}
+.ask-box h5{margin:calc(12*var(--u)) 0 calc(4*var(--u));font-size:calc(13*var(--u));font-weight:600;color:rgba(255,255,255,.85)}
+.ask-box p,.ask-box ul{margin:0}
+.ask-box ul{padding-left:calc(18*var(--u))}
+.ask-sum{white-space:pre-wrap;word-break:break-word}
+.ask-msg b{margin-right:calc(6*var(--u))}
+.ask-box details{margin-top:calc(12*var(--u));color:rgba(255,255,255,.8)}
+.ask-box summary{cursor:pointer;font-size:calc(12.5*var(--u))}
+.ask-box pre{margin:calc(6*var(--u)) 0 0;white-space:pre-wrap;font:inherit;font-size:calc(12*var(--u))}
+.ask-x{position:absolute;top:calc(10*var(--u));right:calc(12*var(--u));width:calc(28*var(--u));height:calc(28*var(--u));border:0;border-radius:50%;
+  background:rgba(255,255,255,.18);color:#fff;font-size:calc(18*var(--u));line-height:1;cursor:pointer}
+.ask-spin{display:inline-block;width:calc(12*var(--u));height:calc(12*var(--u));margin-right:calc(8*var(--u));vertical-align:-2px;
+  border:2px solid rgba(255,255,255,.3);border-top-color:#fff;border-radius:50%;animation:askSpin .8s linear infinite}
+@keyframes askSpin{to{transform:rotate(360deg)}}
+
 /* ── mobile ── */
 @media (max-width:860px){
+  .page-side{position:static;width:100%;align-items:stretch}
+  .page-side .page-meta{order:-1}
+  .ask-box{position:static;width:auto;max-height:none}
   .page-head,.panel,.sub-foot{position:static}
   .panel{padding:calc(6*var(--u)) calc(16*var(--u))}
   .page-head{flex-direction:column;align-items:flex-start}
