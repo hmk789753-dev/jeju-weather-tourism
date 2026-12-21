@@ -1,29 +1,36 @@
-"""다음 달 입도객 예측 API 테스트 (홍미경). 계산 부분은 DB 없이, API 부분은 팀 DB를 읽기만 함.
+"""다음 달 입도객 예측 테스트 (홍미경) — 층마다 따로 시험합니다.
+
+  1. 계산(services/forecast_methods)      : DB 없이 가짜 숫자로
+  2. 서비스(services/forecast_service)    : DB 없이 가짜 ORM 객체로
+  3. 리포지토리(repositories/...)         : 팀 DB를 ORM으로 읽기만
+  4. API(routers/forecast)                : 팀 DB, 실제 요청
 
 실행 (backend/ 폴더에서): python -m pytest tests/test_forecast.py -q
 """
 import pytest
 from fastapi.testclient import TestClient
 
-from app.routers.forecast import days_in, forecast, next_month
+from app.models import VisitorIslandMonthly
+from app.services import forecast_service
+from app.services.forecast_methods import days_in, forecast, next_month
 
 
-# ── 계산 (DB 없이) ──
-def test_month_helpers():
-    assert next_month("2026-10") == "2026-11"
-    assert next_month("2026-12") == "2027-01"
-    assert days_in("2024-02") == 29 and days_in("2025-02") == 28
-
-
-def _series(years=5, grow=1.0):
-    """해마다 grow 배로 커지고 매년 같은 계절 모양을 가진 가짜 월별 자료 (2021-01부터)."""
+def _series(years=5, grow=1.0, start=2021):
+    """해마다 grow 배로 커지고 매년 같은 계절 모양을 가진 가짜 월별 자료."""
     shape = [80, 85, 95, 110, 115, 105, 130, 140, 110, 120, 100, 90]
     months, vals = [], []
     for y in range(years):
         for m in range(12):
-            months.append(f"{2021 + y}-{m + 1:02d}")
+            months.append(f"{start + y}-{m + 1:02d}")
             vals.append(shape[m] * 1000 * grow ** y * days_in(months[-1]) / 30)
     return months, vals
+
+
+# ── 1. 계산 ──
+def test_month_helpers():
+    assert next_month("2026-10") == "2026-11"
+    assert next_month("2026-12") == "2027-01"
+    assert days_in("2024-02") == 29 and days_in("2025-02") == 28
 
 
 @pytest.mark.parametrize("method", ["hw", "growth3"])
@@ -38,19 +45,53 @@ def test_forecast_follows_seasonal_pattern(method):
     assert r["backtest_mape_pct"] < 5
 
 
-# ── API (팀 DB) ──
-from app.db import connect  # noqa: E402
+# ── 2. 서비스 (DB 없이: ORM 객체를 직접 만들어 넘김) ──
+def _rows(**kw):
+    months, vals = _series(**kw)
+    return [VisitorIslandMonthly(year_month=m, total_visitors=round(v), domestic_visitors=round(v * .85),
+                                 foreign_visitors=round(v * .15)) for m, v in zip(months, vals)]
+
+
+def test_service_builds_three_items():
+    rows = _rows(years=4, grow=1.05, start=2023)
+    d = forecast_service.visitors_forecast(rows)
+    assert (d["base_month"], d["target_month"]) == ("2026-12", "2027-01")
+    assert [i["visitor_type"] for i in d["items"]] == ["전체", "내국인", "외국인"]
+    jan26 = next(r for r in rows if r.year_month == "2026-01")  # 작년 같은 달
+    assert d["items"][0]["last_year_actual"] == jan26.total_visitors
+
+
+def test_service_not_enough_data():
+    with pytest.raises(forecast_service.NotEnoughData):
+        forecast_service.visitors_forecast(_rows(years=2, start=2023))  # 2023-01부터 36개월 필요
+
+
+# ── 3·4. 리포지토리 · API (팀 DB) ──
+from app.database import SessionLocal  # noqa: E402
 from app.main import app  # noqa: E402
+from app.repositories import visitor_repository  # noqa: E402
 
 try:
-    connect().close()
+    with SessionLocal() as _s:
+        _s.connection()
     DB = True
 except Exception:
     DB = False
 client = TestClient(app)
+needs_db = pytest.mark.skipif(not DB, reason="DB 연결 안 됨")
 
 
-@pytest.mark.skipif(not DB, reason="DB 연결 안 됨")
+@needs_db
+def test_repository_reads_with_orm():
+    with SessionLocal() as db:
+        rows = visitor_repository.list_monthly(db)
+    assert rows and isinstance(rows[0], VisitorIslandMonthly)
+    assert rows[0].year_month == "2016-01"
+    assert [r.year_month for r in rows] == sorted(r.year_month for r in rows)
+    assert all(r.total_visitors == r.domestic_visitors + r.foreign_visitors for r in rows[-12:])
+
+
+@needs_db
 def test_visitors_forecast_api():
     r = client.get("/api/forecast/visitors")
     assert r.status_code == 200, r.text
