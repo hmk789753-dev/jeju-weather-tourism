@@ -281,6 +281,18 @@
 | 요청 파라미터 | 없음 |
 | 사용 테이블 | `ijto_cruise_foreign_country_monthly`, `visitor_island_monthly`, `datalab_tour_spending_industry_monthly` |
 
+### 크루즈 자세히 (누게 오맨 크루즈 줄)
+| 항목 | 내용 |
+|---|---|
+| 담당 | 김경철 |
+| Method / URL | `GET /api/visitors/season/cruise/detail` |
+| 설명 | 고른 기간 중 크루즈 자료(2024-01~)와 입도객 자료가 둘 다 있는 달만 씀. `months` = 월별 외국인 입도객·크루즈 외국인 승객, `all_months` = 기간과 상관없이 2024-01~ 전체의 같은 값(화면 그래프는 이것으로 2024~ 전체를 그리고 고른 계절만 띠로 강조), `countries` = 나라별 입도객 중 크루즈 비중('기타' → '그 외 나라'), `top_ships` = 승객 상위 5척과 크루즈 승객 중 비중, `ship_count`·`ship_passengers` = 입항한 배 수·전체 승객. 선박 이름은 대문자·공백을 없앤 이름으로 묶고, 이름이 바뀐 배(MEDITERRANEA → Adora Mediterranea, Millennium → Celebrity Millennium)는 합침 |
+| 요청 파라미터 | `start`, `end` (YYYY-MM, 계절 단위·최소 1년, 기본 2023-03 ~ 2026-02) |
+| 응답 예시 | `{"data_start": "2024-12", "data_end": "2025-11", "months": [{"year_month": "2024-12", "foreign_visitors": 108954, "cruise_passengers": 23336}, ...], "all_months": [{"year_month": "2024-01", ...}, ...], "countries": [{"country": "중국", "cruise_passengers": 593302, "foreign_visitors": 1589696, "cruise_share_pct": 37.3}, ...], "ship_count": 38, "top_ships": [{"ship_name": "Adora Magic City", "passengers": 298770, "months": 11, "share_pct": ...}, ...]}` |
+| 오류 | 기간에 크루즈 자료가 없으면 404 (2024년 전) |
+| 주의 | 크루즈 승객이 외국인 입도객에 포함된 것으로 보고 비중을 냄 (나라·달 368칸 중 366칸에서 크루즈 ≤ 입도객, 원천 정의 문서로는 미확인). 둘 다 연인원(들어온 횟수), 크루즈는 입항 월 기준 |
+| 사용 테이블 | `ijto_cruise_foreign_country_monthly`, `ijto_cruise_ship_monthly`, `ijto_foreign_visitor_country_monthly`, `visitor_island_monthly` |
+
 ### 계절 AI 인사이트
 | 항목 | 내용 |
 |---|---|

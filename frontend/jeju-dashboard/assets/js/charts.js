@@ -2,7 +2,7 @@
    누게 오맨 · 뭐에 쓰젠 — 아래로 스크롤하는 자세한 분석용 차트 부품 (김경철)
    · 원래 화면: frontend/who_what/index.html. 이 파일은 유리 디자인에 맞춰 색만 다시 칠한 것
    · 색: 흰색(강조) · 반투명 흰색(나머지) · 계절 강조색 var(--accent)(외국인·고른 것)
-   · 누게 오맨: flowMap(+flag) / 뭐에 쓰젠: waterfall / 둘 다: monthLines · donut · aiPanel
+   · 누게 오맨: flowMap(+flag) / 뭐에 쓰젠: treemap · waterfall / 둘 다: donut(+flag) · seasonBars · aiPanel
    · 모든 차트는 SVG 글자열을 돌려줌 → 타일 html 안에 그대로 넣음
    · 마우스를 올리면 data-tip 글자를 보여 줌 (.jc-tip)
    · 고르기 버튼(JejuCharts.chips) → JejuCharts.state[키] 를 바꾸고 같은 키의 live 영역만 다시 그림
@@ -115,64 +115,45 @@ window.JejuCharts = (function () {
     return g + '</svg>';
   }
 
-  /* ── 2. 월별 선: 여러 값을 같은 y축 하나에 (기본 만 명, o.ax·o.val·o.tipRow 로 억 원 등) · 코로나 기간·고른 계절은 띠로 ──
-     rows: /api/visitors/monthly 응답 · lines: [{key, name, col}] · o.season = 옅은 띠로 표시할 계절
-     o.covid = ['2020-01','2022-12'] 처럼 표시할 코로나 기간 */
-  function monthLines(rows, lines, o) {
+  /* ── 2-1. 계절 달 막대: 고른 계절의 달만, 해(계절연도)마다 묶어 쌓은 막대 (아래 a + 위 b = 합계) ──
+     groups: [{label, dim(코로나 등 옅게), months: [{m, a, b, open(점선 = 주의 구간), tip, label(막대 위 글자, 없으면 합계)}]}]
+     o.names = [a 이름, b 이름] · o.fmt = 눈금 글자 (기본 억) · o.barFmt = 막대 위 합계 글자 (기본 fmt 에서 '억' 뺌) */
+  function seasonBars(groups, o) {
     o = o || {};
-    var w = o.w || 680, h = o.h || 300, L = 46, R = 92, T = 24, B = 22, n = rows.length, ih = h - T - B;
-    var X = function (i) { return L + i / (n - 1) * (w - L - R); }, half = (w - L - R) / (n - 1) / 2;
-    var all = []; lines.forEach(function (p) { rows.forEach(function (r) { all.push(r[p.key]); }); });
-    var M = Math.max.apply(null, all) * 1.08, Y = function (v) { return T + ih - v / M * ih; };
+    var w = o.w || 680, h = o.h || 300, L = 46, R = 8, T = 26, B = 40, ih = h - T - B;
+    var fmt = o.fmt || function (v) { return Math.round(v / 1e8).toLocaleString('ko-KR') + '억'; };
+    var barFmt = o.barFmt || function (v) { return fmt(v).replace('억', ''); };   // 막대 위 합계 (단위 없이)
+    var n = groups.reduce(function (t, g) { return t + g.months.length; }, 0), gapG = groups.length > 1 ? 14 : 0;
+    var slot = (w - L - R - gapG * (groups.length - 1)) / Math.max(n, 1), bw = Math.min(34, slot * 0.68);
+    var M = Math.max.apply(null, groups.map(function (g) { return Math.max.apply(null, g.months.map(function (x) { return (x.a || 0) + (x.b || 0); })); })) * 1.12 || 1;
+    var Y = function (v) { return T + ih - v / M * ih; };
     var g = svg(w, h);
-    var band = function (test, fill) {   // 조건에 맞는 달이 이어지는 구간마다 띠 하나
-      var run = null, out = [];
-      rows.concat([null]).forEach(function (r, i) {
-        var on = r && test(r);
-        if (on && run == null) run = i;
-        if (!on && run != null) { out.push([run, i - 1]); g += '<rect x="' + (X(run) - half) + '" y="' + T + '" width="' + (X(i - 1) - X(run) + half * 2) + '" height="' + ih + '" style="fill:' + fill + '"/>'; run = null; }
+    nice(0, M, 4).forEach(function (t) { var y = Y(t); g += line(L, w - R, y, y, t ? GRID : AX) + text(L - 6, y + 4, fmt(t), { a: 'end', fs: 11, c: T3 }); });
+    var x = L, last = groups.length - 1;
+    groups.forEach(function (gr, gi) {
+      var gx0 = x;
+      gr.months.forEach(function (mo) {
+        var cx = x + slot / 2, x0 = cx - bw / 2, ya = Y(mo.a || 0), yb = Y((mo.a || 0) + (mo.b || 0)), op = gr.dim ? 0.45 : 1;
+        g += '<rect class="hit" x="' + x0 + '" y="' + ya + '" width="' + bw + '" height="' + Math.max(Y(0) - ya, 0.5) + '" rx="3" style="fill:' + W + ';fill-opacity:' + (0.9 * op) + '" ' + tip(mo.tip) + '/>';
+        g += '<rect class="hit" x="' + x0 + '" y="' + yb + '" width="' + bw + '" height="' + Math.max(ya - yb - 1.5, 0.5) + '" rx="3" style="fill:' + ACC + ';fill-opacity:' + op + (mo.open ? ';stroke:#fff' : '') + '"' + (mo.open ? ' stroke-dasharray="3 2"' : '') + ' ' + tip(mo.tip) + '/>';
+        if (gi === last || slot > 30) g += text(cx, yb - 5, mo.label != null ? mo.label : barFmt((mo.a || 0) + (mo.b || 0)), { fs: slot > 30 ? 11 : 10, fw: gi === last ? 700 : 400, c: gi === last ? W : T2 });
+        g += text(cx, h - B + 14, mo.m, { fs: 10.5, c: T3 });
+        x += slot;
       });
-      return out;
-    };
-    // 단위: 기본은 명(만 명) · 소비 그래프는 o.ax(눈금 글)·o.val(끝 값)·o.tipRow(툴팁 한 줄) 로 바꿈
-    var ax = o.ax || function (t) { return Math.round(t / 1e4) + '만'; }, val = o.val || function (v) { return (v / 1e4).toFixed(1) + '만'; };
-    var sel = SEASON_MONTHS[o.season] || [];
-    band(function (r) { return sel.indexOf(+r.year_month.slice(5)) >= 0; }, 'rgba(255,255,255,.06)');
-    if (o.covid) {
-      var cv = band(function (r) { return r.year_month >= o.covid[0] && r.year_month <= o.covid[1]; }, 'rgba(6,22,34,.28)')[0];
-      if (cv) {
-        var x0 = X(cv[0]) - half, x1 = X(cv[1]) + half;
-        g += line(x0, x0, T - 4, h - B, AX, 1, '3 3') + line(x1, x1, T - 4, h - B, AX, 1, '3 3') +
-          text((x0 + x1) / 2, T - 8, o.covidLabel || '코로나 기간', { fs: 11.5, fw: 700, c: T2 });
-      }
-    }
-    // o.mark = { at: 'YYYY-MM', label }: 그 달부터 세로 점선 하나 (예: 집계 기준이 바뀐 달)
-    rows.forEach(function (r, i) {
-      if (o.mark && r.year_month === o.mark.at) { var xm = X(i) - half; g += line(xm, xm, T - 4, h - B, ACC, 1.2, '4 3') + text(xm - 4, T - 8, o.mark.label, { a: 'end', fs: 11, fw: 700, c: T2 }); }
-    });
-    nice(0, M, 4).forEach(function (t) { var y = Y(t); g += line(L, w - R, y, y, t ? GRID : AX) + text(L - 6, y + 4, ax(t), { a: 'end', fs: 11, c: T3 }); });
-    lines.forEach(function (p) {
-      g += '<path d="' + rows.map(function (r, i) { return (i ? 'L' : 'M') + X(i).toFixed(1) + ',' + Y(r[p.key]).toFixed(1); }).join('') + '" style="fill:none;stroke:' + p.col + '" stroke-width="2.2" stroke-linejoin="round"/>';
-      var lv = rows[n - 1][p.key], ly = Y(lv);
-      g += '<circle cx="' + X(n - 1) + '" cy="' + ly + '" r="4" style="fill:' + p.col + ';stroke:rgba(6,22,34,.5)" stroke-width="1.5"/>' +
-        text(X(n - 1) + 8, ly - 4, p.name, { a: 'start', fs: 11.5, c: T2 }) + text(X(n - 1) + 8, ly + 11, val(lv), { a: 'start', fs: 12.5, fw: 700 });
-    });
-    rows.forEach(function (r, i) {
-      // x축: 1월마다 'YY · 기간이 2년 이하로 짧으면 4·7·10월도 표시
-      var mo = +r.year_month.slice(5), short = n <= 25;
-      if (mo === 1) g += line(X(i), X(i), h - B, h - B + 4, AX) + text(X(i), h - 6, "'" + r.year_month.slice(2, 4) + (short ? '.1' : ''), { fs: 11, c: T3 });
-      else if (short && mo % 3 === 1) g += line(X(i), X(i), h - B, h - B + 3, GRID) + text(X(i), h - 6, mo + '월', { fs: 10.5, c: T3 });
-      g += '<rect class="hit" x="' + (X(i) - half) + '" y="' + T + '" width="' + half * 2 + '" height="' + ih + '" style="fill:transparent" ' +
-        tip(o.tipRow ? o.tipRow(r) : r.year_month.replace('-', '년 ') + '월 (' + r.season + ')\n' + lines.map(function (p) { return p.name + ' ' + n0(r[p.key]) + '명'; }).join('\n') + '\n외국인 비율 ' + r.foreign_ratio_pct + '%') + '/>';
+      g += text((gx0 + x) / 2, h - 8, gr.label, { fs: 12, fw: gi === last ? 700 : 400, c: gi === last ? W : T2 });
+      if (gi < last) { g += line(x + gapG / 2, x + gapG / 2, T, h - B + 4, GRID, 1, '2 3'); x += gapG; }
     });
     return g + '</svg>';
   }
 
   /* ── 3. 도넛(원그래프): 한 계절의 구성 비율 · 오른쪽에 이름·% 목록 ──
      items: [{name, v(%), tip}] — 순서 = 색 순서(계절이 바뀌어도 같은 집단은 같은 색) · o.center = 가운데 글 [큰 글, 작은 글]
-     o.key = 조각을 누르면 JejuCharts.state[o.key] = 이름 (고르기 버튼과 같은 방식) · o.sel = 고른 조각 이름(나머지는 얇고 흐리게) */
+     it.ref = 비교값(%)이 있으면 목록에 '평균 n%' 를 함께 (그 값이 비교값보다 8%p 이상 높으면 초록 ▲·낮으면 주황 ▼) · o.refLabel = 그 이름
+     o.key = 조각을 누르면 JejuCharts.state[o.key] = 이름 (고르기 버튼과 같은 방식) · o.sel = 고른 조각 이름(나머지는 얇고 흐리게) · o.flag = 목록 이름 앞에 국기 */
   // 색: 언제 왐서 · 어디 감나 도넛(season_kit.js)과 같은 파스텔 색 (보라 제외) — 100% 가로 막대도 같은 순서
   var DONUT_FILL = [['#8fd0ff', 1], ['#ffd54f', 1], ['#a6e88f', 1], ['#ffa07a', 1], ['#d9b38c', 1], ['#80cbc4', 1], [W, .55]];
+  // k번째 색을 CSS 색 하나로 (범례 네모용)
+  function fill(k) { var f = DONUT_FILL[k % DONUT_FILL.length]; return 'color-mix(in srgb, ' + f[0] + ' ' + Math.round(f[1] * 100) + '%, transparent)'; }
   /* 모양도 season_kit.js 도넛과 통일 (2026-12-21 홍미경): 연한 바탕 고리 위에 조각 · 조각 사이 틈 ·
      고른 조각(o.sel)이 있으면 나머지는 얇고 흐리게 · 가운데 큰 글자 · 오른쪽 이름과 % */
   function donut(items, o) {
@@ -196,35 +177,83 @@ window.JejuCharts = (function () {
     items.forEach(function (it, k) {
       var f = DONUT_FILL[k % DONUT_FILL.length], y = ly0 + k * rowH, on = !o.sel || o.sel === it.name, op = on ? 1 : .75;
       g += '<rect x="' + lx + '" y="' + (y - 5) + '" width="10" height="10" rx="2" style="fill:' + f[0] + ';fill-opacity:' + f[1] + '"/>' +
-        '<g style="opacity:' + op + '">' + text(lx + 16, y + 5, esc(it.name), { a: 'start', fs: 13.5, fw: o.sel === it.name ? 700 : 500 }) +
-        text(w - 4, y + 5, (it.v == null ? '--' : it.v.toFixed(1)) + '%', { a: 'end', fs: 13.5, fw: 700 }) + '</g>' +
+        '<g style="opacity:' + op + '">' + (o.flag ? flag(it.name, lx + 16, y - 7, 21, 14) : '') +
+        text(lx + (o.flag ? 45 : 16), y + 5, esc(it.name), { a: 'start', fs: 13.5, fw: o.sel === it.name ? 700 : 500 }) +
+        text(w - 4, y + 5, (it.v == null ? '--' : it.v.toFixed(1)) + '%' + (it.ref == null ? '' : it.v - it.ref >= 8 ? ' ▲' : it.ref - it.v >= 8 ? ' ▼' : ''), { a: 'end', fs: 13.5, fw: 700, c: it.ref == null ? W : it.v - it.ref >= 8 ? UP : it.ref - it.v >= 8 ? DOWN : W }) +
+        (it.ref != null ? text(w - 80, y + 5, (o.refLabel || '평균') + ' ' + it.ref.toFixed(0) + '%', { a: 'end', fs: 11, c: T3 }) : '') + '</g>' +
         '<rect class="hit"' + pick(it) + ' x="' + lx + '" y="' + (y - rowH / 2) + '" width="' + (w - lx) + '" height="' + rowH + '" style="fill:transparent' + (o.key ? ';cursor:pointer' : '') + '" ' + tip(it.tip || it.name) + '/>';
     });
     return g + '</svg>';
   }
 
-  /* ── 3-1. 100% 가로 막대: 한 줄 = 한 집단, 칸 = 구성(업종 등) · 색 순서는 도넛과 같음 ──
-     rows: [{label, sub, parts: [{v(%), tip}], strong}] · cats: 칸 이름 배열 (parts 순서) · o.flag = 이름 앞에 국기 */
-  function stackBars(rows, cats, o) {
+  /* ── 3-1. 트리맵: 큰 네모 = 대분류, 안의 작은 네모 = 그 안의 중분류 · 면적 = 금액 비중 ──
+     groups: [{name, v(전체 중 %), tip, kids: [{name, v(대분류 안 %), tip}]}] — 순서 = 색 순서
+     o.key = 네모를 누르면 state[o.key] = 대분류 이름 · o.sel = 고른 대분류(흰 테두리)
+     o.minKid = 전체 중 이 %보다 작은 중분류는 그 업종 안에서 '그 외'로 묶음(기본 2, 두 개 이상일 때만)
+     글자가 안 들어가는 칸: 이름 대신 %만 → 그것도 안 되면 비움 · 이름이 안 보인 칸은 그래프 아래 '작은 칸' 한 줄에 모두 적음 */
+  var KID_OP = [1, .78, .6, .46, .36, .28];
+  // 면적 비율을 지키면서 정사각형에 가깝게 자름 (squarified) → [[x, y, w, h], ...] (vals 순서대로)
+  function squarify(vals, x, y, w, h) {
+    var sum = function (r) { return r.reduce(function (t, v) { return t + v; }, 0); };
+    var tot = sum(vals) || 1, areas = vals.map(function (v) { return v / tot * w * h; }), out = [], i = 0;
+    while (i < areas.length) {
+      var sh = Math.min(w, h), row = [areas[i]], j = i + 1;
+      var worst = function (r) { var t = sum(r); return Math.max(sh * sh * Math.max.apply(null, r) / (t * t), t * t / (sh * sh * Math.min.apply(null, r))); };
+      while (j < areas.length && worst(row.concat([areas[j]])) <= worst(row)) row.push(areas[j++]);
+      var t = sum(row);
+      if (w >= h) { var cw = t / h, yy = y; row.forEach(function (a) { out.push([x, yy, cw, a / cw]); yy += a / cw; }); x += cw; w -= cw; }
+      else { var ch = t / w, xx = x; row.forEach(function (a) { out.push([xx, y, a / ch, ch]); xx += a / ch; }); y += ch; h -= ch; }
+      i = j;
+    }
+    return out;
+  }
+  function treemap(groups, o) {
     o = o || {};
-    var w = o.w || 680, rh = o.rh || 30, L = o.flag ? 132 : 104, R = o.R || 200, T = 4, h = T + rows.length * rh + 2, bw = w - L - R;
-    var g = svg(w, h);
-    rows.forEach(function (r, i) {
-      var y = T + i * rh, bh = rh - 10, x = L;
-      if (r.strong) g += '<rect x="0" y="' + y + '" width="' + w + '" height="' + (rh - 2) + '" rx="8" style="fill:rgba(255,255,255,.09)"/>';
-      if (o.flag) g += '<g>' + flag(r.label, 4, y + rh / 2 - 8, 24, 16) + '</g>';
-      g += text(L - 10, y + rh / 2 + 4, r.label, { a: 'end', fs: 12.5, fw: r.strong ? 700 : 500, c: r.strong ? W : T2 });
-      var tot = r.parts.reduce(function (a, p) { return a + (p.v || 0); }, 0) || 1;
-      r.parts.forEach(function (p, k) {
-        var f = DONUT_FILL[k % DONUT_FILL.length], ww = (p.v || 0) / tot * bw;
-        if (ww <= 0) return;
-        g += '<rect class="hit" x="' + x.toFixed(1) + '" y="' + (y + 4) + '" width="' + Math.max(ww - 1.5, 0.5).toFixed(1) + '" height="' + bh + '" rx="3" style="fill:' + f[0] + ';fill-opacity:' + f[1] + '" ' + tip(p.tip || cats[k] + ' ' + pct(p.v)) + '/>';
-        if (ww > 34) g += text(x + ww / 2, y + 4 + bh / 2 + 4, Math.round(p.v) + '%', { fs: 11, fw: 700, c: f[1] > .45 ? INK : W, pe: 1 });
-        x += ww;
-      });
-      g += text(w - R + 10, y + rh / 2 + 4, r.sub || '', { a: 'start', fs: 12, c: T2 });
+    var w = o.w || 560, h = o.h || 320, g = svg(w, h);
+    var tw = function (str, fs) { return String(str).split('').reduce(function (t, c) { return t + (/[0-9.%\s]/.test(c) ? fs * .58 : fs * .98); }, 0); };
+    var gs = groups.map(function (gr, k) { return { gr: gr, k: k }; }).filter(function (x) { return x.gr.v > 0; }).sort(function (a, b) { return b.gr.v - a.gr.v; });
+    var rs = squarify(gs.map(function (x) { return x.gr.v; }), 0, 0, w, h), selR = null, hid = [], minKid = o.minKid == null ? 2 : o.minKid;
+    gs.forEach(function (x, i) {
+      var gr = x.gr, f = DONUT_FILL[x.k % DONUT_FILL.length], R = rs[i], on = o.sel === gr.name;
+      var pk = o.key ? ' data-jc="' + o.key + '" data-v="' + esc(gr.name) + '"' : '', cur = o.key ? ';cursor:pointer' : '';
+      var gl = gr.name + ' ' + Math.round(gr.v) + '%', head = R[3] >= 50 && R[2] >= tw(gl, 12.5) + 12 ? 20 : 0;
+      // 대분류 바탕 + 이름 띠
+      g += '<rect class="hit"' + pk + ' x="' + (R[0] + 1) + '" y="' + (R[1] + 1) + '" width="' + Math.max(R[2] - 2, .5) + '" height="' + Math.max(R[3] - 2, .5) + '" rx="4" style="fill:' + f[0] + ';fill-opacity:' + (f[1] * .25).toFixed(2) + cur + '" ' + tip(gr.tip || gl) + '/>';
+      if (head) g += text(R[0] + 7, R[1] + 15, '<tspan font-weight="700">' + esc(gr.name) + '</tspan> ' + Math.round(gr.v) + '%', { a: 'start', fs: 12.5, pe: 1 });
+      // 중분류
+      var ks = (gr.kids || []).filter(function (kd) { return kd.v > 0; }).sort(function (a, b) { return b.v - a.v; });
+      var tiny = ks.filter(function (kd) { return kd.v * gr.v / 100 < minKid; });
+      if (tiny.length >= 2) {   // 아주 작은 세부 업종 → '그 외' 하나로
+        ks = ks.filter(function (kd) { return tiny.indexOf(kd) < 0; }).concat([{ name: '그 외', list: tiny.map(function (kd) { return kd.name; }).join('·'), v: tiny.reduce(function (t, kd) { return t + kd.v; }, 0),
+          tip: gr.name + ' › 그 외 (작은 세부 업종 ' + tiny.length + '개)\n' + tiny.map(function (kd) { return kd.name + ' ' + kd.v.toFixed(1) + '%'; }).join('\n') }]);
+      }
+      if (ks.length && R[2] > 6 && R[3] - head > 6) {
+        squarify(ks.map(function (kd) { return kd.v; }), R[0] + 3, R[1] + head + 3, R[2] - 6, R[3] - head - 6).forEach(function (q, j) {
+          var kd = ks[j], op = f[1] * KID_OP[Math.min(j, KID_OP.length - 1)], ink = op >= .5 ? INK : W;
+          g += '<rect class="hit"' + pk + ' x="' + (q[0] + 1) + '" y="' + (q[1] + 1) + '" width="' + Math.max(q[2] - 2, .5) + '" height="' + Math.max(q[3] - 2, .5) + '" rx="3" style="fill:' + f[0] + ';fill-opacity:' + op.toFixed(2) + cur + '" ' + tip(kd.tip || kd.name) + '/>';
+          var pv = Math.round(kd.v) + '%', nw = tw(kd.name, 11.5);
+          if (!head) return;   // 이름 띠가 없는 작은 업종은 세부 업종 대신 업종 이름만 (아래)
+          if (q[2] >= nw + 10 && q[3] >= 34) g += text(q[0] + 6, q[1] + 16, esc(kd.name), { a: 'start', fs: 11.5, fw: 600, c: ink, pe: 1 }) + text(q[0] + 6, q[1] + 30, pv, { a: 'start', fs: 11, c: ink, pe: 1 });
+          else if (q[2] >= nw + 10 && q[3] >= 18) g += text(q[0] + 6, q[1] + q[3] / 2 + 4, esc(kd.name), { a: 'start', fs: 11.5, fw: 600, c: ink, pe: 1 });
+          else {   // 이름이 안 들어감 → %만 (그것도 안 되면 비움) · 아래 '작은 칸'에 적음
+            if (q[2] >= tw(pv, 10.5) + 6 && q[3] >= 15) g += text(q[0] + q[2] / 2, q[1] + q[3] / 2 + 4, pv, { fs: 10.5, c: ink, pe: 1 });
+            hid.push(esc(gr.name) + ' › ' + esc(kd.name) + (kd.list ? '(' + esc(kd.list) + ')' : '') + ' ' + kd.v.toFixed(1) + '%');
+          }
+        });
+      }
+      if (!head) {
+        var gp = Math.round(gr.v) + '%';
+        if (R[2] >= tw(gr.name, 11) + 8 && R[3] >= 18) g += text(R[0] + 5, R[1] + R[3] / 2 + 4, esc(gr.name), { a: 'start', fs: 11, fw: 700, c: W, pe: 1 });
+        else {
+          if (R[2] >= tw(gp, 10.5) + 6 && R[3] >= 15) g += text(R[0] + R[2] / 2, R[1] + R[3] / 2 + 4, gp, { fs: 10.5, fw: 700, c: W, pe: 1 });
+          hid.push('<b>' + esc(gr.name) + '</b> ' + gr.v.toFixed(1) + '%');
+        }
+      }
+      g += '<rect x="' + (R[0] + 1) + '" y="' + (R[1] + 1) + '" width="' + Math.max(R[2] - 2, .5) + '" height="' + Math.max(R[3] - 2, .5) + '" rx="4" style="fill:none;stroke:rgba(6,22,34,.55)" stroke-width="1.5" pointer-events="none"/>';
+      if (on) selR = R;
     });
-    return g + '</svg>';
+    if (selR) g += '<rect x="' + (selR[0] + 1.5) + '" y="' + (selR[1] + 1.5) + '" width="' + Math.max(selR[2] - 3, .5) + '" height="' + Math.max(selR[3] - 3, .5) + '" rx="4" style="fill:none;stroke:' + W + '" stroke-width="3" pointer-events="none"/>';
+    return g + '</svg>' + (hid.length ? '<div class="jc-how"><b>작은 칸</b> · ' + hid.join(' · ') + '</div>' : '');
   }
 
   /* ── 4. 국기: 작은 단순화 국기 (외부 그림 없이 SVG로) ── */
@@ -322,7 +351,7 @@ window.JejuCharts = (function () {
     var key = tab + '|' + season, cur = state.aiLast && state.aiLast.indexOf(key + '|') === 0 ? AI[state.aiLast] : null;
     var q = cur ? state.aiLast.split('|').slice(2).join('|') : '';
     var li = function (a) { return a && a.length ? '<ul>' + a.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : '<p>--</p>'; };
-    var what = tab === 'who' ? '국적·출발 권역 비중, 전년 대비·월별 추이, 방문 목적·여행 형태·연령 비중' : '전년 대비·월별 소비, 업종 비중, 사람 수·1인당·물가로 나눈 변화, 관광객 vs 도민';
+    var what = tab === 'who' ? '국적·출발 권역 비중, 전년 대비·월별 추이, 방문 목적·여행 형태·연령 비중' : '전년 대비·월별 소비, 업종 비중, 나라별 외국인 소비, 사람 수·1인당·물가로 나눈 변화';
     var body = '<div class="msg">버튼을 누르면 이 화면의 ' + season + ' 집계값(' + what + ')을 AI가 읽고 핵심과 할 일을 정리합니다. 원본 데이터는 보내지 않습니다.</div>';
     if (cur && cur.loading) body = '<div class="msg"><span class="jc-spin"></span>AI가 ' + season + ' 데이터를 읽는 중… (최대 1분)</div>';
     else if (cur && cur.error) body = '<div class="msg"><b>AI 해설을 받지 못했습니다.</b> ' + esc(cur.error) + '</div>';
@@ -363,7 +392,8 @@ window.JejuCharts = (function () {
     esc: esc, n0: n0, pct: pct, pp: pp, nice: nice,
     legend: legend, how: how, chips: chips, table: table,
     state: state, live: live, redraw: redraw, lazy: lazy,
-    waterfall: waterfall, aiPanel: aiPanel, stackBars: stackBars,
-    monthLines: monthLines, donut: donut, flowMap: flowMap, flag: flag
+    waterfall: waterfall, aiPanel: aiPanel, seasonBars: seasonBars,
+    fill: fill, treemap: treemap,
+    donut: donut, flowMap: flowMap, flag: flag
   };
 })();
