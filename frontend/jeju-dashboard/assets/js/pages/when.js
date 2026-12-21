@@ -171,11 +171,17 @@
       const wi = Q('/api/season/weather-impact', { season: S, visitor_type: '내국인' }), wf = Q('/api/season/weather-impact', { season: S, visitor_type: '외국인' });
       const wv = (x, k) => x && (x.conditions.find(q => q.condition === k) || {}).vs_expected_pct;
 
+      // 숫자 카드 = 고른 기간 기준 (2026-12-21): 기간 안 이 계절 전체 평균 · 기간 처음 → 끝 비교 한 번 · 기간 중 최고·최저 해
+      const pv = yrs.reduce((t, y) => { const g = M.G(y, S); t.v += g.v; t.f += g.f; t.d += g.d; return t; }, { v: 0, f: 0, d: 0 });
+      const pAvg = pv.d ? pv.v / pv.d : o.pd, pFp = pv.v ? pv.f / pv.v * 100 : o.fp;
+      const pdOf = y => M.G(y, S).pd, yHi = yrs.length ? yrs.reduce((a, b) => (pdOf(b) > pdOf(a) ? b : a)) : ly, yLo = yrs.length ? yrs.reduce((a, b) => (pdOf(b) < pdOf(a) ? b : a)) : ly;
+      const savg = x => { const t = M.VY.filter(y => M.has(y, x)).reduce((q, y) => { const g = M.G(y, x); q.v += g.v; q.d += g.d; return q; }, { v: 0, d: 0 }); return t.d ? t.v / t.d : 0; };
+      const prank = [...sa].sort((a, b) => savg(b) - savg(a)).indexOf(S) + 1;
       const kpis = [
-        kp('users', `${LY} 하루 평균 입도객`, `${fmt(o.pd)}<i>명</i>`, sa.length > 1 ? `기간 안 ${sa.length}계절 중 ${rank}위` : `기간 안에는 ${S}만 있어요`),
-        kp('arrow', '전년 같은 계절 대비', yoy == null ? '-' : sgn(yoy), p ? `${ly - 1} ${S} 하루 ${fmt(p.pd)}명` : '기간 안에 전년 같은 계절이 없어요'),
-        kp('up', c.one ? '기간 첫해 대비' : `기간 첫해(${c.f}) 대비`, c.one ? '-' : sgn(c.p), c.one ? `기간 안에 ${S}이 ${ly} 한 번뿐이라 비교 없음` : `${c.f} ${S} 하루 ${fmt(c.a)}명 → ${ly}`),
-        kp('globe', `외국인 비중 (${LY})`, `${o.fp.toFixed(1)}<i>%</i>`, c.one ? `${LY} 입도객 중 외국인` : `${c.f} ${fp0.toFixed(1)}% → ${sp(o.fp - fp0)}`)
+        kp('users', `${S} 하루 평균 입도객 · 기간 평균`, `${fmt(pAvg)}<i>명</i>`, `${PT} · ${yrs.length}번의 ${S}` + (sa.length > 1 ? ` · 4계절 중 ${prank}위` : '')),
+        kp('up', c.one ? '기간 처음 → 끝' : `기간 처음 → 끝 (${c.f} → ${c.l})`, c.one ? '-' : sgn(c.p), c.one ? `기간 안에 ${S}이 ${ly} 한 번뿐이라 비교 없음` : `하루 ${fmt(c.a)}명 → ${fmt(o.pd)}명`),
+        kp('arrow', '기간 중 가장 많았던 해', `${yl(M, yHi, S)}`, yrs.length > 1 ? `하루 ${fmt(pdOf(yHi))}명 · 가장 적은 해 ${yLo} ${fmt(pdOf(yLo))}명` : `하루 ${fmt(pdOf(yHi))}명 · 기간 안에 ${S}이 한 번뿐`),
+        kp('globe', `외국인 비중 · 기간 평균`, `${pFp.toFixed(1)}<i>%</i>`, c.one ? `${LY} 입도객 중 외국인` : `${c.f} ${fp0.toFixed(1)}% → ${c.l} ${o.fp.toFixed(1)}% (${sp(o.fp - fp0)})`)
       ];
       const rows = [];
       // ① 흐름 — 늘었나?
