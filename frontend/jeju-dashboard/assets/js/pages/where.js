@@ -83,14 +83,16 @@
         return d + 'Z';
       };
       let g = '';
-      if (W.coast) g += `<path d="${smooth(W.coast)}" fill="rgba(255,255,255,.13)" stroke="#fff" stroke-width="1.4" stroke-linejoin="round"/>`;
+      // 섬: 누게 오맨 지도와 같은 3D 유리 모양(island3d.js), 없으면 예전 평면 모양
+      const JI = window.JejuIsland;
+      if (W.coast) g += JI ? JI.svg(smooth(W.coast)) : `<path d="${smooth(W.coast)}" fill="rgba(255,255,255,.13)" stroke="#fff" stroke-width="1.4" stroke-linejoin="round"/>`;
       else g += tx(MAPW / 2, 16, '해안선 파일(jeju_coast.js)을 불러오지 못해 섬 윤곽 없이 표시해요', 'middle', 'fill:rgba(255,255,255,.75);font-size:10px');
-      (W.islets || []).forEach(r => { g += `<path d="${smooth(r)}" fill="rgba(255,255,255,.13)" stroke="#fff" stroke-width="1"/>`; });
+      (W.islets || []).forEach(r => { g += JI ? JI.svg(smooth(r), { depth: 4, stroke: 1 }) : `<path d="${smooth(r)}" fill="rgba(255,255,255,.13)" stroke="#fff" stroke-width="1"/>`; });
       [[126.272, 33.170, 4.5, 4.5, '가파도'], [126.267, 33.118, 3, 4, '마라도']].forEach(([lo, la, rx, ry, n]) => { g += `<ellipse cx="${PX(lo)}" cy="${PY(la)}" rx="${rx}" ry="${ry}" fill="rgba(255,255,255,.13)" stroke="#fff" stroke-width="1"/>` + tx(PX(lo) + rx + 3, PY(la) + 3, n, 'start', 'font-size:9px'); });
       const hx = PX(126.5331), hy = PY(33.3617);
       g += `<ellipse cx="${hx}" cy="${hy}" rx="34" ry="16" fill="none" stroke="rgba(255,255,255,.55)" stroke-dasharray="3 3"/>` + tx(hx, hy + 4, '한라산', 'middle', 'fill:rgba(255,255,255,.85);font-size:10px');
       const towns = Object.assign({}, W.towns); delete towns['우도면'];
-      Object.entries(towns).forEach(([n, [la, lo]]) => { g += `<text data-rg="${n}" x="${PX(lo)}" y="${PY(la)}" text-anchor="middle" style="fill:rgba(255,255,255,.62);font-size:10px;font-weight:600;cursor:pointer">${n}</text>`; });
+      Object.entries(towns).forEach(([n, [la, lo]]) => { g += `<text data-rg="${n}" x="${PX(lo)}" y="${PY(la)}" text-anchor="middle" style="fill:rgba(255,255,255,.8);font-size:10px;font-weight:600;cursor:pointer;paint-order:stroke;stroke:rgba(10,24,36,.35);stroke-width:2px">${n}</text>`; });
       g += tx(PX(126.975), PY(33.505), '우도', 'middle', 'font-size:9px');
       pins.forEach(p => {
         const b = p.lb, lift = p.kind === 'lift';

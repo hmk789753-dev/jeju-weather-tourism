@@ -271,7 +271,13 @@ window.JejuCharts = (function () {
     g += '</g>';
     var je = map.sido.filter(function (s) { return s.code === '39'; })[0];
     g += '<ellipse cx="' + J[0] + '" cy="' + J[1] + '" rx="' + (RX - 4) + '" ry="' + (RY - 4) + '" style="fill:none;stroke:' + ACC + ';stroke-opacity:.45" stroke-dasharray="4 4"/>';
-    if (je) g += '<g transform="translate(' + (J[0] - JC[0] * SJ) + ',' + (J[1] - JC[1] * SJ) + ') scale(' + SJ + ')"><path d="' + je.d + '" style="fill:' + ACC + ';fill-opacity:.8;stroke:#fff" stroke-width="' + (1.4 / SJ) + '"/></g>';
+    // 제주 섬: 어디 감나 지도와 같은 해안선(jeju_coast.js) · 같은 3D 유리 모양(island3d.js) — 파일이 없으면 예전 모양
+    if (je) {
+      var JI = window.JejuIsland, JCo = window.JEJU_COAST, jd = je.d;
+      if (JI && JCo && JCo.coast) jd = JI.smooth(JCo.coast.map(function (q) { return [(q[1] - pr.lon0) * pr.k * pr.scale, (pr.lat0 - q[0]) * pr.scale]; }));
+      g += '<g transform="translate(' + (J[0] - JC[0] * SJ) + ',' + (J[1] - JC[1] * SJ) + ') scale(' + SJ + ')">' +
+        (JI ? JI.svg(jd, { u: 1 / SJ }) : '<path d="' + jd + '" style="fill:' + ACC + ';fill-opacity:.8;stroke:#fff" stroke-width="' + (1.4 / SJ) + '"/>') + '</g>';
+    }
     // 화살표: from → 제주 둘레(타원)까지 휘어진 선 + 끝 삼각형
     function arrow(a, col, s, bend, t) {
       var w = wOf(s), dx = J[0] - a[0], dy = J[1] - a[1], L = Math.hypot(dx, dy);
@@ -302,7 +308,7 @@ window.JejuCharts = (function () {
       dl += '<circle cx="' + a[0].toFixed(1) + '" cy="' + a[1].toFixed(1) + '" r="4" style="fill:#fff;stroke:rgba(6,22,34,.6)" stroke-width="1.5"/>' +
         '<text x="' + (a[0] + (r.dx == null ? 8 : r.dx)).toFixed(1) + '" y="' + (a[1] + (r.dy == null ? -7 : r.dy)).toFixed(1) + '" text-anchor="' + (r.anchor || 'start') + '" font-size="12" style="paint-order:stroke;stroke:rgba(6,22,34,.6);stroke-width:3px"><tspan font-weight="700" style="fill:#fff">' + r.name + '</tspan><tspan dx="4" font-weight="700" style="fill:#fff">' + r.share.toFixed(1) + '%</tspan></text>';
     });
-    g += text(J[0], J[1] + 6, '제주', { fs: 20, fw: 700, c: INK }) + text(J[0], J[1] + RY + 16, '제주 (크게 확대)', { fs: 11, c: T3 });
+    g += text(J[0], J[1] + 6, '제주', { fs: 20, fw: 700, c: window.JejuIsland ? W : INK }) + text(J[0], J[1] + RY + 16, '제주 (크게 확대)', { fs: 11, c: T3 });
     return g + dl + fl + '</svg>';
   }
 
