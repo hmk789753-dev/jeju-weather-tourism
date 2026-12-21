@@ -1,14 +1,14 @@
 /* ─────────────────────────────────────────────────────────────
    뭐에 쓰젠 (spend.html) — 무엇에 쓰나 (담당: 김경철)
-   · 화면: 숫자 카드 4 → 계절 달 막대 + 업종 트리맵 → 나라별 원그래프(국기 · 누르면 업종 비율) → 전년보다 실제로 늘었나(폭포 2) → 한눈에 → AI (유리 박스 안 스크롤)
+   · 화면: 숫자 카드 4 → 계절 달 막대 + 업종 트리맵 → 나라별 원그래프(국기 · 누르면 업종 비율) → 기간 처음보다 실제로 늘었나(폭포 2) → 한눈에 → AI (유리 박스 안 스크롤)
    · 데이터: 팀 백엔드 (backend/app/routers/season.py · spending.py, 명세 docs/04_API_명세.md)
        /api/spending/season/trend        계절연도 × 계절 하루 평균 관광 소비 (전년 대비 yoy_pct)
        /api/spending/tour/industry/monthly  월별 관광 총소비 (내국인·외국인, 고른 기간)
        /api/spending/season              업종별 계절 하루 평균 소비 (고른 기간 합계) → 업종 비중
-       /api/spending/season/decompose    전년 → 최근 계절 소비 변화를 입도객·1인당·물가로 나눔
+       /api/spending/season/decompose    비교 기준 → 마지막 계절 소비 변화를 입도객·1인당·물가로 나눔
        /api/spending/season/country      외국인 카드 소비: 카드 발급 국가별 비중·업종 구성·1회 평균 결제액 (2020년부터)
        /api/spending/season?by=mid       업종 중분류 22개 (면세점·골프장·렌터카 등)
-   · 비교 기준 = 전년 같은 계절. 계절마다 '고른 기간 안에서 석 달이 다 찬 가장 최근 계절'과 그 전년 (누게 오맨과 같음)
+   · 비교 기준 = 고른 기간의 처음 → 끝 (JejuCharts.span, 누게 오맨과 같음). 기간 안에 그 계절이 하나뿐이면 기간 밖 전년 — 2026-12-21
    · 데이터랩 외국인 소비는 2026.3월부터 약 1.6~1.9배로 계단식 상승(집계 기준 변화 의심) → 그 달이 들어간 비교·그래프엔 경고 표시
    · 서버가 꺼져 있으면 data 가 null → 아래 fallback() 이 '데이터 연결 예정' 자리로 그림
    ───────────────────────────────────────────────────────────── */
@@ -19,32 +19,36 @@
   var JUMP = '2026-03';      // 이 달부터 외국인 소비 집계가 계단식으로 뜀
   var VTS = { all: '전체', dom: '내국인', fo: '외국인' };
   var SEASON_OF = function (ym) { var m = +ym.slice(5); return m >= 3 && m <= 5 ? '봄' : m <= 8 && m >= 6 ? '여름' : m >= 9 && m <= 11 ? '가을' : '겨울'; };
-  var shiftY = function (ym, n) { return (+ym.slice(0, 4) + n) + ym.slice(4); };   // 'YYYY-MM' 연도만 옮김
   var soft = function (p) { return p.catch(function () { return null; }); };   // 기간에 자료가 없으면(404) 그 부분만 비움
 
-  function lastFull(rows, ko) { var xs = rows.filter(function (p) { return p.season === ko && p.is_complete; }); return xs[xs.length - 1]; }
+  // 고른 기간에 자료가 없을 때 쓰는 문구 (두 탭 공통) · none(글, 이유) = 빈 칸
+  var NODATA = '해당 기간의 데이터는 없습니다';
+  var none = function (t, why) { return '<div class="empty"><b>' + t + '</b>' + (why ? '<code>' + why + '</code>' : '') + '</div>'; };
 
   function load() {
     // 기간을 고르지 않았으면 기간 달력의 기본(최근 3년)으로 — 상단 버튼에 보이는 기간과 화면 숫자를 맞춤
-    var R = window.JejuPeriod ? (JejuPeriod.range || JejuPeriod.DEFAULT) : { start: '2023-03', end: '2026-02' };
-    return JejuAPI.get('/api/spending/season/trend', { start: R.start, end: R.end }).then(function (trend) {
-      // 계절마다 최근 완료 계절의 연도 → 그 전년과 비교하는 소비 분해를 연도별로 한 번씩
-      var years = [], kos = [];
-      JejuCharts.SEASONS.forEach(function (ko) { var lp = lastFull(trend, ko); if (!lp) return; kos.push({ ko: ko, lp: lp }); if (years.indexOf(lp.season_year) < 0) years.push(lp.season_year); });
-      // 외국인 카드 소비(국가별): 계절마다 최근 계절과 그 전년 같은 계절 구간
+    var R = JejuCharts.span.range();
+    // 기간보다 1년 앞부터 받음 → 기간 안에 그 계절이 하나뿐일 때 기간 밖 전년과 비교
+    return JejuAPI.get('/api/spending/season/trend', { start: JejuCharts.span.from(), end: R.end }).then(function (trend) {
+      // 계절마다 비교 짝(기간 처음 → 끝)의 소비 분해 · 같은 연도 짝은 한 번만 부름
+      var pairs = [];
+      JejuCharts.SEASONS.forEach(function (ko) {
+        var sp = JejuCharts.span(trend, ko); if (!sp || !sp.base) return;
+        var k = sp.base.season_year + '-' + sp.now.season_year; if (pairs.indexOf(k) < 0) pairs.push(k);
+      });
       var cty = function (a, b) { return soft(JejuAPI.get('/api/spending/season/country', { start: a, end: b })); };
-      var countryCalls = [];
-      kos.forEach(function (x) { countryCalls.push(cty(shiftY(x.lp.start_month, -1), shiftY(x.lp.end_month, -1)), cty(x.lp.start_month, x.lp.end_month)); });
+      // 고른 기간 전체를 한 번에 → 계절마다 그 기간의 평균(기간 합계 기준 비중) · 2026-12-21 '최근 계절만'에서 바꿈
+      var countryCalls = [cty(R.start, R.end)];
       return Promise.all([
         JejuAPI.get('/api/spending/tour/industry/monthly', { industry_large: '전체', start: R.start, end: R.end }),
         soft(JejuAPI.get('/api/spending/season', { visitor_type: '내국인' })),
         soft(JejuAPI.get('/api/spending/season', { visitor_type: '외국인' })),
         soft(JejuAPI.get('/api/spending/season', { visitor_type: '내국인', by: 'mid' })),
         soft(JejuAPI.get('/api/spending/season', { visitor_type: '외국인', by: 'mid' }))
-      ].concat(years.map(function (y) { return soft(JejuAPI.get('/api/spending/season/decompose', { base_year: y - 1, target_year: y })); }), countryCalls)).then(function (r) {
+      ].concat(pairs.map(function (k) { return soft(JejuAPI.get('/api/spending/season/decompose', { base_year: +k.slice(0, 4), target_year: +k.slice(5) })); }), countryCalls)).then(function (r) {
         var N = 5, dec = {}, country = {};
-        years.forEach(function (y, k) { dec[y] = r[N + k]; });
-        kos.forEach(function (x, k) { country[x.ko] = { year: x.lp.season_year, base: r[N + years.length + k * 2], now: r[N + years.length + k * 2 + 1] }; });
+        pairs.forEach(function (k, j) { dec[k] = r[N + j]; });
+        country = { now: r[N + pairs.length], base: null };
         // 월별: 한 달에 내국인·외국인 두 줄 → 한 줄로
         var by = {};
         r[0].forEach(function (x) {
@@ -97,11 +101,14 @@
     return xs.sort(function (a, b) { return b.v - a.v; });
   }
   // 외국인 카드 소비(국가별): 비중 1% 이상 나라 + 나머지는 '그 외 나라'로 합침 · a = 전년, b = 최근 계절
+  var ALWAYS = ['태국', '말레이시아'];   // 비중이 작아도 '그 외 나라'에 넣지 않고 따로 보여 줄 나라
   function countryRows(c, ko) {
     if (!c || !c.now) return null;
     var base = {}; if (c.base) c.base.items.forEach(function (i) { base[i.country] = i; });
-    var inds = c.now.industries, keep = [], rest = { country: '그 외 나라', v: 0, n: 0, ind: {}, a: 0, has: false };
+    var inds = c.now.industries, keep = [], rest = { country: '그 외 나라', v: 0, n: 0, ind: {}, a: 0, has: false, raw: null, names: [] };
     var fold = function (row) {   // 금액 가중으로 '그 외 나라'에 합침
+      // 원천 '기타'(나라 구분 없음) 몫과, 이름은 있지만 작아서 합친 나라를 따로 기억 (설명용)
+      if (row.country === '그 외 나라') rest.raw = row.share; else rest.names.push(row.country + ' ' + P.f1(row.share) + '%');
       rest.has = true; rest.share = (rest.share || 0) + row.share; rest.a += row.a || 0; rest.v += row.v || 0; rest.n += row.v && row.perUse ? row.v / row.perUse : 0;
       inds.forEach(function (k, j) { rest.ind[k] = (rest.ind[k] || 0) + (row.parts[j] || 0) * (row.v || 0) / 100; });
     };
@@ -109,11 +116,15 @@
       var sh = i.share_pct[ko]; if (sh == null) return;
       var b = base[i.country], row = { country: i.country, share: sh, a: b ? b.share_pct[ko] : null, perUse: i.per_use_krw[ko], v: i.spending_krw[ko],
         parts: inds.map(function (k) { return i.industry_share_pct[k][ko]; }) };
-      if (sh >= 1 && i.country !== '그 외 나라') keep.push(row); else fold(row);
+      if (i.country !== '그 외 나라' && (sh >= 1 || ALWAYS.indexOf(i.country) >= 0)) keep.push(row); else fold(row);
     });
     keep.sort(function (x, y) { return y.share - x.share; });
-    keep.splice(6).forEach(fold);   // 원그래프 색이 7가지라 큰 6나라 + 그 외 나라
+    // 큰 6나라 + 태국·말레이시아(동남아 시장이라 늘 따로) · 나머지는 그 외 나라
+    var big = keep.filter(function (r) { return ALWAYS.indexOf(r.country) < 0; }), extra = big.splice(6);
+    extra.forEach(fold);
+    keep = keep.filter(function (r) { return extra.indexOf(r) < 0; });
     if (rest.has) keep.push({ country: '그 외 나라', share: rest.share, a: c.base ? rest.a : null, perUse: rest.n ? rest.v / rest.n : null, v: rest.v,
+      what: [rest.raw != null ? "원천 자료의 '기타' " + P.f1(rest.raw) + '% (나라 구분 없음)' : '', rest.names.length ? '작아서 합친 나라: ' + rest.names.join(', ') : ''].filter(Boolean),
       parts: inds.map(function (k) { return rest.v ? rest.ind[k] / rest.v * 100 : 0; }) });
     return { inds: inds, rows: keep };
   }
@@ -122,10 +133,12 @@
   function tiles(s, d) {
     if (!d) return fallback(s);
     var ko = s.ko, C = JejuCharts, st = C.state;
-    var lp = lastFull(d.trend, ko);
-    if (!lp) return fallback(s, '고른 기간(' + PT() + ')에 석 달이 다 찬 ' + ko + '이 없습니다');
-    var jump = lp.end_month >= JUMP;                               // 최근 계절이 외국인 집계 변화 뒤
-    var decR = d.dec[lp.season_year], decS = decR ? decR.items.filter(function (i) { return i.season === ko; }) : [];
+    var sp = C.span(d.trend, ko);   // 비교 짝: 기간 처음 → 끝 (하나뿐이면 기간 밖 전년)
+    if (!sp) return noData(s, '고른 기간(' + PT() + ')에 석 달이 다 찬 ' + ko + '이 없습니다');
+    var lp = sp.now, b0 = sp.base;
+    var jump = lp.end_month >= JUMP && (!b0 || b0.end_month < JUMP);   // 비교가 외국인 집계 변화를 사이에 둠
+    var warn = sp.short ? ' · ' + sp.short : '';   // 숫자 카드는 짧게 (긴 설명은 지도·폭포 설명에)
+    var decR = b0 && d.dec[sp.yy.replace('→', '-')], decS = decR ? decR.items.filter(function (i) { return i.season === ko; }) : [];
     var dD = decS.filter(function (i) { return i.visitor_type === '내국인'; })[0], dF = decS.filter(function (i) { return i.visitor_type === '외국인'; })[0];
     var all = industries(d, 'all', ko).sort(function (a, b) { return b.share - a.share; }), top = all[0];
     var months = d.monthly, m0 = months.length ? months[0].year_month : '', m1 = months.length ? months[months.length - 1].year_month : '';
@@ -135,21 +148,21 @@
 
     var first = [
       P.kpi('wallet', ko + ' 하루 평균 관광 소비', eok(lp.daily_avg_krw), '억 원',
-        lp.season_year + ' ' + ko + (lp.yoy_pct == null ? '' : ' · 전년보다 ' + pct(lp.yoy_pct)) + (jump ? ' · 외국인 집계 변화 포함' : '')),
+        sp.yyTxt(b0 && b0.daily_avg_krw, lp.daily_avg_krw, ko) + (jump ? ' · 외국인 집계 변화 포함' : '') + warn),
       dD && dD.real_spending_change_pct != null
         ? P.kpi('chart', ko + ' 내국인 소비, 물가 빼면', pct(dD.real_spending_change_pct), '',
-            (lp.season_year - 1) + '→' + lp.season_year + ' · 결제액 ' + pct(dD.spending_change_pct) + ' · 외식 물가 ' + pct(dD.price_change_pct))
-        : P.kpi('chart', ko + ' 내국인 소비, 물가 빼면', '--', '', '전년 자료 또는 물가 자료 없음', true),
+            sp.yy + ' · 결제액 ' + pct(dD.spending_change_pct) + ' · 외식 물가 ' + pct(dD.price_change_pct) + warn)
+        : P.kpi('chart', ko + ' 내국인 소비, 물가 빼면', '--', '', NODATA + ' (비교 계절·물가)', true),
       dD
         ? P.kpi('users', ko + ' 1인당 관광 소비', man(dD.target_per_capita_krw), '만 원',
-            '내국인 · 전년보다 ' + pct(dD.per_capita_change_pct) + (dF ? ' · 외국인 ' + man(dF.target_per_capita_krw) + '만 원' : ''))
-        : P.kpi('users', ko + ' 1인당 관광 소비', '--', '', '전년 자료 없음', true),
+            '내국인 · ' + sp.by + '보다 ' + pct(dD.per_capita_change_pct) + (dF ? ' · 외국인 ' + man(dF.target_per_capita_krw) + '만 원' : '') + warn)
+        : P.kpi('users', ko + ' 1인당 관광 소비', '--', '', NODATA + ' (비교 계절)', true),
       top
         ? P.kpi('up', ko + ' 가장 많이 쓰는 업종', top.name, '', '관광 소비 중 ' + P.f1(top.share) + '% · ' + PT())
-        : P.kpi('up', ko + ' 가장 많이 쓰는 업종', '--', '', '업종 자료 없음', true),
+        : P.kpi('up', ko + ' 가장 많이 쓰는 업종', '--', '', NODATA, true),
 
       { col: 7, row: '2', html: function () {
-        if (!months.length) return P.head(ko + ' 달마다 관광 소비', '') + P.empty('월별 소비를 불러오지 못했습니다', '/api/spending/tour/industry/monthly');
+        if (!months.length) return P.head(ko + ' 달마다 관광 소비', '') + none(NODATA, '/api/spending/tour/industry/monthly');
         // 고른 계절의 달만 → 계절연도마다 묶음 (겨울 1·2월은 앞 해 겨울)
         var SM = { 봄: [3, 4, 5], 여름: [6, 7, 8], 가을: [9, 10, 11], 겨울: [12, 1, 2] }[ko], gs = {};
         months.forEach(function (r) {
@@ -179,7 +192,7 @@
         return C.live('ind:d', function () { return C.live('vt', function () {
           var vt = vtOf(), xs = industries(d, vt, ko);
           var head = P.head('어디에 쓰나? — ' + ko, VTS[vt] + ' 관광 소비 중 업종 비중 · ' + PT()) + C.chips('vt', Object.keys(VTS).map(function (k) { return [k, VTS[k]]; }), vt);
-          if (!xs.length) return head + '<div class="empty"><b>고른 기간에 업종별 소비 자료가 없습니다</b><code>/api/spending/season</code></div>';
+          if (!xs.length) return head + none(NODATA, '/api/spending/season');
           xs.sort(function (a, b) { return ORDER.indexOf(a.name) - ORDER.indexOf(b.name); });
           // 트리맵: 큰 네모 = 대분류, 안의 네모 = 중분류 · 고른 업종(ind)은 흰 테두리 + 아래 한 줄 요약
           var ind = indOf(), sel = xs.filter(function (x) { return x.name === ind; })[0] || xs[0], tbl = [];
@@ -197,13 +210,13 @@
         }); });
       } }
     ];
-    return first.concat(more(ko, d, { lp: lp, jump: jump, dD: dD, dF: dF, decS: decS, all: all }));
+    return first.concat(more(ko, d, { lp: lp, sp: sp, jump: jump, dD: dD, dF: dF, decS: decS, all: all }));
   }
 
-  /* ── 아래로 스크롤: 전년보다 실제로 늘었나 · 관광객 vs 도민 · 한눈에 · AI · 주의 ── */
+  /* ── 아래로 스크롤: 나라별 · 기간 처음보다 실제로 늘었나 · 관광객 vs 도민 · 한눈에 · AI · 주의 ── */
   function AIQ(ko) { return [ko + ' 관광 소비가 물가를 빼도 늘었나?', ko + '에 소비를 더 늘릴 업종은?', '1인당 씀씀이를 늘리려면?']; }
   function more(ko, d, x) {
-    var C = JejuCharts, lp = x.lp, y0 = lp.season_year - 1, y1 = lp.season_year;
+    var C = JejuCharts, lp = x.lp, sp = x.sp, y0 = sp.base ? sp.base.season_year : lp.season_year - 1, y1 = lp.season_year;
     // 두 폭포를 같은 눈금으로
     var wv = [0]; x.decS.forEach(function (i) { wv.push(i.visitors_change_pct, i.spending_change_pct); if (i.real_spending_change_pct != null) wv.push(i.real_spending_change_pct); });
     var lo = Math.min.apply(null, wv) - 6, hi = Math.max.apply(null, wv) + 8, wt = C.nice(lo, hi, 5);
@@ -214,17 +227,17 @@
         (i.real_spending_change_pct != null ? ', 물가를 빼면 <b>' + pct(i.real_spending_change_pct) + '</b>' : '');
     };
 
-    var CR = countryRows(d.country[ko], ko), cy = d.country[ko] ? d.country[ko].year : y1;
+    var CR = countryRows(d.country, ko), cm = d.country.now && d.country.now.months_per_season[ko];
     var tiles = [
       { col: 12, row: '3', cls: 'more', html: function () {
-        var head = P.head('어느 나라 관광객이 어디에 쓰나? — ' + ko, '외국인 카드 소비 · ' + cy + ' ' + ko + ' · 카드 발급 국가 기준');
-        if (!CR || !CR.rows.length) return head + '<div class="empty"><b>고른 기간에 외국인 카드 소비 자료가 없습니다</b><code>2020년부터 · /api/spending/season/country</code></div>';
+        var head = P.head('어느 나라 관광객이 어디에 쓰나? — ' + ko, '외국인 카드 소비 · ' + PT() + ' ' + ko + ' 평균' + (cm ? '(자료 있는 ' + cm + '개월)' : '') + ' · 카드 발급 국가 기준');
+        if (!CR || !CR.rows.length) return head + none(NODATA, '외국인 카드 소비는 2020년부터 · /api/spending/season/country');
         var pp = function (n) { return n == null ? '' : ' (' + (n > 0 ? '+' : '') + P.f1(n) + '%p)'; };
         // 왼쪽 = 나라별 비중 원그래프(목록에 국기) · 조각이나 나라 이름을 누르면 오른쪽에 그 나라의 업종별 소비 비율
         var totV = CR.rows.reduce(function (t, r) { return t + (r.v || 0); }, 0) || 1;
         var avg = CR.inds.map(function (k, j) { return CR.rows.reduce(function (t, r) { return t + (r.parts[j] || 0) * (r.v || 0); }, 0) / totV; });
         var flagSvg = function (n) { return '<svg class="jc-flag" viewBox="0 0 24 16">' + C.flag(n, 0, 0, 24, 16) + '</svg>'; };
-        return head + C.how('원그래프 = 외국인 카드 소비 중 나라별 비중. 조각이나 나라 이름을 누르면 오른쪽에 그 나라 사람이 어느 업종에 썼는지 나옵니다(흰 세로선 = 외국인 평균).') +
+        return head + C.how('원그래프 = 고른 기간 이 계절의 외국인 카드 소비 중 나라별 비중(기간 평균). 조각이나 나라 이름을 누르면 오른쪽에 그 나라 사람이 어느 업종에 썼는지 나옵니다(흰 세로선 = 외국인 평균).') +
           C.live('cty', function () {
             var name = CR.rows.some(function (r) { return r.country === C.state.cty; }) ? C.state.cty : CR.rows[0].country;
             var r = CR.rows.filter(function (q) { return q.country === name; })[0];
@@ -232,10 +245,13 @@
             var gap = CR.inds.map(function (k, j) { return { k: k, d: (r.parts[j] || 0) - avg[j] }; }).sort(function (a, b) { return b.d - a.d; })[0];
             return '<div class="jc-two">' +
               C.donut(CR.rows.map(function (q) {
-                return { name: q.country, v: q.share, tip: q.country + '\n외국인 카드 소비 중 ' + P.f1(q.share) + '%' + pp(q.a == null ? null : q.share - q.a) + '\n결제 1건 평균 ' + (q.perUse ? man(q.perUse) + '만 원' : '--') + '\n(누르면 업종별 비율)' };
+                // 색: 7번째부터는 기본 색(6가지 + 그 외 흰색)이 모자라 분홍·청회색을 더 씀 · 그 외 나라는 늘 흰색
+                var k = CR.rows.indexOf(q), fc = q.country === '그 외 나라' ? C.FILL[6] : k < 6 ? null : [['#f48fb1', 1], ['#b0bec5', 1]][k - 6];
+                return { name: q.country, v: q.share, fill: fc, tip: q.country + '\n외국인 카드 소비 중 ' + P.f1(q.share) + '%' + pp(q.a == null ? null : q.share - q.a) + '\n결제 1건 평균 ' + (q.perUse ? man(q.perUse) + '만 원' : '--') + (q.what ? '\n\n이 안에 든 것\n· ' + q.what.join('\n· ') : '') + '\n(누르면 업종별 비율)' };
               }), { w: 520, h: 260, key: 'cty', sel: name, flag: true, center: [P.f1(r.share) + '%', name] }) +
               '<div class="jc-ib" data-c="' + C.esc(name) + '">' +
                 '<div class="hd">' + flagSvg(name) + '<b>' + C.esc(name) + '</b><span>외국인 카드 소비 중 ' + P.f1(r.share) + '%' + pp(r.a == null ? null : r.share - r.a) + ' · 결제 1건 ' + (r.perUse ? man(r.perUse) + '만 원' : '--') + '</span></div>' +
+                (r.what ? '<div class="jc-how"><b>이 안에 든 것</b> · ' + r.what.map(C.esc).join(' · ') + '. 원천 자료가 나라를 나누지 않은 몫이라 어느 나라인지는 알 수 없습니다.</div>' : '') +
                 CR.inds.map(function (k, j) {
                   var v = r.parts[j] || 0;
                   return '<div class="r" data-tip="' + C.esc(name + ' · ' + k + '\n이 나라 카드 소비 중 ' + P.f1(v) + '%\n외국인 평균 ' + P.f1(avg[j]) + '%') + '"><span class="n">' + k + '</span>' +
@@ -245,23 +261,23 @@
                 '<div class="jc-how">' + (gap && gap.d >= 3 ? '외국인 평균보다 <b>' + gap.k + '</b>에 <b>' + P.f1(gap.d) + '%p</b> 더 씁니다' : '업종 구성이 외국인 평균과 비슷합니다') + '</div>' +
               '</div></div>';
           }) +
-          C.table(['나라', '비중', '전년', '1건 평균'].concat(CR.inds), CR.rows.map(function (r) { return [r.country, P.f1(r.share) + '%', r.a == null ? '--' : P.f1(r.a) + '%', r.perUse ? man(r.perUse) + '만' : '--'].concat(r.parts.map(function (v) { return P.f1(v) + '%'; })); }));
+          C.table(['나라', '비중', '1건 평균'].concat(CR.inds), CR.rows.map(function (r) { return [r.country, P.f1(r.share) + '%', r.perUse ? man(r.perUse) + '만' : '--'].concat(r.parts.map(function (v) { return P.f1(v) + '%'; })); }));
       } }
     ];
     [['내국인', x.dD], ['외국인', x.dF]].forEach(function (a, k) {
       tiles.push({ col: 6, row: '4', cls: 'more', html: function () {
         var i = a[1];
-        return P.head(ko + ' 관광 소비, 전년보다 실제로 늘었나 — ' + a[0], i ? i.base_range.replace(/-/g, '.') + ' → ' + i.target_range.replace(/-/g, '.') : '') +
-          (k === 0 ? C.how('왼쪽부터 쌓습니다. 사람이 늘어난 몫 + 1인당 씀씀이가 변한 몫 = 결제액 변화. 여기서 물가가 오른 몫을 빼면 실제 변화(강조색)입니다.')
+        return P.head(ko + ' 관광 소비, ' + (sp.base ? sp.by : '전년') + '보다 실제로 늘었나 — ' + a[0], i ? i.base_range.replace(/-/g, '.') + ' → ' + i.target_range.replace(/-/g, '.') : '') +
+          (k === 0 ? C.how('고른 기간의 처음 ' + ko + '(' + y0 + ') → 마지막 ' + ko + '(' + y1 + '). 왼쪽부터 쌓습니다. 사람이 늘어난 몫 + 1인당 씀씀이가 변한 몫 = 결제액 변화. 여기서 물가가 오른 몫을 빼면 실제 변화(강조색)입니다.' + (sp.warn ? ' <b>' + sp.warn + '</b>.' : ''))
             : C.how('두 그림은 같은 눈금입니다. 물가 = 제주 외식 메뉴 8개 평균 가격(근사치).' + (x.jump ? ' <b>' + y1 + ' ' + ko + '은 외국인 소비 집계 기준이 바뀐 뒤라 외국인 증가가 부풀려져 있을 수 있습니다.</b>' : ''))) +
           C.legend([['sw', '늘린 요인', '#fff'], ['open', '줄인 요인'], ['sw', '결제액 합계', 'rgba(255,255,255,.62)'], ['sw', '물가 뺀 합계', 'var(--accent)']]) +
-          (i ? C.waterfall(i, wdom) : '<div class="empty"><b>' + y0 + ' ' + ko + ' 자료가 없어 비교할 수 없습니다</b><code>관광 소비는 2018년부터</code></div>');
+          (i ? C.waterfall(i, wdom) : none(NODATA, (sp.base ? y0 + '→' + y1 + ' ' + ko + ' 비교 자료 없음' : '고른 기간에 ' + ko + '이 하나뿐이고 그 전년 자료도 없음') + ' · 관광 소비는 2018년부터'));
       } });
     });
     tiles.push(
       { col: 12, row: '5', cls: 'more', html: function () {
         var li = [
-          lp.season_year + ' ' + ko + ' 하루 평균 관광 소비 <b>' + eok(lp.daily_avg_krw) + '억 원</b>' + (lp.yoy_pct != null ? ', 전년보다 ' + pct(lp.yoy_pct) : ''),
+          lp.season_year + ' ' + ko + ' 하루 평균 관광 소비 <b>' + eok(lp.daily_avg_krw) + '억 원</b>' + (sp.base ? ', ' + sp.txt(sp.base.daily_avg_krw, lp.daily_avg_krw) : ''),
           x.dD && y0 + '→' + y1 + ' ' + dec1(x.dD),
           x.dF && dec1(x.dF) + (x.jump ? ' (집계 기준 변화 뒤)' : ''),
           '가장 많이 쓰는 업종: 내국인 ' + indTop('dom') + ', 외국인 ' + indTop('fo'),
@@ -271,18 +287,27 @@
       } },
       { col: 12, row: '6', cls: 'more', html: function () { return C.live('ai', function () { return C.aiPanel('what', ko, AIQ(ko)); }); } },
       { col: 12, row: '7', cls: 'more', html: function () {
-        return '<div class="jc-note"><b>해석할 때 주의</b> · 금액은 카드 결제 기준 명목값입니다(현금·일부 해외카드 제외). · 비교는 고른 기간(' + PT() + ') 안에서 석 달이 다 찬 가장 최근 계절과 그 전년 같은 계절입니다. · \'물가를 빼면\'은 제주 외식 메뉴 8개 평균 가격으로 나눈 근사치이며 숙박·교통 물가는 반영하지 못합니다. · 업종 비중은 고른 기간의 해당 계절 합계 기준입니다. · 데이터랩 외국인 소비는 2026년 3월부터 약 1.6~1.9배로 계단식으로 올랐는데(같은 기간 외국인 입도객 약 1.2배) 집계 기준 변화일 수 있어, 그 뒤 외국인 수치는 그대로 비교하지 마세요. (제주관광공사 외국인 카드 소비에는 이런 급등이 없습니다: 2026.2→3월 +10%.) · 국가별 외국인 소비는 국적이 아니라 카드 발급 국가 기준이고 알리페이 등 간편결제가 빠져 있어(중국은 적게 잡힘), 입도객으로 나눈 1인당 소비 대신 결제 1건 평균 금액을 씁니다. · 외국인 카드 소비는 2020년부터, 그래프의 어두운 띠는 코로나 기간(2020~2022)입니다.<br>출처: 한국관광 데이터랩 업종별 관광 소비(2018~), 제주관광공사 외국인 카드 소비(2020~)·외식 가격·입도객 · API /api/spending/*</div>';
+        return '<div class="jc-note"><b>해석할 때 주의</b> · 금액은 카드 결제 기준 명목값입니다(현금·일부 해외카드 제외). · 비교는 고른 기간(' + PT() + ') 안에서 석 달이 다 찬 처음 계절 → 마지막 계절입니다(그 계절이 하나뿐이면 기간 밖 전년). 두 해 이상 떨어지면 연평균 증감률을 함께 적고, 비교 기준이 코로나 기간(2020~2022)이면 숫자 카드에 표시합니다. · \'물가를 빼면\'은 제주 외식 메뉴 8개 평균 가격으로 나눈 근사치이며 숙박·교통 물가는 반영하지 못합니다. · 업종 비중은 고른 기간의 해당 계절 합계 기준입니다. · 데이터랩 외국인 소비는 2026년 3월부터 약 1.6~1.9배로 계단식으로 올랐는데(같은 기간 외국인 입도객 약 1.2배) 집계 기준 변화일 수 있어, 그 뒤 외국인 수치는 그대로 비교하지 마세요. (제주관광공사 외국인 카드 소비에는 이런 급등이 없습니다: 2026.2→3월 +10%.) · \'그 외 나라\'는 원천 자료에서 나라 구분 없이 \'기타\'로 묶여 온 몫(어느 나라인지 알 수 없음)과, 이름은 있지만 비중이 작은 나라(인도네시아·베트남 등)를 합친 것입니다. · 국가별 외국인 소비는 국적이 아니라 카드 발급 국가 기준이고 알리페이 등 간편결제가 빠져 있어(중국은 적게 잡힘), 입도객으로 나눈 1인당 소비 대신 결제 1건 평균 금액을 씁니다. · 외국인 카드 소비는 2020년부터, 그래프의 어두운 띠는 코로나 기간(2020~2022)입니다.<br>출처: 한국관광 데이터랩 업종별 관광 소비(2018~), 제주관광공사 외국인 카드 소비(2020~)·외식 가격·입도객 · API /api/spending/*</div>';
       } }
     );
     return tiles;
   }
 
-  /* ── 서버가 꺼져 있을 때(또는 고른 기간에 자료가 없을 때): 새 화면과 같은 자리 구성 ── */
+  /* ── 고른 기간에 이 계절 자료가 없을 때: 숫자 카드는 '--', 아래는 '해당 기간의 데이터는 없습니다' ── */
+  function noData(s, why) {
+    var k = function (ic, t, u) { return P.kpi(ic, s.ko + ' ' + t, '--', u || '', NODATA, true); };
+    return [
+      k('wallet', '하루 평균 관광 소비', '억 원'), k('chart', '내국인 소비, 물가 빼면'), k('users', '1인당 관광 소비', '만 원'), k('up', '가장 많이 쓰는 업종'),
+      { col: 12, row: '2', html: function () { return P.head('뭐에 쓰젠? — ' + s.ko, PT()) + none(NODATA, why + ' · 기간이나 계절을 바꿔 보세요'); } }
+    ];
+  }
+
+  /* ── 서버가 꺼져 있을 때: 새 화면과 같은 자리 구성 ── */
   function fallback(s, why) {
     var off = function (what, api) { return '<div class="empty"><b>' + (why || what) + '</b><code>' + api + '</code></div>'; };
     return [
       P.kpi('wallet', s.ko + ' 하루 평균 관광 소비', '--', '억 원', '카드 결제 기준', true),
-      P.kpi('chart', s.ko + ' 내국인 소비, 물가 빼면', '--', '', '전년 같은 계절 대비', true),
+      P.kpi('chart', s.ko + ' 내국인 소비, 물가 빼면', '--', '', '고른 기간 처음 → 끝', true),
       P.kpi('users', s.ko + ' 1인당 관광 소비', '--', '만 원', '관광 소비 ÷ 입도객', true),
       P.kpi('up', s.ko + ' 가장 많이 쓰는 업종', '--', '', '업종별 소비 비중', true),
       { col: 7, row: '2', html: function () { return P.head(s.ko + ' 달마다 관광 소비', '') + off('서버를 켜면 계절 달마다 관광 소비 그래프가 나옵니다', '/api/spending/tour/industry/monthly'); } },
