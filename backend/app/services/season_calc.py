@@ -10,6 +10,8 @@ from collections import defaultdict
 from app.schemas.season import SeasonValues
 
 SEASONS = ["봄", "여름", "가을", "겨울"]
+DATA_START, DATA_END = "2020-01", "2026-10"   # 쓰는 자료 범위 (2026-12-21 팀 결정: 2020-01 ~ 2026-10 월별만)
+COVID = ("2020-01", "2023-12")                # 코로나 기간 (2026-12-21 팀 결정, 화면 표시·비교 문구 모두 같은 기준)
 
 
 def season_of(month: int) -> str:
@@ -97,7 +99,7 @@ def group_by_season_year(rows: list[dict], fields: list[str]) -> list[dict]:
 
 
 def clip(points: list[dict], start: str | None, end: str | None) -> list[dict]:
-    """전년·2019 대비는 전체 데이터로 계산한 뒤, 기간에 걸친 계절만 돌려줌."""
+    """전년 대비는 자료 범위 전체로 계산한 뒤, 기간에 걸친 계절만 돌려줌."""
     return [p for p in points if (not start or p["end_month"] >= start) and (not end or p["start_month"] <= end)]
 
 

@@ -15,8 +15,8 @@ def test_trend_season_year_and_ratio():
     assert (w19["start_month"], w19["end_month"], w19["is_complete"]) == ("2019-12", "2020-02", True)
     assert w19["total_daily"] == 1000 and w19["foreign_ratio_pct"] == 10.0
     first = pts[0]   # 2018 겨울 = 2019년 1·2월뿐 → 덜 찬 계절
-    assert first["season_year"] == 2018 and not first["is_complete"] and first["vs_2019_pct"] is None
-    assert next(p for p in pts if p["season_year"] == 2020 and p["season"] == "봄")["vs_2019_pct"] == 0.0
+    assert first["season_year"] == 2018 and not first["is_complete"] and "vs_2019_pct" not in first
+    assert next(p for p in pts if p["season_year"] == 2020 and p["season"] == "봄")["total_yoy_pct"] == 0.0
 
 
 def test_trend_clip_keeps_seasons_touching_period():

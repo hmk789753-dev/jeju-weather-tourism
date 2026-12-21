@@ -5,13 +5,13 @@ from app.services.season_calc import (
 )
 
 SEGMENT_DESC = {
-    "country": "외국인 입도객, 11개국 + 기타 2 (2016~)",
-    "purpose": "내국인 방문 목적 6종 (2016~)",
-    "travel_type": "내국인 여행 형태 3종 (2016~)",
-    "age": "입도객 연령대 (2019~)",
-    "gender": "입도객 성별 (2019~)",
-    "visitor_type": "내국인 / 외국인 입도객 (2016~)",
-    "origin": "내국인 관광객 거주 권역 6개 (2019~, 통신 기반 방문 건수라 사람 수가 아님 → 비중·지수로만)",
+    "country": "외국인 입도객, 11개국 + 기타 2",
+    "purpose": "내국인 방문 목적 6종",
+    "travel_type": "내국인 여행 형태 3종",
+    "age": "입도객 연령대",
+    "gender": "입도객 성별",
+    "visitor_type": "내국인 / 외국인 입도객",
+    "origin": "내국인 관광객 거주 권역 6개 (통신 기반 방문 건수라 사람 수가 아님 → 비중·지수로만)",
 }
 
 
@@ -39,17 +39,14 @@ def segments(dim: str, start: str, end: str, rows: list[dict], months: dict[str,
 
 
 def trend(rows: list[dict], start: str | None, end: str | None) -> list[dict]:
-    """rows: 월별 {year, month, days_in_month, d 내국인, f 외국인} 전체 → 계절연도별 1일 평균·외국인 비율·전년/2019 대비·계절 몫."""
+    """rows: 월별 {year, month, days_in_month, d 내국인, f 외국인} 전체 → 계절연도별 1일 평균·외국인 비율·전년 대비·계절 몫."""
     pts = group_by_season_year(rows, ["d", "f"])
-    base2019 = {p["season"]: (p["d"] + p["f"]) / p["days"] for p in pts if p["season_year"] == 2019 and p["is_complete"]}
     for p in pts:
         p["domestic_daily"] = round(p["d"] / p["days"])
         p["foreign_daily"] = round(p["f"] / p["days"])
         p["total_daily"] = p["domestic_daily"] + p["foreign_daily"]
         p["tot"] = p["d"] + p["f"]
         p["foreign_ratio_pct"] = r1(100 * p["f"] / p["tot"]) if p["tot"] else None
-        b = base2019.get(p["season"])
-        p["vs_2019_pct"] = r1(100 * (p["tot"] / p["days"] / b - 1)) if b and p["is_complete"] else None
     add_yoy(pts, "total_daily", "total_yoy_pct")
     prev = {(p["season_year"], p["season"]): p for p in pts}
     for p in pts:

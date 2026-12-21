@@ -172,7 +172,7 @@
 >
 > **계절 지수:** 계절 1일 평균 ÷ 기간 평균 × 100 (100 = 평소). 계절마다 날수(89~92일)가 달라 1일 평균으로 비교합니다. **쏠림 지수(`spread`)** = 가장 강한 계절 − 가장 약한 계절.
 >
-> **기간:** 지수 API는 계절이 잘리지 않게 `start`는 3·6·9·12월, `end`는 2·5·8·11월만 받습니다(아니면 422). 기본 2023-03 ~ 2026-02 (코로나 이후 3년). 추이 API는 `is_complete=false`(석 달이 안 찬 계절)를 함께 돌려주니 비교에서 빼세요.
+> **기간:** 지수 API는 2020-01 ~ 2026-10 안에서 아무 달이나 받습니다(범위 밖·`start`>`end`면 422 "자료 없음", 2026-12-21). 기본 2023-03 ~ 2026-02 (최근 3년). 추이·분해 API도 2020-01 ~ 2026-10 자료만 씁니다(2019 비교 없음, 코로나 = 2020-01 ~ 2023-12). 추이 API는 `is_complete=false`(석 달이 안 찬 계절)를 함께 돌려주니 비교에서 빼세요.
 
 ### 집단별 계절 지수 (입도객)
 | 항목 | 내용 |
@@ -195,7 +195,7 @@
 |---|---|
 | 담당 | 김경철 |
 | Method / URL | `GET /api/visitors/season/trend` |
-| 설명 | 계절연도 × 계절별 내·외국인 1일 평균, 외국인 비율, 전년 같은 계절 대비(`total_yoy_pct`, `foreign_ratio_yoy_pp`), 2019 같은 계절 대비(`vs_2019_pct`), 그 계절연도 안의 계절 몫(`share_pct`·`domestic_share_pct`·`foreign_share_pct`, 네 계절이 다 찬 해만) |
+| 설명 | 계절연도 × 계절별 내·외국인 1일 평균, 외국인 비율, 전년 같은 계절 대비(`total_yoy_pct`, `foreign_ratio_yoy_pp`), 그 계절연도 안의 계절 몫(`share_pct`·`domestic_share_pct`·`foreign_share_pct`, 네 계절이 다 찬 해만) |
 | 요청 파라미터 | `start`, `end` (선택, 그 연월이 걸친 계절까지. 대비 값은 전체 데이터로 계산) |
 | 사용 테이블 | `visitor_island_monthly` |
 
@@ -220,7 +220,7 @@
 |---|---|
 | 담당 | 김경철 |
 | Method / URL | `GET /api/spending/season/consumer` |
-| 설명 | 내국인 관광객·외국인 관광객·도민의 계절 지수 (2023.3~2026.2: 도민 쏠림 2.0, 내국인 관광객 19.4, 외국인 관광객 50.5). BC카드는 2020년부터라 2019 비교 불가 |
+| 설명 | 내국인 관광객·외국인 관광객·도민의 계절 지수 (2023.3~2026.2: 도민 쏠림 2.0, 내국인 관광객 19.4, 외국인 관광객 50.5) |
 | 요청 파라미터 | `industry_name`(선택: 음식점업·소매업·숙박업·예술스포츠여가업·기타서비스업), `start`, `end` |
 | 사용 테이블 | `bccard_industry_spending_monthly` |
 
@@ -230,7 +230,7 @@
 | 담당 | 김경철 |
 | Method / URL | `GET /api/spending/season/country` |
 | 설명 | 계절마다 외국인 카드 소비 중 나라별 비중(`share_pct`), 결제 1건 평균 금액(`per_use_krw`), 그 나라 소비의 업종 구성(`industry_share_pct`, 5개 업종). '기타'는 '그 외 나라'. 국가는 국적이 아니라 **카드 발급 국가**이고 간편결제(알리페이 등)가 빠져 있어 입도객으로 나눈 1인당 소비로 쓰지 않음. 데이터랩과 달리 2026.3 외국인 소비 급등이 없음(2026.2→3월 +10%). 2020년부터 |
-| 요청 파라미터 | `start`, `end` (계절 단위: 3·6·9·12월 ~ 2·5·8·11월) |
+| 요청 파라미터 | `start`, `end` (2020-01 ~ 2026-10, 아무 달이나) |
 | 사용 테이블 | `ijto_foreign_spending_country_monthly` |
 
 ### 1인당 관광 소비
@@ -251,7 +251,7 @@
 |---|---|
 | 담당 | 김경철 |
 | Method / URL | `GET /api/spending/season/trend` |
-| 설명 | 계절연도 × 계절별 소비 합계·1일 평균·그해 안 계절 비중(`share_pct`, 네 계절이 다 찬 해만)·전년 대비·2019 대비 |
+| 설명 | 계절연도 × 계절별 소비 합계·1일 평균·그해 안 계절 비중(`share_pct`, 네 계절이 다 찬 해만)·전년 대비 |
 | 요청 파라미터 | `visitor_type`(`내국인`·`외국인`·`전체`, 기본 전체), `industry_large` 또는 `industry_mid`(비우면 관광총소비), `start`, `end` |
 | 사용 테이블 | `datalab_tour_spending_industry_monthly` |
 
@@ -261,11 +261,11 @@
 | 담당 | 김경철 |
 | Method / URL | `GET /api/spending/season/decompose` |
 | 설명 | 기준·비교 계절연도의 같은 계절끼리 관광 소비 변화를 입도객 수 변화와 1인당 소비 변화로 나눔 ((1+소비) = (1+사람) × (1+1인당)). 물가(제주 외식 메뉴 8개 평균 가격)로 나눈 실질 1인당·실질 소비도 함께 |
-| 요청 파라미터 | `base_year`(기본 2019), `target_year`(기본 2025 = 2025.03~2026.02) |
+| 요청 파라미터 | `base_year`(기본 2023, 2020~), `target_year`(기본 2025 = 2025.03~2026.02) |
 | 사용 테이블 | `visitor_island_monthly`, `datalab_tour_spending_industry_monthly`, `ijto_dining_price_monthly` |
 
 ```json
-{ "base_year": 2019, "target_year": 2025, "items": [
+{ "base_year": 2023, "target_year": 2025, "items": [
   { "season": "여름", "visitor_type": "외국인", "spending_change_pct": -0.0, "visitors_change_pct": 51.9, "per_capita_change_pct": -34.2,
     "price_change_pct": 27.7, "real_per_capita_change_pct": -48.5, "real_spending_change_pct": -21.7 } ] }
 ```

@@ -438,7 +438,7 @@ window.JejuCharts = (function () {
 
   /* 비교 짝 (누게 오맨·뭐에 쓰젠 공통, 백엔드 season.py _pair 와 같은 규칙) — 2026-12-21
      고른 기간 안에서 석 달이 다 찬 이 계절 중 처음 → 끝. 기간 안에 하나뿐이면 기간 밖 전년과 비교.
-     trend 는 기간보다 1년 앞(span.from())부터 받아야 전년을 찾을 수 있음. 비교하는 두 계절 중 하나라도 코로나 기간(2020~2022)이면 covid = true + '코로나 기간 포함' 문구 */
+     trend 는 기간보다 1년 앞(span.from())부터 받아야 전년을 찾을 수 있음. 비교하는 두 계절 중 하나라도 코로나 기간(2020~2023, 2026-12-21 팀 결정)이면 covid = true + '코로나 기간 포함' 문구 */
   function span(trend, ko) {
     var R = span.range(), all = trend.filter(function (p) { return p.season === ko && p.is_complete; });
     var ins = all.filter(function (p) { return p.start_month >= R.start && p.end_month <= R.end; });
@@ -446,7 +446,7 @@ window.JejuCharts = (function () {
     var now = ins[ins.length - 1], mode = ins.length > 1 ? 'span' : 'prev';
     var base = mode === 'span' ? ins[0] : all.filter(function (p) { return p.season_year === now.season_year - 1; })[0];
     var n = base ? now.season_year - base.season_year : 0;
-    var inCovid = function (p) { return !!p && p.start_month <= '2022-12' && p.end_month >= '2020-01'; };
+    var inCovid = function (p) { return !!p && p.start_month <= '2023-12' && p.end_month >= '2020-01'; };
     var cy = base ? [base, now].filter(inCovid).map(function (p) { return p.season_year; }) : [];   // 코로나 기간에 든 비교 계절의 연도
     var cov = cy.length ? '코로나 기간 포함(' + cy.join('·') + ')' : '';
     var x = {

@@ -9,6 +9,7 @@ from app.models import ForeignVisitorCountryMonthly as Country
 from app.models import VisitorGenderAgeMonthly as GenderAge
 from app.models import VisitorIslandMonthly as Island
 from app.models import VisitorOriginSigunguMonthly as Origin
+from app.services.season_calc import DATA_END, DATA_START
 
 # 시도 이름이 바뀌어도(전라북도→전북특별자치도 2024, 광주+전남→전남광주통합특별시 2026-07) 흔들리지 않게 6개 권역으로 묶음
 ORIGIN_REGIONS = [
@@ -77,13 +78,14 @@ def months_per_season(db: Session, dim: str, start: str, end: str) -> dict[str, 
 
 
 def island_monthly(db: Session) -> list[dict]:
-    """월별 내국인(d)·외국인(f) 입도객 전체 + 연·월·날수 (계절연도별 추이용)."""
+    """월별 내국인(d)·외국인(f) 입도객 (자료 범위 2020-01 ~ 2026-10) + 연·월·날수 (계절연도별 추이용)."""
     stmt = (
         select(
             Island.year_month, DimMonth.year, DimMonth.month, DimMonth.days_in_month,
             cast(Island.domestic_visitors, Float).label("d"), cast(Island.foreign_visitors, Float).label("f"),
         )
         .join(DimMonth, DimMonth.year_month == Island.year_month)
+        .where(Island.year_month.between(DATA_START, DATA_END))
         .order_by(Island.year_month)
     )
     return [dict(r) for r in db.execute(stmt).mappings()]

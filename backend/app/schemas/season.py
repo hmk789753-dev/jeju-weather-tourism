@@ -48,7 +48,6 @@ class VisitorSeasonPoint(SeasonPoint):
     foreign_ratio_pct: float | None
     total_yoy_pct: float | None
     foreign_ratio_yoy_pp: float | None
-    vs_2019_pct: float | None
     total_visitors: int
     share_pct: float | None
     domestic_share_pct: float | None
