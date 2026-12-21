@@ -78,6 +78,35 @@ window.JejuSub = (function () {
   }
   window.addEventListener('resize', placePins);
 
+  /* ── 유리 박스 아래에 내용이 더 있으면: 아래쪽을 살짝 어둡게 + '아래로 더 보기' 버튼 (2026-12-21 홍미경)
+     · 박스 안에서 스크롤되는 페이지(누게 오맨 · 뭐에 쓰젠 · 언제 왐서 · 어디 감나) 공통, 맨 아래에 닿으면 사라짐
+     · 모바일은 박스가 아니라 화면 전체가 스크롤되므로 나오지 않음 ── */
+  function scrollHint() {
+    var panel = document.querySelector('.panel');
+    if (!panel || panel.querySelector('.scroll-hint')) return;
+    var hint = document.createElement('div');
+    hint.className = 'scroll-hint';
+    hint.innerHTML = '<button type="button">아래로 더 보기 <svg class="ic"><use href="#i-chev"/></svg></button>';
+    panel.appendChild(hint);
+    hint.querySelector('button').addEventListener('click', function () {
+      panel.scrollBy({ top: panel.clientHeight * .75, behavior: 'smooth' });
+    });
+    var queued = false;
+    function update() {
+      if (queued) return; queued = true;
+      requestAnimationFrame(function () {
+        queued = false;
+        if (!hint.isConnected) panel.appendChild(hint);   // 페이지가 박스 내용을 통째로 다시 그렸을 때
+        panel.classList.toggle('has-more', panel.scrollHeight - panel.scrollTop - panel.clientHeight > 12);
+      });
+    }
+    panel.addEventListener('scroll', update, { passive: true });
+    window.addEventListener('resize', update);
+    new MutationObserver(update).observe(panel, { childList: true, subtree: true });   // 계절 · 탭이 바뀌어 길이가 달라질 때
+    update();
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', scrollHint); else scrollHint();
+
   /* ── 페이지 등록 + 계절이 바뀔 때마다 그리기 ── */
   function page(name, def) {
     var box = document.getElementById('tiles');
