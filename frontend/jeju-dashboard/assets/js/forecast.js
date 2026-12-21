@@ -1,0 +1,154 @@
+/* 다음 3개월 입도객 예측 (메인) — 2026-12-21 홍미경
+   · 히어로의 계절 칩 옆 [다음 3개월 예측] 버튼 → 가운데에 예측 상자가 열림
+   · 달별 카드 3장: 전체 예측 · 작년 같은 달 대비 · 정확도(%) · 80% 범위 + 내국인 · 외국인
+   · 아래 차트: 최근 12개월 실제(선) + 지난 예측(점) + 앞으로 3개월 예측(점선 · 범위 띠). 전체/내국인/외국인 바꾸기
+   · 데이터: /api/forecast/visitors (백엔드 routers/forecast.py — 층 구조 · ORM 본보기)
+       정확도 = 100 − 최근 12개월을 같은 거리(1·2·3개월 앞)에서 예측해 본 평균 오차(%)
+   · 서버가 꺼져 있으면 예측을 지어내지 않고 안내만 보여 줌 (예측값은 data.js 예시로 대신할 수 없는 값) */
+(function () {
+  var hero = document.querySelector('.hero');
+  if (!hero) return;
+
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+  var man = function (n) { return (n / 10000).toFixed(1) + '만'; };
+  var mon = function (ym) { return +ym.slice(5) + '월'; };
+  var ymText = function (ym) { return ym.slice(0, 4) + '년 ' + mon(ym); };
+  var pct = function (v) { return v == null ? '--' : (v > 0 ? '+' : '') + v.toFixed(1) + '%'; };
+  var SEASON_KEY = { 봄: 'spring', 여름: 'summer', 가을: 'autumn', 겨울: 'winter' };
+
+  /* ── 버튼 (계절 칩 옆) ── */
+  var chip = hero.querySelector('.chip');
+  var btn = document.createElement('button');
+  btn.type = 'button'; btn.className = 'fc-open';
+  btn.setAttribute('aria-haspopup', 'dialog');
+  btn.innerHTML = '<svg class="ic"><use href="#i-chart"/></svg>다음 3개월 예측<svg class="ic"><use href="#i-arrow"/></svg>';
+  var row = document.createElement('div');
+  row.className = 'hero-top';
+  chip.parentNode.insertBefore(row, chip);
+  row.appendChild(chip); row.appendChild(btn);
+
+  /* ── 상자 ── */
+  var wrap = document.createElement('div');
+  wrap.className = 'fc-wrap'; wrap.hidden = true;
+  wrap.innerHTML = '<section class="fc-box" role="dialog" aria-modal="true" aria-labelledby="fcTitle"><button type="button" class="fc-x" aria-label="닫기">×</button><div class="fc-body"></div></section>';
+  document.body.appendChild(wrap);
+  var body = wrap.querySelector('.fc-body');
+  var data = null, loading = null, kind = 0;   // kind: 차트에 그릴 구분 (0 전체 · 1 내국인 · 2 외국인)
+
+  function open() {
+    wrap.hidden = false; btn.setAttribute('aria-expanded', 'true');
+    document.documentElement.classList.add('fc-lock');
+    if (data) draw(); else load();
+    wrap.querySelector('.fc-x').focus();
+  }
+  function close() {
+    if (wrap.hidden) return;
+    wrap.hidden = true; btn.setAttribute('aria-expanded', 'false');
+    document.documentElement.classList.remove('fc-lock');
+    btn.focus();
+  }
+  btn.addEventListener('click', open);
+  wrap.addEventListener('click', function (e) {
+    if (e.target === wrap || e.target.closest('.fc-x')) close();
+    var k = e.target.closest('[data-kind]');
+    if (k) { kind = +k.dataset.kind; draw(); }
+  });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
+
+  function load() {
+    body.innerHTML = '<h3 id="fcTitle">다음 3개월 입도객 예측</h3><p class="fc-msg"><span class="sd-spin"></span>최근 자료로 예측을 계산하는 중…</p>';
+    if (loading) return;
+    loading = JejuAPI.get('/api/forecast/visitors', { ahead: 3 }).then(function (d) {
+      data = d; loading = null; if (!wrap.hidden) draw();
+    }, function (err) {
+      loading = null;
+      body.innerHTML = '<h3 id="fcTitle">다음 3개월 입도객 예측</h3><p class="fc-msg"><b>예측을 불러오지 못했습니다.</b> ' +
+        esc(err && err.detail ? err.detail : '백엔드 서버(127.0.0.1:8000)를 켜면 예측이 나옵니다.') + '</p><code class="fc-code">/api/forecast/visitors</code>';
+    });
+  }
+
+  /* ── 그리기 ── */
+  function accBar(a) {
+    return '<span class="fc-acc"><span>정확도</span><b>' + a.toFixed(1) + '%</b><i><b style="width:' + Math.max(0, Math.min(100, (a - 50) * 2)) + '%"></b></i></span>';
+  }
+  function yoy(m) {
+    if (m.yoy_pct == null) return '';
+    return '<span class="fc-yoy ' + (m.yoy_pct >= 0 ? 'up' : 'down') + '">작년 ' + mon(m.year_month) + '보다 ' + pct(m.yoy_pct) + '</span>';
+  }
+
+  function card(i) {
+    var t = data.items[0].months[i], dom = data.items[1].months[i], fo = data.items[2].months[i];
+    var sub = function (name, m) {
+      return '<li><span>' + name + '</span><b>' + man(m.predicted) + '</b><em class="' + (m.yoy_pct >= 0 ? 'up' : 'down') + '">' + pct(m.yoy_pct) +
+        '</em><small>정확도 ' + m.accuracy_pct.toFixed(1) + '%</small></li>';
+    };
+    return '<article class="fc-card" data-s="' + SEASON_KEY[t.season] + '">' +
+      '<div class="fc-tag"><span>' + t.months_ahead + '개월 뒤</span><span class="fc-season">' + t.season + '</span></div>' +
+      '<div class="fc-ym">' + ymText(t.year_month) + '</div>' +
+      '<div class="fc-big">' + man(t.predicted) + '<small>명</small></div>' +
+      yoy(t) + accBar(t.accuracy_pct) +
+      '<div class="fc-range">80% 확률로 <b>' + man(t.low) + ' ~ ' + man(t.high) + '</b></div>' +
+      '<ul class="fc-sub">' + sub('내국인', dom) + sub('외국인', fo) + '</ul></article>';
+  }
+
+  // 최근 12개월 실제 + 지난 1개월 앞 예측 + 앞으로 3개월 예측(범위)
+  function chart(item) {
+    var past = item.months[0].backtest, fut = item.months;
+    var W = 760, H = 190, L = 46, R = 34, T = 14, B = 30;
+    var all = past.map(function (r) { return r.actual; }).concat(past.map(function (r) { return r.predicted; }), fut.map(function (m) { return m.low; }), fut.map(function (m) { return m.high; }));
+    var lo = Math.min.apply(null, all), hi = Math.max.apply(null, all), pad = (hi - lo) * 0.12;
+    lo -= pad; hi += pad;
+    var n = past.length + fut.length;
+    var x = function (i) { return L + (W - L - R) * i / (n - 1); };
+    var y = function (v) { return T + (H - T - B) * (1 - (v - lo) / (hi - lo)); };
+    var pts = function (arr, off, key) { return arr.map(function (r, i) { return x(i + off).toFixed(1) + ',' + y(r[key]).toFixed(1); }).join(' '); };
+    var g = '';
+    // 가로 눈금 4개
+    for (var k = 0; k <= 3; k++) {
+      var v = lo + (hi - lo) * k / 3;
+      g += '<line class="fc-grid" x1="' + L + '" x2="' + (W - R) + '" y1="' + y(v) + '" y2="' + y(v) + '"/><text class="fc-axis" x="' + (L - 6) + '" y="' + (y(v) + 4) + '" text-anchor="end">' + man(v) + '</text>';
+    }
+    // 예측 구간 배경 + 범위 띠
+    var x0 = x(past.length - 1);
+    g += '<rect class="fc-zone" x="' + x0 + '" y="' + T + '" width="' + (W - R - x0) + '" height="' + (H - T - B) + '"/>';
+    var last = past[past.length - 1];
+    var band = [x0 + ',' + y(last.actual)].concat(fut.map(function (m, i) { return x(past.length + i) + ',' + y(m.high); }))
+      .concat(fut.slice().reverse().map(function (m, i) { return x(past.length + fut.length - 1 - i) + ',' + y(m.low); })).join(' ');
+    g += '<polygon class="fc-band" points="' + band + '"/>';
+    g += '<polyline class="fc-actual" points="' + pts(past, 0, 'actual') + '"/>';
+    g += '<polyline class="fc-pred" points="' + x0 + ',' + y(last.actual) + ' ' + pts(fut, past.length, 'predicted') + '"/>';
+    past.forEach(function (r, i) {
+      g += '<circle class="fc-old" cx="' + x(i) + '" cy="' + y(r.predicted) + '" r="3"><title>' + ymText(r.year_month) + ' 예측 ' + man(r.predicted) + ' · 실제 ' + man(r.actual) + ' (오차 ' + pct(r.error_pct) + ')</title></circle>';
+      g += '<circle class="fc-dot" cx="' + x(i) + '" cy="' + y(r.actual) + '" r="3.2"><title>' + ymText(r.year_month) + ' 실제 ' + man(r.actual) + '</title></circle>';
+    });
+    fut.forEach(function (m, i) {
+      var cx = x(past.length + i), cy = y(m.predicted);
+      g += '<circle class="fc-next" cx="' + cx + '" cy="' + cy + '" r="5"><title>' + ymText(m.year_month) + ' 예측 ' + man(m.predicted) + ' (80% 범위 ' + man(m.low) + '~' + man(m.high) + ')</title></circle>';
+      g += '<text class="fc-lbl" x="' + cx + '" y="' + (cy - 11) + '" text-anchor="middle">' + man(m.predicted) + '</text>';
+    });
+    past.concat(fut).forEach(function (r, i) {
+      if (i % 2 && i < past.length) return;   // 지난 달 글자는 한 칸 건너
+      g += '<text class="fc-axis' + (i >= past.length ? ' fut' : '') + '" x="' + x(i) + '" y="' + (H - 9) + '" text-anchor="middle">' + (r.year_month.slice(5) === '01' ? r.year_month.slice(2, 4) + '.' : '') + mon(r.year_month) + '</text>';
+    });
+    g += '<text class="fc-axis fut" x="' + ((x0 + W - R) / 2) + '" y="' + (T + 12) + '" text-anchor="middle">예측</text>';
+    return '<svg class="fc-chart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(item.visitor_type) + ' 최근 12개월 실제와 앞으로 3개월 예측">' + g + '</svg>';
+  }
+
+  function draw() {
+    var d = data, item = d.items[kind], m1 = d.target_months[0], m3 = d.target_months[d.target_months.length - 1];
+    var tabs = d.items.map(function (it, i) {
+      return '<button type="button" data-kind="' + i + '"' + (i === kind ? ' class="on" aria-pressed="true"' : ' aria-pressed="false"') + '>' + esc(it.visitor_type) + '</button>';
+    }).join('');
+    body.innerHTML =
+      '<small class="fc-kicker">' + d.base_month.replace('-', '.') + '까지 자료로 계산 · 통계 예측</small>' +
+      '<h3 id="fcTitle">다음 3개월 입도객 예측 <span>' + m1.replace('-', '.') + ' – ' + m3.replace('-', '.') + '</span></h3>' +
+      '<div class="fc-cards">' + [0, 1, 2].map(card).join('') + '</div>' +
+      '<div class="fc-chead"><b>최근 12개월 실제 · 앞으로 3개월 예측</b><span class="fc-seg" role="group" aria-label="구분">' + tabs + '</span></div>' +
+      chart(item) +
+      '<div class="fc-legend"><span><i class="l-act"></i>실제</span><span><i class="l-old"></i>그 달을 한 달 전에 예측했던 값</span><span><i class="l-pred"></i>예측</span><span><i class="l-band"></i>80% 범위</span></div>' +
+      '<p class="fc-note"><b>읽는 법</b> · 정확도 = 100 − 최근 12개월을 같은 방법·같은 거리(1·2·3개월 앞)로 예측해 본 평균 오차. 멀리 볼수록 낮아집니다. ' +
+      '· 80% 범위 = 실제 값이 10번 중 8번 들어간 폭. ' +
+      '· 방법: 전체 ' + esc(d.items[0].method) + ', 내국인 · 외국인 ' + esc(d.items[1].method) + ' (방법이 달라 내국인 + 외국인이 전체와 조금 다를 수 있음). ' +
+      '· 실제 자료가 아니라 통계로 계산한 값이며, 새 달 자료가 들어오면 자동으로 다시 계산됩니다.</p>';
+  }
+})();
