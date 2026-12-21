@@ -148,35 +148,36 @@ window.JejuCharts = (function () {
 
   /* ── 3. 도넛(원그래프): 한 계절의 구성 비율 · 오른쪽에 이름·% 목록 ──
      items: [{name, v(%), tip}] — 순서 = 색 순서(계절이 바뀌어도 같은 집단은 같은 색) · o.center = 가운데 글 [큰 글, 작은 글]
-     it.ref = 비교값(%)이 있으면 목록에 '평균 n%' 를 함께 (그 값이 비교값보다 8%p 이상 높으면 초록 ▲·낮으면 주황 ▼) · o.refLabel = 그 이름
-     o.key = 조각을 누르면 JejuCharts.state[o.key] = 이름 (고르기 버튼과 같은 방식) · o.sel = 고른 조각 이름(흰 테두리) · o.flag = 목록 이름 앞에 국기 */
-  var DONUT_FILL = [[ACC, 1], [W, .85], [ACC, .55], [W, .5], [ACC, .3], [W, .26], [W, .13]];
-  // k번째 색을 CSS 색 하나로 (범례 네모용)
+     o.key = 조각을 누르면 JejuCharts.state[o.key] = 이름 (고르기 버튼과 같은 방식) · o.sel = 고른 조각 이름(나머지는 얇고 흐리게) · o.flag = 목록 이름 앞에 국기 */
+  // 색: 언제 왐서 · 어디 감나 도넛(season_kit.js)과 같은 파스텔 색 (보라 제외) — 트리맵·업종 막대도 같은 순서
+  var DONUT_FILL = [['#8fd0ff', 1], ['#ffd54f', 1], ['#a6e88f', 1], ['#ffa07a', 1], ['#d9b38c', 1], ['#80cbc4', 1], [W, .55]];
+  // k번째 색을 CSS 색 하나로 (범례 네모·업종 막대용)
   function fill(k) { var f = DONUT_FILL[k % DONUT_FILL.length]; return 'color-mix(in srgb, ' + f[0] + ' ' + Math.round(f[1] * 100) + '%, transparent)'; }
+  /* 모양도 season_kit.js 도넛과 통일 (2026-12-21 홍미경): 연한 바탕 고리 위에 조각 · 조각 사이 틈 ·
+     고른 조각(o.sel)이 있으면 나머지는 얇고 흐리게 · 가운데 큰 글자 · 오른쪽 이름과 % */
   function donut(items, o) {
     o = o || {};
     var pick = function (it) { return o.key ? ' data-jc="' + o.key + '" data-v="' + esc(it.name) + '"' : ''; };
-    var w = o.w || 500, h = o.h || 250, cx = h / 2, cy = h / 2, r = h / 2 - 8, ri = r * .58;
-    var tot = items.reduce(function (a, i) { return a + (i.v || 0); }, 0) || 1, a = -Math.PI / 2, g = svg(w, h);
-    var pt = function (rad, t) { return (cx + rad * Math.cos(t)).toFixed(1) + ',' + (cy + rad * Math.sin(t)).toFixed(1); };
+    var w = o.w || 500, h = o.h || 250, cx = h / 2, cy = h / 2, r = h / 2 - 12, sw = r * .36, C = 2 * Math.PI * r;
+    var tot = items.reduce(function (a, i) { return a + (i.v || 0); }, 0) || 1, acc = 0, g = svg(w, h);
+    g += '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" style="fill:none;stroke:rgba(255,255,255,.1)" stroke-width="' + sw + '"/>';
     items.forEach(function (it, k) {
-      var f = DONUT_FILL[k % DONUT_FILL.length], da = (it.v || 0) / tot * Math.PI * 2;
-      if (da <= 0) return;
-      var a1 = a + Math.min(da, Math.PI * 2 - 1e-4), big = da > Math.PI ? 1 : 0, on = o.sel === it.name;
-      g += '<path class="hit"' + pick(it) + ' d="M' + pt(r, a) + 'A' + r + ',' + r + ' 0 ' + big + ' 1 ' + pt(r, a1) + 'L' + pt(ri, a1) + 'A' + ri + ',' + ri + ' 0 ' + big + ' 0 ' + pt(ri, a) + 'Z" ' +
-        'style="fill:' + f[0] + ';fill-opacity:' + f[1] + ';stroke:' + (on ? W : 'rgba(6,22,34,.45)') + (o.key ? ';cursor:pointer' : '') + '" stroke-width="' + (on ? 3 : 2) + '" ' + tip(it.tip || it.name + ' ' + it.v + '%') + '/>';
-      a = a1;
+      var f = DONUT_FILL[k % DONUT_FILL.length], L = C * (it.v || 0) / tot;
+      if (L <= 0) return;
+      var on = !o.sel || o.sel === it.name;
+      g += '<circle class="hit"' + pick(it) + ' cx="' + cx + '" cy="' + cy + '" r="' + r + '" transform="rotate(-90 ' + cx + ' ' + cy + ')" ' +
+        'stroke-dasharray="' + Math.max(0, L - 2).toFixed(1) + ' ' + C.toFixed(1) + '" stroke-dashoffset="' + (-acc).toFixed(1) + '" stroke-width="' + (on ? sw : sw * .7).toFixed(1) + '" ' +
+        'style="fill:none;stroke:' + f[0] + ';stroke-opacity:' + f[1] + ';opacity:' + (on ? 1 : .55) + (o.key ? ';cursor:pointer' : '') + '" ' + tip(it.tip || it.name + ' ' + it.v + '%') + '/>';
+      acc += L;
     });
-    if (o.center) g += text(cx, cy + 2, o.center[0], { fs: 24, fw: 700 }) + text(cx, cy + 22, o.center[1], { fs: 11.5, c: T2 });
+    if (o.center) g += text(cx, cy + 4, o.center[0], { fs: 24, fw: 800 }) + text(cx, cy + 19, o.center[1], { fs: 12, c: T2 });
     // 오른쪽 목록
-    var lx = h + 18, rowH = Math.min(30, (h - 16) / items.length), ly0 = cy - rowH * items.length / 2 + rowH / 2;
+    var lx = h + 10, rowH = Math.min(26, (h - 10) / items.length), ly0 = cy - rowH * items.length / 2 + rowH / 2;
     items.forEach(function (it, k) {
-      var f = DONUT_FILL[k % DONUT_FILL.length], y = ly0 + k * rowH;
-      g += '<rect x="' + lx + '" y="' + (y - 6) + '" width="12" height="12" rx="3" style="fill:' + f[0] + ';fill-opacity:' + f[1] + '"/>' +
-        (o.flag ? flag(it.name, lx + 20, y - 7, 21, 14) : '') +
-        text(lx + (o.flag ? 49 : 20), y + 4.5, it.name, { a: 'start', fs: 12.5, c: o.sel === it.name ? W : T2, fw: o.sel === it.name ? 700 : 400 }) +
-        text(w - 4, y + 4.5, (it.v == null ? '--' : it.v.toFixed(1)) + '%' + (it.ref == null ? '' : it.v - it.ref >= 8 ? ' ▲' : it.ref - it.v >= 8 ? ' ▼' : ''), { a: 'end', fs: 13, fw: 700, c: it.ref == null ? W : it.v - it.ref >= 8 ? UP : it.ref - it.v >= 8 ? DOWN : W }) +
-        (it.ref != null ? text(w - 76, y + 4.5, (o.refLabel || '평균') + ' ' + it.ref.toFixed(0) + '%', { a: 'end', fs: 11, c: T3 }) : '') +
+      var f = DONUT_FILL[k % DONUT_FILL.length], y = ly0 + k * rowH, on = !o.sel || o.sel === it.name, op = on ? 1 : .75, tx = lx + (o.flag ? 44 : 16);
+      g += '<rect x="' + lx + '" y="' + (y - 5) + '" width="10" height="10" rx="2" style="fill:' + f[0] + ';fill-opacity:' + f[1] + '"/>' +
+        '<g style="opacity:' + op + '">' + (o.flag ? flag(it.name, lx + 16, y - 7, 21, 14) : '') + text(tx, y + 5, esc(it.name), { a: 'start', fs: 13.5, fw: o.sel === it.name ? 700 : 500 }) +
+        text(w - 4, y + 5, (it.v == null ? '--' : it.v.toFixed(1)) + '%', { a: 'end', fs: 13.5, fw: 700 }) + '</g>' +
         '<rect class="hit"' + pick(it) + ' x="' + lx + '" y="' + (y - rowH / 2) + '" width="' + (w - lx) + '" height="' + rowH + '" style="fill:transparent' + (o.key ? ';cursor:pointer' : '') + '" ' + tip(it.tip || it.name) + '/>';
     });
     return g + '</svg>';
@@ -300,7 +301,13 @@ window.JejuCharts = (function () {
     g += '</g>';
     var je = map.sido.filter(function (s) { return s.code === '39'; })[0];
     g += '<ellipse cx="' + J[0] + '" cy="' + J[1] + '" rx="' + (RX - 4) + '" ry="' + (RY - 4) + '" style="fill:none;stroke:' + ACC + ';stroke-opacity:.45" stroke-dasharray="4 4"/>';
-    if (je) g += '<g transform="translate(' + (J[0] - JC[0] * SJ) + ',' + (J[1] - JC[1] * SJ) + ') scale(' + SJ + ')"><path d="' + je.d + '" style="fill:' + ACC + ';fill-opacity:.8;stroke:#fff" stroke-width="' + (1.4 / SJ) + '"/></g>';
+    // 제주 섬: 어디 감나 지도와 같은 해안선(jeju_coast.js) · 같은 3D 유리 모양(island3d.js) — 파일이 없으면 예전 모양
+    if (je) {
+      var JI = window.JejuIsland, JCo = window.JEJU_COAST, jd = je.d;
+      if (JI && JCo && JCo.coast) jd = JI.smooth(JCo.coast.map(function (q) { return [(q[1] - pr.lon0) * pr.k * pr.scale, (pr.lat0 - q[0]) * pr.scale]; }));
+      g += '<g transform="translate(' + (J[0] - JC[0] * SJ) + ',' + (J[1] - JC[1] * SJ) + ') scale(' + SJ + ')">' +
+        (JI ? JI.svg(jd, { u: 1 / SJ }) : '<path d="' + jd + '" style="fill:' + ACC + ';fill-opacity:.8;stroke:#fff" stroke-width="' + (1.4 / SJ) + '"/>') + '</g>';
+    }
     // 화살표: from → 제주 둘레(타원)까지 휘어진 선 + 끝 삼각형
     function arrow(a, col, s, bend, t) {
       var w = wOf(s), dx = J[0] - a[0], dy = J[1] - a[1], L = Math.hypot(dx, dy);
@@ -331,7 +338,7 @@ window.JejuCharts = (function () {
       dl += '<circle cx="' + a[0].toFixed(1) + '" cy="' + a[1].toFixed(1) + '" r="4" style="fill:#fff;stroke:rgba(6,22,34,.6)" stroke-width="1.5"/>' +
         '<text x="' + (a[0] + (r.dx == null ? 8 : r.dx)).toFixed(1) + '" y="' + (a[1] + (r.dy == null ? -7 : r.dy)).toFixed(1) + '" text-anchor="' + (r.anchor || 'start') + '" font-size="12" style="paint-order:stroke;stroke:rgba(6,22,34,.6);stroke-width:3px"><tspan font-weight="700" style="fill:#fff">' + r.name + '</tspan><tspan dx="4" font-weight="700" style="fill:#fff">' + r.share.toFixed(1) + '%</tspan></text>';
     });
-    g += text(J[0], J[1] + 6, '제주', { fs: 20, fw: 700, c: INK }) + text(J[0], J[1] + RY + 16, '제주 (크게 확대)', { fs: 11, c: T3 });
+    g += text(J[0], J[1] + 6, '제주', { fs: 20, fw: 700, c: window.JejuIsland ? W : INK }) + text(J[0], J[1] + RY + 16, '제주 (크게 확대)', { fs: 11, c: T3 });
     return g + dl + fl + '</svg>';
   }
 

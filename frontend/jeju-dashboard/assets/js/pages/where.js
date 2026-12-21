@@ -83,14 +83,16 @@
         return d + 'Z';
       };
       let g = '';
-      if (W.coast) g += `<path d="${smooth(W.coast)}" fill="rgba(255,255,255,.13)" stroke="#fff" stroke-width="1.4" stroke-linejoin="round"/>`;
+      // 섬: 누게 오맨 지도와 같은 3D 유리 모양(island3d.js), 없으면 예전 평면 모양
+      const JI = window.JejuIsland;
+      if (W.coast) g += JI ? JI.svg(smooth(W.coast)) : `<path d="${smooth(W.coast)}" fill="rgba(255,255,255,.13)" stroke="#fff" stroke-width="1.4" stroke-linejoin="round"/>`;
       else g += tx(MAPW / 2, 16, '해안선 파일(jeju_coast.js)을 불러오지 못해 섬 윤곽 없이 표시해요', 'middle', 'fill:rgba(255,255,255,.75);font-size:10px');
-      (W.islets || []).forEach(r => { g += `<path d="${smooth(r)}" fill="rgba(255,255,255,.13)" stroke="#fff" stroke-width="1"/>`; });
+      (W.islets || []).forEach(r => { g += JI ? JI.svg(smooth(r), { depth: 4, stroke: 1 }) : `<path d="${smooth(r)}" fill="rgba(255,255,255,.13)" stroke="#fff" stroke-width="1"/>`; });
       [[126.272, 33.170, 4.5, 4.5, '가파도'], [126.267, 33.118, 3, 4, '마라도']].forEach(([lo, la, rx, ry, n]) => { g += `<ellipse cx="${PX(lo)}" cy="${PY(la)}" rx="${rx}" ry="${ry}" fill="rgba(255,255,255,.13)" stroke="#fff" stroke-width="1"/>` + tx(PX(lo) + rx + 3, PY(la) + 3, n, 'start', 'font-size:9px'); });
       const hx = PX(126.5331), hy = PY(33.3617);
       g += `<ellipse cx="${hx}" cy="${hy}" rx="34" ry="16" fill="none" stroke="rgba(255,255,255,.55)" stroke-dasharray="3 3"/>` + tx(hx, hy + 4, '한라산', 'middle', 'fill:rgba(255,255,255,.85);font-size:10px');
       const towns = Object.assign({}, W.towns); delete towns['우도면'];
-      Object.entries(towns).forEach(([n, [la, lo]]) => { g += `<text data-rg="${n}" x="${PX(lo)}" y="${PY(la)}" text-anchor="middle" style="fill:rgba(255,255,255,.62);font-size:10px;font-weight:600;cursor:pointer">${n}</text>`; });
+      Object.entries(towns).forEach(([n, [la, lo]]) => { g += `<text data-rg="${n}" x="${PX(lo)}" y="${PY(la)}" text-anchor="middle" style="fill:rgba(255,255,255,.8);font-size:10px;font-weight:600;cursor:pointer;paint-order:stroke;stroke:rgba(10,24,36,.35);stroke-width:2px">${n}</text>`; });
       g += tx(PX(126.975), PY(33.505), '우도', 'middle', 'font-size:9px');
       pins.forEach(p => {
         const b = p.lb, lift = p.kind === 'lift';
@@ -193,7 +195,10 @@
           cell(5, H(`${S} 입장객 Top ${N}`, `${PT} · 그 계절 평균`) + hrank(A.top.map(r => ({ name: r.name, v: r.visitors, vlab: man(r.visitors), c: HEX[S], tip: `${r.name}\n${S} 평균 입장객 ${fmt(r.visitors)}명` })), { w: W5, rowH: 38, nameW: 150, chipW: 0 })
             + (Fo && Fo.top.length ? note(`외국인 Top 3: ${Fo.top.slice(0, 3).map((r, i) => `${i + 1}. ${esc(r.name)} ${man(r.visitors)}`).join(' · ')}`) : '')),
           cell(7, H(`${S} 입장객 추이`, '만 명 · 계절 색 = 분석 기간', '계절연도별 합계 · 보고한 관광지 수가 해마다 달라 흐름만 참고') + ybars(A.yearly, S, sp2, { w: W7, h: 200 })
-            + `<div class="sk-stats">${stat(`전체 ${SP}`, one ? '-' : sgp(A.total_change_pct))}${stat(`외국인 ${SP}`, one || !Fo ? '-' : sgp(Fo.total_change_pct))}</div>`),
+            + `<div class="sk-stats">${stat(`전체 ${SP}`, one ? '-' : sgp(A.total_change_pct))}${stat(`외국인 ${SP}`, one || !Fo ? '-' : sgp(Fo.total_change_pct))}</div>`)
+        ]));
+        // 4칸을 한 줄에 넣어 칸이 겹치던 문제 → 두 줄로 나눔 (2026-12-17)
+        rows.push(sec('visit2', '입장객 변화', '', [
           cell(7, H(`입장객이 늘어난 · 줄어든 곳 (${SP})`, '%', '기간 첫해 계절 입장객 3천 명 이상 · 두 해 모두 있는 곳') + (one || !chg.length ? note('기간이 1년이라 비교하지 않아요') : dbars(chg.map(x => Object.assign(x, { label: x.label })), { w: W7, h: chg.length * 26 + 10 }).replace(/%p</g, '%<'))),
           cell(5, so(`${S} 실제 입장객 1위 <b>${esc(tp.name)}</b> (계절 평균 ${man(tp.visitors)}) — 검색 1위 ${esc(t1.name)}와 ${W.top[S].slice(0, N).some(x => x.name === tp.name) ? '겹쳐요' : '달라요 → 검색 관심과 실제 방문을 함께 봐야 해요'}`,
             one ? '기간을 2년 이상 고르면 늘어난·줄어든 곳을 비교해요' : `${SP} 입장객 <b>${sgp(A.total_change_pct)}</b>${Fo && Fo.total_change_pct != null ? ` (외국인 ${sgp(Fo.total_change_pct)})` : ''}`) + note(a.note), 'box')
