@@ -178,14 +178,34 @@ def test_spending_country():
     assert client.get("/api/spending/season/country", params={"start": "2018-03", "end": "2019-02"}).status_code == 404  # 2020년부터
 
 
+def test_cruise_detail():
+    r = client.get("/api/visitors/season/cruise/detail", params={"start": "2024-12", "end": "2025-11"})
+    assert r.status_code == 200
+    d = r.json()
+    assert d["data_start"] == "2024-12" and d["data_end"] == "2025-11" and len(d["months"]) == 12
+    assert all(m["cruise_passengers"] <= m["foreign_visitors"] for m in d["months"])   # 크루즈 ⊂ 외국인 입도객
+    names = [c["country"] for c in d["countries"]]
+    assert names[0] == "중국" and "그 외 나라" in names and "기타" not in names
+    assert len(d["top_ships"]) == 5 and d["ship_count"] >= 5
+    assert d["top_ships"][0]["passengers"] >= d["top_ships"][1]["passengers"]
+    assert abs(sum(m["cruise_passengers"] for m in d["months"]) - sum(c["cruise_passengers"] for c in d["countries"])) < 5
+    # 크루즈 자료는 2024-01부터 → 그 전 기간은 404, 입도객 자료 뒤의 달(2026-11~)은 쓰지 않음
+    assert client.get("/api/visitors/season/cruise/detail", params={"start": "2018-03", "end": "2020-02"}).status_code == 404
+    late = client.get("/api/visitors/season/cruise/detail", params={"start": "2025-12", "end": "2026-11"}).json()
+    assert late["data_end"] <= "2026-10"
+    # all_months = 기간과 상관없이 2024-01~ 전체 (화면 그래프용) · months 는 그 안의 고른 기간
+    am = [m["year_month"] for m in d["all_months"]]
+    assert am[0] == "2024-01" and am[-1] <= "2026-10" and set(m["year_month"] for m in d["months"]) <= set(am)
+
+
 def test_what_insight_matches_screen():
-    """뭐에 쓰젠 AI 근거 = 화면 기준: 전년 대비 · 월별 소비 · 업종 비중 % · 소비 분해 전년→최근 · 관광객 vs 도민 (코로나 전 비교 없음)."""
+    """뭐에 쓰젠 AI 근거 = 화면 기준: 전년 대비 · 월별 소비 · 업종 비중 % · 나라별 · 소비 분해 전년→최근 (도민 비교·코로나 전 비교 없음)."""
     d = client.get("/api/insights/season", params={"tab": "what", "season": "여름", "preview": "true"}).json()
     text = "\n".join(d["facts"])
     assert "전년 여름 대비" in text and "년 같은 달" in text and "소비 비중(최근 3년, 큰 순)" in text
-    assert "여름 2024→2025" in text and "④ BC카드" in text and "카드 발급 국가 기준" in text and "중분류" in text  # 기본 기간 안 최근 완료 여름 = 2025 (외국인 집계 변화 전)
+    assert "여름 2024→2025" in text and "BC카드" not in text and "도민" not in text and "카드 발급 국가 기준" in text and "중분류" in text  # 기본 기간 안 최근 완료 여름 = 2025 (외국인 집계 변화 전)
     assert "2019" not in text and "코로나 전" not in text
-    assert [f[0] for f in d["facts"][1:]] == sorted(f[0] for f in d["facts"][1:])  # ①②③④ 화면 순서
+    assert [f[0] for f in d["facts"][1:]] == sorted(f[0] for f in d["facts"][1:])  # ①②③ 화면 순서
     assert "① 얼마나 쓰나" in d["prompt"] and "코로나 전(2019) 대비 비율은 쓰지 마" in d["prompt"]
 
 
