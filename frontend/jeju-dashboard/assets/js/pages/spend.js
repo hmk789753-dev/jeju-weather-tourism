@@ -191,7 +191,8 @@
     var wv = [0]; x.decS.forEach(function (i) { wv.push(i.visitors_change_pct, i.spending_change_pct); if (i.real_spending_change_pct != null) wv.push(i.real_spending_change_pct); });
     var lo = Math.min.apply(null, wv) - 6, hi = Math.max.apply(null, wv) + 8, wt = C.nice(lo, hi, 5);
     var wdom = [Math.min(wt[0], lo), Math.max(wt[wt.length - 1], hi)];
-    var con = d.con ? d.con.items.slice().sort(function (a, b) { return b.spread - a.spread; }) : [];
+    // 2026-12-21 최글라라: BC카드 자료는 2020-01부터 → 그 전이 섞인 기간이면 빠진 계절이 생겨 spread=null, toFixed에서 화면이 깨지던 문제
+    var con = d.con ? d.con.items.filter(function (i) { return i.spread != null; }).sort(function (a, b) { return b.spread - a.spread; }) : [];
     var dom = con.filter(function (i) { return i.consumer_type === '도민'; })[0], fo = con.filter(function (i) { return i.consumer_type === '외국인 관광객'; })[0];
     var indTop = function (vt) { var t = industries(d, vt, ko).sort(function (a, b) { return b.share - a.share; })[0]; return t ? '<b>' + t.name + '</b>(' + P.f1(t.share) + '%)' : ''; };
     var dec1 = function (i) {

@@ -134,11 +134,13 @@ def test_attractions():
     if r.status_code == 503:
         pytest.skip("유료관광지 입장객 표 적재 전")
     d = r.json()["seasons"]["여름"]
-    assert d["span"] == [2018, 2026] and d["yearly"][0]["season_year"] == 2018
+    # 입장객은 2025-12 까지만 공개 (2026 은 데이터랩에 아직 없음) → 기간을 2026-08 까지 줘도 마지막 해는 2025
+    assert d["span"] == [2018, 2025] and d["yearly"][0]["season_year"] == 2018
     assert any(x["is_covid"] for x in d["yearly"]) and len(d["top"]) == 5
     assert [x["visitors"] for x in d["top"]] == sorted((x["visitors"] for x in d["top"]), reverse=True)
     assert all(x["change_pct"] > 0 for x in d["rising"][:1]) and d["n_both"] > 0
-    assert get("/api/season/attractions", season="겨울")["seasons"]["겨울"]["span"] == [2023, 2025]
+    # 2025 겨울(2025-12~2026-02)은 입장객 자료가 2025-12 까지라 석 달이 안 됨 → 마지막 해 2024
+    assert get("/api/season/attractions", season="겨울")["seasons"]["겨울"]["span"] == [2023, 2024]
 
 
 def test_q11_weather_impact():
