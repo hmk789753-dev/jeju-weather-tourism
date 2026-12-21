@@ -6,11 +6,10 @@
   display:flex;justify-content:space-between;align-items:flex-end;gap:calc(24*var(--u))}
 .page-head h1{margin:calc(14*var(--u)) 0 0;font-family:'Inter Tight','Inter','Pretendard Variable','Pretendard','Noto Sans KR',sans-serif;
   font-weight:600;font-size:calc(44*var(--u));line-height:calc(54*var(--u));letter-spacing:calc(-.4*var(--u))}
-.page-head p{margin:calc(8*var(--u)) 0 0;font-size:calc(15*var(--u));line-height:calc(23*var(--u));font-weight:500;color:rgba(255,255,255,.92);letter-spacing:calc(-.2*var(--u))}
 .page-meta{font-size:calc(12.5*var(--u));color:rgba(255,255,255,.75);text-align:right;line-height:1.6}
 
 /* ── 큰 유리 박스 1개 + 안쪽 섹션 (12칸 그리드) ── */
-.panel{position:absolute;left:calc(40*var(--u));right:calc(38*var(--u));top:calc(262*var(--u));bottom:calc(46*var(--u));
+.panel{position:absolute;left:calc(40*var(--u));right:calc(38*var(--u));top:calc(226*var(--u));bottom:calc(46*var(--u));
   border-radius:calc(28*var(--u));padding:calc(10*var(--u)) calc(14*var(--u))}
 .tiles{height:100%;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));grid-template-rows:calc(124*var(--u)) minmax(0,1fr) minmax(0,1fr);
   column-gap:calc(28*var(--u));row-gap:calc(20*var(--u))}
@@ -113,9 +112,12 @@
 @media (prefers-reduced-motion:reduce){.scroll-hint .ic{animation:none}}
 
 /* ── 페이지 제목 옆 AI 검색창 (search.js) ── */
-/* 제목 줄 오른쪽 위에 겹쳐 둠 → 아래 설명 글(p)이 줄어들지 않고 한 줄 그대로 */
-.page-side{position:absolute;top:0;right:0;z-index:5;width:calc(440*var(--u));display:flex;flex-direction:column;align-items:flex-end;gap:calc(12*var(--u))}
-.ask{width:100%;height:calc(46*var(--u));display:flex;align-items:center;gap:calc(10*var(--u));padding:0 calc(6*var(--u)) 0 calc(17*var(--u));
+/* 큰 유리 박스 맨 위 줄: 왼쪽 자료 기간 안내, 오른쪽 검색창 (아래 섹션과는 구분선) */
+.page-side{position:relative;z-index:5;display:flex;justify-content:space-between;align-items:center;gap:calc(20*var(--u));
+  margin:calc(4*var(--u)) calc(10*var(--u)) calc(10*var(--u));padding-bottom:calc(10*var(--u));border-bottom:1px solid rgba(255,255,255,.22)}
+.page-side .page-meta{text-align:left}
+.page-side+.tiles{height:calc(100% - 70*var(--u))}
+.ask{flex:none;width:calc(440*var(--u));height:calc(46*var(--u));display:flex;align-items:center;gap:calc(10*var(--u));padding:0 calc(6*var(--u)) 0 calc(17*var(--u));
   border-radius:calc(23*var(--u));background:rgba(255,255,255,.175);box-shadow:inset 0 0 0 1px rgba(255,255,255,.28);
   -webkit-backdrop-filter:blur(calc(16*var(--u))) saturate(115%);backdrop-filter:blur(calc(16*var(--u))) saturate(115%);transition:background .3s,box-shadow .3s}
 .ask:focus-within{background:rgba(255,255,255,.24);box-shadow:inset 0 0 0 1px rgba(255,255,255,.55)}
@@ -148,8 +150,8 @@
 /* ── mobile ── */
 @media (max-width:860px){
   .scroll-hint{display:none}
-  .page-side{position:static;width:100%;align-items:stretch}
-  .page-side .page-meta{order:-1}
+  .page-side{flex-direction:column;align-items:stretch;margin:calc(10*var(--u)) 0 calc(6*var(--u))}
+  .ask{width:100%}
   .ask-box{position:static;width:auto;max-height:none}
   .page-head,.panel,.sub-foot{position:static}
   .panel{padding:calc(6*var(--u)) calc(16*var(--u))}

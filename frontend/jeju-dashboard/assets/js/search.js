@@ -1,5 +1,5 @@
 /* 페이지 제목 옆 AI 검색창 (메뉴 4개 페이지 공통 틀) — 2026-12-21 홍미경
-   · 페이지 제목 영역(.page-head) 오른쪽에 검색창을 붙이고, 질문하면 아래에 AI 답을 보여 줌
+   · 큰 유리 박스(.panel) 맨 위 줄에 자료 기간 안내 + 검색창을 두고, 질문하면 아래에 AI 답을 보여 줌
    · 질문을 받을 API는 페이지마다 아래 ASK 에 등록 (API 호출은 JejuAPI.get 으로만)
      - 누게 오맨 · 뭐에 쓰젠: 이미 있는 /api/insights/season (tab=who / what) 연결
      - 언제 왐서 · 어디 감나: 아직 질문 API 없음 → '준비 중' 안내
@@ -29,9 +29,9 @@ window.JejuSearch = (function () {
   var form, input, box, seq = 0;
 
   function mount() {
-    var head = document.querySelector('.page-head');
-    if (!head || !(PAGE in ASK)) return;
-    // 오른쪽 칸: 검색창 + 원래 있던 자료 기간 안내(.page-meta)
+    var head = document.querySelector('.page-head'), panel = document.querySelector('.panel');
+    if (!head || !panel || !(PAGE in ASK)) return;
+    // 큰 유리 박스 맨 위 줄: 왼쪽 자료 기간 안내(.page-meta) + 오른쪽 검색창
     var side = document.createElement('div');
     side.className = 'page-side';
     side.innerHTML =
@@ -41,8 +41,8 @@ window.JejuSearch = (function () {
         '<button type="submit" aria-label="질문 보내기"><svg class="ic"><use href="#i-arrow"/></svg></button>' +
       '</form>';
     var meta = head.querySelector('.page-meta');
-    head.appendChild(side);
-    if (meta) side.appendChild(meta);
+    panel.insertBefore(side, panel.firstChild);
+    if (meta) side.insertBefore(meta, side.firstChild);
     form = side.querySelector('.ask'); input = form.q;
     // 답 상자는 제목 영역 밖(큰 유리 박스와 같은 층)에 둠:
     // 제목 영역은 첫 등장 애니메이션 때문에 안쪽의 유리 흐림(backdrop-filter)이 먹지 않음
@@ -51,6 +51,7 @@ window.JejuSearch = (function () {
     box.setAttribute('role', 'region'); box.setAttribute('aria-live', 'polite'); box.setAttribute('aria-label', 'AI 답');
     head.parentNode.insertBefore(box, head.nextSibling);
     window.addEventListener('resize', place);
+    panel.addEventListener('scroll', place, { passive: true });   // 박스 안을 스크롤하면 답 상자도 따라감
 
     form.addEventListener('submit', function (e) { e.preventDefault(); ask(input.value.trim()); });
     // 바깥을 누르거나 Esc 를 누르면 닫기
