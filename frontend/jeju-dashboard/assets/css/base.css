@@ -19,6 +19,14 @@ a{color:inherit;text-decoration:none}
 button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;padding:0}
 svg.ic{width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
 :focus-visible{outline:calc(2*var(--u)) solid #fff;outline-offset:calc(2*var(--u))}
+/* 스크롤 막대: 모든 곳을 큰 유리 박스(.panel.scroll)와 같은 얇은 반투명 막대로 통일
+   (Windows 기본 흰 막대·화살표 대신). 따로 숨긴 곳(scrollbar-width:none)은 그대로 */
+*{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.35) transparent}
+::-webkit-scrollbar{width:calc(8*var(--u));height:calc(8*var(--u))}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:rgba(255,255,255,.3);border-radius:calc(4*var(--u))}
+::-webkit-scrollbar-button{display:none}
+::-webkit-scrollbar-corner{background:transparent}
 
 /* ── stage & season backgrounds ── */
 .stage{position:fixed;inset:0;overflow:hidden}
