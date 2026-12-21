@@ -705,19 +705,10 @@
 [ { "year_month": "2025-08", "visitor_group": "제주 전체", "region_count": 43, "avg_visitors": 462635.0, "total_visitors": 19893305 } ]
 ```
 
-## 렌터카 (데이터: 강경식, API: 최글라라)
+## 렌터카 — 삭제됨 (2026-12-21)
 
-### 월별 렌터카 운영
-| 항목 | 내용 |
-|---|---|
-| Method / URL | `GET /api/rentcar/monthly` |
-| 설명 | 등록 대수, 대여 시간(승용·승합), 가동률(%). 현재 데이터는 2023-01 ~ 2025-10 |
-| 요청 파라미터 | `start`, `end` |
-| 사용 테이블 | `rentcar_operation_monthly` |
-
-```json
-[ { "year_month": "2025-08", "registered_cars": 24703, "total_rental_hours": 147739, "car_rental_hours": 138858, "van_rental_hours": 8881, "utilization_rate_pct": 79.6 } ]
-```
+> 렌터카 데이터는 화면에서 쓰지 않기로 해서 `GET /api/rentcar/monthly`와 DB 표 `rentcar_operation_monthly`를 함께 지웠습니다 (최글라라 동의).
+> 표 삭제는 마이그레이션 `db/migrations/versions/0002_drop_rentcar.py`로 했고, 지우기 전 데이터 34줄(2023-01 ~ 2025-10)은 CSV로 백업해 두었습니다 (홍미경 PC `data/backup/`).
 
 ## AI 인사이트 (최글라라)
 

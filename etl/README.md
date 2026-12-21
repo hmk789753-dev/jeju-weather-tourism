@@ -115,6 +115,6 @@ python etl/load_datalab_popular.py --by choi --note "데이터랩 인기관광�
 - `dim_month`(연월), `dim_region`(제주 읍면동 43곳, 행정동 코드 `adm_cd`): 팀 공통 키를 맞추려고 만든 표.
 
 ### 다른 팀원 테이블
-- 입도객·지역·해수욕장·장소(홍미경), 카드·업종 소비(김경철), 렌터카(강경식) 테이블의 출처는 각자 폴더 README(`region/`, `spending/`, `rentcar/`)에 있습니다
+- 입도객·지역·해수욕장·장소(홍미경), 카드·업종 소비(김경철), 렌터카(강경식, 12-21 삭제) 테이블의 출처는 각자 폴더 README(`region/`, `spending/`, `rentcar/`)에 있습니다
 
 > 행 수·기간은 2026-12-17 DB 기준입니다.

@@ -123,7 +123,7 @@ jeju-weather-tourism/
 ├─ weather/      # 날씨 데이터 수집·정리·DB 업로드 (최글라라)
 ├─ region/       # 지역 데이터 수집·정리·DB 업로드 (홍미경)
 ├─ spending/     # 소비 데이터 수집·정리·DB 업로드 (김경철)
-├─ rentcar/      # 렌트카 데이터 수집·정리·DB 업로드 (강경식)
+├─ rentcar/      # 렌트카 데이터 (2026-12-21 사용 안 함, 표 삭제)
 ├─ backend/      # FastAPI 백엔드 (API 명세: docs/04_API_명세.md)
 ├─ etl/          # 공용 적재 스크립트 (임시표 → UPSERT, 데이터랩 수집)
 ├─ db/           # 팀 DB 구조 변경 이력 (Alembic 마이그레이션, 기준점 테이블 61개)

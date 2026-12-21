@@ -65,11 +65,6 @@ def test_marine():
     assert len(y) == 43
 
 
-def test_rentcar():
-    rows = get("/api/rentcar/monthly", start="2025-01", end="2025-10")
-    assert len(rows) == 10 and all(0 < r["utilization_rate_pct"] <= 100 for r in rows)
-
-
 @pytest.mark.parametrize(
     "url,params",
     [
