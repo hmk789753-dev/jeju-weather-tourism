@@ -90,16 +90,15 @@ cd weather; python etl_weather.py --src data/raw --upload --note "메모"
 | `datalab_tour_spending_industry_share_2024_2026` | 업종 대·중분류 지출 비율 (월) | 2024-01 ~ 2026-10 | 1,428 |
 | `datalab_tour_spending_sigungu_share_2024_2026` | 제주시/서귀포시 지출 비율 (월) | 2024-01 ~ 2026-10 | 136 |
 
-### 4. 인기관광지·유료관광지 입장객 — 한국관광 데이터랩 (`etl/collect_datalab_popular.py` → `etl/load_datalab_popular.py`)
+### 4. 인기관광지 — 한국관광 데이터랩 (`etl/collect_datalab_popular.py` → `etl/load_datalab_popular.py`)
 - 출처: 한국관광 데이터랩 › 지역별 분석 › 지역별 관광 현황(`getAreaDataForm.do`) › **인기관광지** 탭, 제주특별자치도, 월간
 - 화면 안내는 "2020년 1월부터"지만 2018-01로 조회해도 자료가 나와 2018-01부터 받음 (2026-12-17 확인)
-- 수집: 화면이 부르는 `/visualize/getTempleteData.do`를 그대로 부름 (로그인 필요 없음). 순위는 기간을 넓히면 합산 순위가 돼서 **한 달씩**, 입장객은 행마다 `BASE_YM`이 있어 1년씩
+- 수집: 화면이 부르는 `/visualize/getTempleteData.do`를 그대로 부름 (로그인 필요 없음). 순위는 기간을 넓히면 합산 순위가 돼서 **한 달씩**
 - **차단 안 당하게**: 요청 사이 5~10초 무작위 대기, 60건마다 10분 휴식, 응답이 느려지거나 오류가 나면 대기를 늘림(최대 6배, 계속 느리면 20분 휴식), 403·429·HTML 응답이면 바로 멈춤. 받은 달은 `data/raw/datalab_popular/raw/`에 저장돼 다시 실행하면 이어서 받음. 요청별 응답시간은 `monitor_log.csv`
 
 | 테이블 | 내용 | qid | 기간 |
 |---|---|---|---|
 | `datalab_popular_spot_monthly` | 인기관광지 월별 Top 100 (내비게이션 목적지 검색 수), 전체·현지인·외지인 | `LN_03_01_038`·`_036`·`_037` | 2018-01 ~ 2026-11 |
-| `datalab_paid_attraction_monthly` | 주요 유료관광지점 월별 입장객 (실제 입장객), 전체·내국인·외국인 | `LN_03_012_001_001`·`_002`·`_003` | 2018-01 ~ |
 
 ```powershell
 python etl/collect_datalab_popular.py --test
@@ -109,6 +108,28 @@ python etl/collect_datalab_popular.py
 ```
 ```powershell
 python etl/load_datalab_popular.py --by choi --note "데이터랩 인기관광지 2018~2026"
+```
+- **2026-12-21 삭제**: 유료관광지 입장객(`datalab_paid_attraction_monthly`, 2018-01~2025-12, 7,527행)은 표를 DROP 하고 원본 JSON 27개도 지움. 어디 감나 '실제로 가는 곳'은 아래 4-1 중심 관광지로 바꿈
+
+### 4-1. 중심 관광지 — 한국관광 데이터랩 (`etl/collect_datalab_center.py` → `etl/load_datalab_center.py`, 2026-12-21)
+- 출처: 한국관광 데이터랩 › 지역별 관광 현황 › **중심-연관관광지**(`getTourLocalDataForm.do`), **제주특별자치도 전체(SGG_CD=50)**, 월간
+- 내용: 내비게이션 목적지 자료에서 다른 관광지와 가장 많이 이어지는 곳 상위 100곳/월. `centrality` = 연결 중심성(클수록 여행 동선의 중심). **방문객 수가 아님**
+- 기간: 2020-01 ~ 2026-10 (팀 통일 기간), 한 달 = 요청 1건 = 82건
+- 수집: 화면이 표를 받을 때 부르는 `/visualize/getTempleteData.do`(qid `LN_03_01_043`)를 그대로 부름 (로그인 다운로드 아님). 차단 방지는 4번과 같음(같은 코드 재사용). 원본은 `data/raw/datalab_center/raw/`, 합본 `center_spot_monthly.csv`, 요청 기록 `monitor_log.csv`
+- API(`/api/season/center-spots`)는 공항·항구·여객터미널·선착장(교통 거점)과 숙박을 빼고 씀
+
+| 테이블 | 내용 | qid | 기간 |
+|---|---|---|---|
+| `datalab_center_spot_monthly` | 제주 월별 중심 관광지 상위 100곳 (이름·시군구·분류·연결 중심성·좌표) | `LN_03_01_043` | 2020-01 ~ 2026-10 |
+
+```powershell
+python etl/collect_datalab_center.py --test
+```
+```powershell
+python etl/collect_datalab_center.py
+```
+```powershell
+python etl/load_datalab_center.py --by choi --note "데이터랩 중심 관광지 2020~2026"
 ```
 
 ### 5. 기준표

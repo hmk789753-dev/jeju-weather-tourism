@@ -13,12 +13,9 @@
 window.SK = (function () {
   /* ── 기준 (v3 와 같음) ── */
   const SS = ['봄', '여름', '가을', '겨울'];
-  const YEARS = [2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026];
+  const YEARS = [2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026];   // 계절연도 (2019 = 2020-01·02 가 든 2019 겨울)
   // 겨울 = 12월이 속한 해 (2024 겨울 = 2024.12~2025.02)
-  // 코로나 전 비교 기준: 봄·여름·가을 2019, 겨울 2018 (2019 겨울엔 2020-02 가 섞임). 1년 비중 기준 SB = 계절연도 2018
-  const B = s => (s === '겨울' ? 2018 : 2019), SB = 2018;
-  const PR = s => (s === '겨울' ? [['코로나 전', 2018, 2018], ['코로나', 2019, 2022], ['회복기', 2023, 2026]] : [['코로나 전', 2018, 2019], ['코로나', 2020, 2022], ['회복기', 2023, 2026]]);
-  const PERIODS = PR('봄');
+  // 2026-12-21: 자료 2020-01 ~ 2026-10 월별만 · 코로나 전(2019) 비교 없음 → 비교 기준·시기 구분 상수(B·SB·PR·PERIODS) 삭제
 
   /* ── 색: 유리 위에서 읽히는 밝은 색 (보라색 쓰지 않음) ── */
   const HEX = { 봄: '#a6e88f', 여름: '#ffd54f', 가을: '#ffa07a', 겨울: '#8fd0ff' };
@@ -76,7 +73,7 @@ window.SK = (function () {
       // 해안선은 DB 에 없는 지도 모양 → jeju_coast.js (없으면 로컬 season_sd.js)
       const C = window.JEJU_COAST || (off && off.where) || {};
       where.coast = C.coast; where.islets = C.islets;
-      return prep({ monthly: w.monthly, weekday: w.weekday, weather: w.weather, meta: { recent: w.recent }, where }, 'api');
+      return prep({ monthly: w.monthly, weather: w.weather, meta: { recent: w.recent }, where }, 'api');
     }, () => (off ? prep(off, 'file') : null));
     return baseP;
   }
@@ -110,7 +107,7 @@ window.SK = (function () {
   }
 
   /* ── 분석 기간 (상단 기간 달력 period.js → /api/season/when 의 recent = [첫 계절연도, 끝 계절연도]) ──
-     회의(2026-12) 결정: 코로나 전 비교 대신 '기간 첫해 → 마지막 해' 비교. 코로나는 추이 그래프의 '코로나로 감소' 띠로만 표시 */
+     회의(2026-12) 결정: 코로나 전 비교 대신 '기간 첫해 → 마지막 해' 비교. 코로나는 추이 그래프의 '코로나 기간' 띠로만 표시 */
   const dotYm = v => v.replace('-', '.');
   const ptxt = M => (PK ? (PK.start === PK.end ? dotYm(PK.start) : `${dotYm(PK.start)}–${dotYm(PK.end)}`)
     : window.JejuPeriod && JejuPeriod.range ? JejuPeriod.text() : `최근 3년(${M.RL})`);
@@ -133,11 +130,11 @@ window.SK = (function () {
   const svg = (w, h, body) => `<svg class="ch" viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid meet">${body}</svg>`;
   const gl = (x1, x2, y, c = GRID) => `<line x1="${x1}" x2="${x2}" y1="${y}" y2="${y}" stroke="${c}"/>`;
   const tx = (x, y, s, a = 'middle', style = '') => `<text x="${x}" y="${y}" text-anchor="${a}"${style ? ` style="${style}"` : ''}>${s}</text>`;
-  // 코로나 띠: 연도 축에 2020~2022 가 있을 때만 (기간 달력으로 그 해들을 빼면 띠도 없음)
-  const covidOn = ys => ys.map((y, i) => (y >= 2020 && y <= 2022 ? i : -1)).filter(i => i >= 0);
-  const covidBand = (X, pad, ih, i0, i1, label = true) => (st.covid && i0 != null ? `<rect x="${X(i0) - (X(1) - X(0)) / 2}" y="${pad.t}" width="${X(i1) - X(i0) + (X(1) - X(0))}" height="${ih}" fill="${COV}"/>${label ? tx((X(i0) + X(i1)) / 2, pad.t + 11, '코로나로 감소', 'middle', 'font-size:11.5px') : ''}` : '');
+  // 코로나 띠 (2026-12-21 팀 결정: 2020~2023): 연도 축에 그 해들이 있을 때만 (기간 달력으로 그 해들을 빼면 띠도 없음)
+  const covidOn = ys => ys.map((y, i) => (y >= 2020 && y <= 2023 ? i : -1)).filter(i => i >= 0);
+  const covidBand = (X, pad, ih, i0, i1, label = true) => (st.covid && i0 != null ? `<rect x="${X(i0) - (X(1) - X(0)) / 2}" y="${pad.t}" width="${X(i1) - X(i0) + (X(1) - X(0))}" height="${ih}" fill="${COV}"/>${label ? tx((X(i0) + X(i1)) / 2, pad.t + 11, '코로나 기간', 'middle', 'font-size:11.5px') : ''}` : '');
 
-  // 연도별 선 (계절연도 2018~2026)
+  // 연도별 선 (계절연도 2019~2026, 기간 안만)
   // series[].pts 는 years 와 같은 순서 (기본 = 전체 연도, 화면에서는 M.VY = 기간 달력의 연도)
   function lines(series, { w, h, yMin, yMax, step, yf = v => fmt(v), pf, labelsFor = null, years = YEARS }) {
     pf = pf || yf;
@@ -273,7 +270,7 @@ window.SK = (function () {
     [1, 5, 10].filter(r => r <= cap).forEach(r => { g += gl(pad.l - 6, w - pad.r + 6, Y(r)) + tx(pad.l - 10, Y(r) + 4, r + '위', 'end'); });
     g += tx(pad.l - 10, Y(cap + 1) + 4, cap + '+', 'end');
     const cv = covidOn(years);
-    if (cv.length && years.length > 1) { const a = X(cv[0]) - iw / (years.length - 1) / 2, b = X(cv[cv.length - 1]) + iw / (years.length - 1) / 2; g += `<rect x="${Math.max(pad.l - 6, a)}" y="${pad.t - 10}" width="${Math.min(w - pad.r + 6, b) - Math.max(pad.l - 6, a)}" height="${ih + 14}" fill="${COV}"/>` + tx((a + b) / 2, h - 3 - 12, '코로나로 감소', 'middle', 'font-size:11px'); }
+    if (cv.length && years.length > 1) { const a = X(cv[0]) - iw / (years.length - 1) / 2, b = X(cv[cv.length - 1]) + iw / (years.length - 1) / 2; g += `<rect x="${Math.max(pad.l - 6, a)}" y="${pad.t - 10}" width="${Math.min(w - pad.r + 6, b) - Math.max(pad.l - 6, a)}" height="${ih + 14}" fill="${COV}"/>` + tx((a + b) / 2, h - 3 - 12, '코로나 기간', 'middle', 'font-size:11px'); }
     years.forEach((y, i) => { g += tx(X(i), h - 3, y); });
     const ends = [];
     rows.forEach(rw => {
@@ -287,14 +284,14 @@ window.SK = (function () {
   }
 
   // 좌우로 갈리는 가로 막대 (+ 오른쪽 / − 왼쪽)
-  function dbars(items, { w, h }) {
+  function dbars(items, { w, h, vf = pp }) {   // vf = 값 글자 (기본 %p)
     const rh = Math.min(24, (h - 6) / items.length), l = 76, x0 = l + (w - l - 12) / 2, mx = Math.max(...items.map(x => Math.abs(x.v))) || 1, k = (w - l - 12) / 2 * 0.72 / mx;
     let g = `<line x1="${x0}" x2="${x0}" y1="0" y2="${items.length * rh + 4}" stroke="rgba(255,255,255,.5)"/>`;
     items.forEach((x, i) => {
       const y = i * rh + 3, bw = Math.abs(x.v) * k, pos = x.v >= 0, c = pos ? UP : DOWN;
       g += `<text x="${l - 6}" y="${y + rh / 2 + 4}" text-anchor="end" style="fill:#fff;cursor:pointer" data-rg="${x.label}">${x.label}</text>`;
       g += `<rect x="${pos ? x0 : x0 - bw}" y="${y + rh / 2 - 6}" width="${bw}" height="12" rx="3" fill="${c}" data-tip="${esc(x.tip)}"/>`;
-      g += tx(pos ? x0 + bw + 4 : x0 - bw - 4, y + rh / 2 + 4, pp(x.v), pos ? 'start' : 'end', `fill:${c};font-weight:700`);
+      g += tx(pos ? x0 + bw + 4 : x0 - bw - 4, y + rh / 2 + 4, vf(x.v), pos ? 'start' : 'end', `fill:${c};font-weight:700`);
     });
     return svg(w, h, g);
   }
@@ -587,7 +584,7 @@ window.SK = (function () {
   document.head.appendChild(css);
 
   return {
-    SS, YEARS, B, SB, PR, PERIODS, ptxt, span, spanYear, HEX, VC, KC, UP, DOWN,
+    SS, YEARS, ptxt, span, spanYear, HEX, VC, KC, UP, DOWN,
     fmt, pct, sgn, pp, esc, seasonOf, use, st, vtl, qget, Q, qkey, withPK,
     lines, stack, groups, gbars, dbars, mlines, svg, tx, gl, hrank, rchip, donut, ring, bump, kp, cell, covidOn, big, band, itable,
     H, T, K, so, auto, ai, note, none, rail, layout, page,
