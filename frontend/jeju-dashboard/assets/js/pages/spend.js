@@ -159,7 +159,7 @@
         });
         var groups = Object.keys(gs).sort().map(function (k) {
           var gr = gs[k];
-          return { label: gr.sy + ' ' + ko, dim: gr.sy >= 2020 && gr.sy <= 2021 || (gr.sy === 2022 && ko !== '겨울') || (gr.sy === 2019 && ko === '겨울'),
+          return { label: gr.sy + ' ' + ko, dim: gr.sy >= 2020 && gr.sy <= 2023 /* 코로나 2020~2023 (2026-12-21 팀 결정) */ || (gr.sy === 2019 && ko === '겨울'),
             months: SM.map(function (mo, k2) {
               var r = gr.months[k2]; if (!r) return null;
               return { m: mo + '월', a: r.dom, b: r.fo, open: r.year_month >= JUMP,

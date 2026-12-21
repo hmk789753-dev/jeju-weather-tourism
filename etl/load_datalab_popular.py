@@ -4,8 +4,7 @@
 
 - datalab_popular_spot_monthly   인기관광지 월별 Top 100 (모바일 내비게이션 목적지 검색 수)
                                  visitor_type: 전체 / 현지인(제주 거주) / 외지인
-- datalab_paid_attraction_monthly 주요 유료관광지점 월별 입장객 수 (실제 입장객, 문화체육관광부 집계)
-                                 visitor_type: 전체 / 내국인 / 외국인
+  (2026-12-21 삭제: 유료관광지 입장객 datalab_paid_attraction_monthly → 중심 관광지 load_datalab_center.py 로 바꿈)
 
 다시 실행: 임시표 → UPSERT (etl/upsert.py). 표가 없으면 만들고 설명(COMMENT)을 붙임.
 
@@ -30,8 +29,6 @@ RAW = ROOT / 'data' / 'raw' / 'datalab_popular' / 'raw'
 SRC = '한국관광 데이터랩 지역별 관광 현황 › 인기관광지 (제주, getTempleteData)'
 
 RANK = {'LN_03_01_038': ('전체', 'SRCH_CNT'), 'LN_03_01_036': ('현지인', 'SRCH_NTV_CNT'), 'LN_03_01_037': ('외지인', 'SRCH_CNT')}
-PAID = {'LN_03_012_001_001': ('전체', 'ALL_TOU_NUM'), 'LN_03_012_001_002': ('내국인', 'NATI_TOU_NUM'),
-        'LN_03_012_001_003': ('외국인', 'FRN_TOU_NUM')}
 
 DDL = {
     'datalab_popular_spot_monthly': ("""
@@ -48,17 +45,6 @@ DDL = {
         {'visitor_type': '전체 / 현지인(제주 거주) / 외지인', 'poi_id': '데이터랩 장소 ID (MD5_POI_ID)', 'rank': '그 달 순위 (데이터랩 값)',
          'spot_name': '장소 이름 (데이터랩 표기)', 'category': '데이터랩 분류 (KTO_CATE_NAME_B, 예: 자연관광·교통시설)',
          'search_count': '그 달 내비게이션 목적지 검색 수'}),
-    'datalab_paid_attraction_monthly': ("""
-        CREATE TABLE IF NOT EXISTS datalab_paid_attraction_monthly (
-            year_month      char(7) NOT NULL REFERENCES dim_month(year_month),
-            visitor_type    text    NOT NULL,
-            attraction_name text    NOT NULL,
-            sigungu         text,
-            visitors        integer NOT NULL,
-            PRIMARY KEY (year_month, visitor_type, attraction_name))""",
-        '제주 주요 유료관광지점 월별 입장객 수 (한국관광 데이터랩 지역별 관광 현황 › 인기관광지, 원자료 문화체육관광부 주요관광지점 입장객 통계, 2018-01~). 실제 입장객 수',
-        {'visitor_type': '전체 / 내국인 / 외국인', 'attraction_name': '관광지점 이름 (데이터랩 표기)', 'sigungu': '제주시 / 서귀포시',
-         'visitors': '그 달 입장객 수 (명)'}),
 }
 
 
@@ -67,10 +53,10 @@ def ym(s: str) -> str:
 
 
 def read_all():
-    files = sorted(RAW.glob('*.json'))
+    files = sorted(RAW.glob('LN_03_01_03*.json'))   # 인기관광지 순위만
     if not files:
         sys.exit(f'{RAW} 에 JSON 이 없습니다. 먼저 python etl/collect_datalab_popular.py')
-    rank, paid = {}, {}
+    rank = {}
     for f in files:
         qid, a, b = f.stem.rsplit('_', 2)
         rows = json.loads(f.read_text(encoding='utf-8')).get('list') or []
@@ -82,26 +68,18 @@ def read_all():
                     rank[k] = rank[k][:6] + (rank[k][6] + int(r[cnt]),)
                     continue
                 rank[k] = (*k, int(r['RK']), r['ITS_BRO_NM'].strip(), r.get('KTO_CATE_NAME_B'), int(r[cnt]))
-        elif qid in PAID:
-            vt, cnt = PAID[qid]
-            for r in rows:
-                if str(r.get(cnt) or '').strip() in ('', '-'):   # 데이터랩은 집계 안 된 달을 '-' 로 줌 → 빈 값과 같이 건너뜀
-                    continue
-                k = (ym(r['BASE_YM']), vt, r['TAR_ID'].strip())
-                v = int(float(r[cnt]))
-                paid[k] = (*k, r.get('SGG_NM'), v + (paid[k][4] if k in paid else 0))
-    return files, list(rank.values()), list(paid.values())
+    return files, list(rank.values())
 
 
 def main():
-    ap = argparse.ArgumentParser(description='데이터랩 제주 인기관광지·유료관광지 입장객 → jeju_db (임시표 → UPSERT)')
+    ap = argparse.ArgumentParser(description='데이터랩 제주 인기관광지 → jeju_db (임시표 → UPSERT)')
     ap.add_argument('--by', default=getpass.getuser(), help='이력에 남길 이름')
     ap.add_argument('--note', default='', help='이력 메모')
     ap.add_argument('--dry-run', action='store_true', help='DB 에 쓰지 않고 확인만')
     a = ap.parse_args()
-    files, rank, paid = read_all()
+    files, rank = read_all()
     print(f'JSON {len(files)}개 읽음')
-    for name, rows in [('인기관광지', rank), ('유료관광지 입장객', paid)]:
+    for name, rows in [('인기관광지', rank)]:
         yms = sorted({r[0] for r in rows})
         if not yms:
             print(f'  {name}: 아직 받은 자료 없음')
@@ -112,8 +90,6 @@ def main():
     jobs = [
         ('datalab_popular_spot_monthly', ['year_month', 'visitor_type', 'poi_id', 'rank', 'spot_name', 'category', 'search_count'],
          ['year_month', 'visitor_type', 'poi_id'], rank, '인기관광지 월별 Top 100 (전체·현지인·외지인)'),
-        ('datalab_paid_attraction_monthly', ['year_month', 'visitor_type', 'attraction_name', 'sigungu', 'visitors'],
-         ['year_month', 'visitor_type', 'attraction_name'], paid, '주요 유료관광지점 월별 입장객 (전체·내국인·외국인)'),
     ]
     conn = connect()
     with conn.transaction():
