@@ -57,13 +57,12 @@ details.jc-t{min-width:0;max-width:100%}
 .jc-ai .top{display:flex;align-items:center;gap:calc(10*var(--u));flex-wrap:wrap}
 .jc-ai .top h3{margin:0;font-size:calc(15*var(--u));font-weight:600;display:inline-flex;align-items:center;gap:calc(7*var(--u))}
 .jc-ai .top h3 i{font-style:normal;color:var(--accent)}
-.jc-ai form{margin-left:auto;display:flex;gap:calc(6*var(--u));flex:1 1 calc(380*var(--u));max-width:calc(560*var(--u))}
-.jc-ai input{flex:1;min-width:0;height:calc(34*var(--u));padding:0 calc(12*var(--u));border-radius:calc(17*var(--u));border:1px solid rgba(255,255,255,.3);
-  background:rgba(255,255,255,.1);color:#fff;font:inherit;font-size:calc(13*var(--u))}
-.jc-ai input::placeholder{color:rgba(255,255,255,.6)}
-.jc-ai .go{height:calc(34*var(--u));padding:0 calc(16*var(--u));border-radius:calc(17*var(--u));background:rgba(255,255,255,.92);color:#0a2233;font-weight:600;font-size:calc(13*var(--u));white-space:nowrap}
+.jc-ai .go{margin-left:auto;margin-right:calc(30*var(--u));cursor:pointer;border:0;height:calc(34*var(--u));padding:0 calc(16*var(--u));border-radius:calc(17*var(--u));background:rgba(255,255,255,.92);color:#0a2233;font-weight:600;font-size:calc(13*var(--u));white-space:nowrap}
 .jc-ai .go:disabled{opacity:.6;cursor:wait}
 .jc-ai .msg{font-size:calc(12.5*var(--u));color:rgba(255,255,255,.8)}
+/* 상단 검색창 드롭다운(search.js ask-wide) 안의 AI 인사이트 — 2026-12-21 아래쪽 타일에서 옮김 */
+.ask-box.ask-wide{max-height:calc(600*var(--u))}
+.ask-box .jc-ai .jc-chips{margin:calc(8*var(--u)) 0}
 .jc-ai .res{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:calc(22*var(--u))}
 .jc-ai .res h4{margin:0 0 calc(4*var(--u));font-size:calc(12*var(--u));font-weight:600;color:var(--accent)}
 .jc-ai .res p{margin:0;font-size:calc(13.5*var(--u));line-height:1.6}
@@ -104,7 +103,6 @@ details.jc-t{min-width:0;max-width:100%}
 
 @media (max-width:860px){
   .jc-ai .res{grid-template-columns:1fr}
-  .jc-ai form{max-width:none}
 }
 
 /* 한눈에 요약 (누게 오맨) */

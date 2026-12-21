@@ -1,6 +1,6 @@
 /* ─────────────────────────────────────────────────────────────
    뭐에 쓰젠 (spend.html) — 무엇에 쓰나 (담당: 김경철)
-   · 화면: 숫자 카드 4 → 계절 달 막대 + 업종 트리맵 → 나라별 원그래프(국기 · 누르면 업종 비율) → 기간 처음보다 실제로 늘었나(폭포 2) → 한눈에 → AI (유리 박스 안 스크롤)
+   · 화면: 숫자 카드 4 → 계절 달 막대 + 업종 트리맵 → 나라별 원그래프(국기 · 누르면 업종 비율) → 기간 처음보다 실제로 늘었나(폭포 2) → 한눈에 (유리 박스 안 스크롤) · AI 인사이트는 상단 검색창 드롭다운
    · 데이터: 팀 백엔드 (backend/app/routers/season.py · spending.py, 명세 docs/04_API_명세.md)
        /api/spending/season/trend        계절연도 × 계절 하루 평균 관광 소비 (전년 대비 yoy_pct)
        /api/spending/tour/industry/monthly  월별 관광 총소비 (내국인·외국인, 고른 기간)
@@ -213,7 +213,7 @@
     return first.concat(more(ko, d, { lp: lp, sp: sp, jump: jump, dD: dD, dF: dF, decS: decS, all: all }));
   }
 
-  /* ── 아래로 스크롤: 나라별 · 기간 처음보다 실제로 늘었나 · 관광객 vs 도민 · 한눈에 · AI · 주의 ── */
+  /* ── 아래로 스크롤: 나라별 · 기간 처음보다 실제로 늘었나 · 한눈에 · 주의 (AI 인사이트는 상단 검색창 드롭다운) ── */
   function AIQ(ko) { return [ko + ' 관광 소비가 물가를 빼도 늘었나?', ko + '에 소비를 더 늘릴 업종은?', '1인당 씀씀이를 늘리려면?']; }
   function more(ko, d, x) {
     var C = JejuCharts, lp = x.lp, sp = x.sp, y0 = sp.base ? sp.base.season_year : lp.season_year - 1, y1 = lp.season_year;
@@ -285,8 +285,7 @@
         ].filter(Boolean);
         return P.head('한눈에 — ' + ko, '위 그래프 숫자 요약') + '<ul class="jc-sum">' + li.map(function (t) { return '<li>' + t + '</li>'; }).join('') + '</ul>';
       } },
-      { col: 12, row: '6', cls: 'more', html: function () { return C.live('ai', function () { return C.aiPanel('what', ko, AIQ(ko)); }); } },
-      { col: 12, row: '7', cls: 'more', html: function () {
+      { col: 12, row: '6', cls: 'more', html: function () {
         return '<div class="jc-note"><b>해석할 때 주의</b> · 금액은 카드 결제 기준 명목값입니다(현금·일부 해외카드 제외). · 비교는 고른 기간(' + PT() + ') 안에서 석 달이 다 찬 처음 계절 → 마지막 계절입니다(그 계절이 하나뿐이면 기간 밖 전년). 두 해 이상 떨어지면 연평균 증감률을 함께 적고, 비교 기준이 코로나 기간(2020~2022)이면 숫자 카드에 표시합니다. · \'물가를 빼면\'은 제주 외식 메뉴 8개 평균 가격으로 나눈 근사치이며 숙박·교통 물가는 반영하지 못합니다. · 업종 비중은 고른 기간의 해당 계절 합계 기준입니다. · 데이터랩 외국인 소비는 2026년 3월부터 약 1.6~1.9배로 계단식으로 올랐는데(같은 기간 외국인 입도객 약 1.2배) 집계 기준 변화일 수 있어, 그 뒤 외국인 수치는 그대로 비교하지 마세요. (제주관광공사 외국인 카드 소비에는 이런 급등이 없습니다: 2026.2→3월 +10%.) · \'그 외 나라\'는 원천 자료에서 나라 구분 없이 \'기타\'로 묶여 온 몫(어느 나라인지 알 수 없음)과, 이름은 있지만 비중이 작은 나라(인도네시아·베트남 등)를 합친 것입니다. · 국가별 외국인 소비는 국적이 아니라 카드 발급 국가 기준이고 알리페이 등 간편결제가 빠져 있어(중국은 적게 잡힘), 입도객으로 나눈 1인당 소비 대신 결제 1건 평균 금액을 씁니다. · 외국인 카드 소비는 2020년부터, 그래프의 어두운 띠는 코로나 기간(2020~2022)입니다.<br>출처: 한국관광 데이터랩 업종별 관광 소비(2018~), 제주관광공사 외국인 카드 소비(2020~)·외식 가격·입도객 · API /api/spending/*</div>';
       } }
     );
@@ -314,6 +313,13 @@
       { col: 5, row: '2', html: function () { return P.head('어디에 쓰나? — ' + s.ko, '') + off('서버를 켜면 업종 비중 원그래프가 나옵니다', '/api/spending/season'); } }
     ];
   }
+
+  // AI 인사이트 = 상단 검색창 드롭다운 한 곳에서만 (2026-12-21 아래쪽 타일에서 옮김 · search.js 드롭다운 모드)
+  //   검색창을 누르면 예시 질문 · 인사이트 생성 · 답(핵심 | 근거 데이터 | 제안)이 펼쳐짐 · 질문은 고른 기간으로
+  if (window.JejuSearch) JejuSearch.use({
+    dropdown: function (ko) { return JejuCharts.live('ai', function () { return JejuCharts.aiPanel('what', ko, AIQ(ko)); }); },
+    ask: function (q, ko) { JejuCharts.askAI('what', ko, q); }
+  });
 
   JejuSub.page('spend', { load: load, tiles: tiles, long: true });
 })();

@@ -1,6 +1,6 @@
 /* ─────────────────────────────────────────────────────────────
    누게 오맨 (who.html) — 누가 제주에 오나 (담당: 김경철)
-   · 화면: 숫자 카드 4 → 어디서 제주로 오나(지도) → 계절 달 방문 막대(계절 버튼에 따라 바뀜, 뭐에 쓰젠과 같은 모양) + 누가 오나 원그래프 → 한눈에 → AI (유리 박스 안 스크롤)
+   · 화면: 숫자 카드 4 → 어디서 제주로 오나(지도) → 계절 달 방문 막대(계절 버튼에 따라 바뀜, 뭐에 쓰젠과 같은 모양) + 누가 오나 원그래프 → 한눈에 (유리 박스 안 스크롤) · AI 인사이트는 상단 검색창 드롭다운
    · 데이터: 팀 백엔드 (backend/app/routers/season.py, 명세 docs/04_API_명세.md '계절' 절)
        /api/visitors/season/trend     계절연도 × 계절 하루 평균 입도객 (내국인·외국인)
        /api/visitors/season/segments  집단별 계절 비중 (방문 목적·여행 형태·연령 / 외국인 국적 country / 내국인 출발 권역 origin)
@@ -187,7 +187,7 @@
     return first.concat(more(ko, d, { lp: lp, b0: b0, sp: sp, grow: grow, org: org, months: months }));
   }
 
-  /* ── 아래로 짧은 스크롤: 한눈에 · AI · 주의 ── */
+  /* ── 아래로 짧은 스크롤: 한눈에 · 주의 (AI 인사이트는 상단 검색창 드롭다운) ── */
   function AIQ(ko) { return [ko + '에 어떤 집단을 겨냥해야 하나?', '대만·동남아 관광객을 늘리려면?', ko + '에 수도권 밖 권역 비중을 높이려면?']; }
   function more(ko, d, x) {
     var C = JejuCharts;
@@ -212,8 +212,7 @@
         ].filter(Boolean);
         return P.head('한눈에 — ' + ko, '위 그래프 숫자 요약') + '<ul class="jc-sum">' + li.map(function (t) { return '<li>' + t + '</li>'; }).join('') + '</ul>';
       } },
-      { col: 12, row: '5', cls: 'more', html: function () { return C.live('ai', function () { return C.aiPanel('who', ko, AIQ(ko)); }); } },
-      { col: 12, row: '6', cls: 'more', html: function () {
+      { col: 12, row: '5', cls: 'more', html: function () {
         return '<div class="jc-note"><b>해석할 때 주의</b> · 입도객 수 기준이며 원인을 단정하지 않습니다. · 겨울은 12월 + 다음 해 1·2월, 연도는 12월이 속한 해입니다. · 비교는 고른 기간(' + PT() + ') 안에서 석 달이 다 찬 처음 계절 → 마지막 계절입니다(그 계절이 하나뿐이면 기간 밖 전년). 두 해 이상 떨어지면 연평균 증감률을 함께 적습니다. 옅은 막대는 코로나 기간(2020~2022)이며, 비교 기준이 그 안이면 숫자 카드에 표시합니다. · 출발 권역은 통신 기반 방문 건수(사람 수 아님)이며 2019년부터, 연령은 2019년부터 집계됩니다. · 출발 권역·원그래프 비중은 고른 기간(' + PT() + ')의 해당 계절 합계 기준입니다.<br>출처: 제주관광공사 입도객(국적·목적·형태·연령·거주지) · 지도: 통계청 2013 행정구역 경계(southkorea-maps, 단순화) · API /api/visitors/season/*</div>';
       } }
     ];
@@ -252,6 +251,13 @@
       } }
     ];
   }
+
+  // AI 인사이트 = 상단 검색창 드롭다운 한 곳에서만 (2026-12-21 아래쪽 타일에서 옮김 · search.js 드롭다운 모드)
+  //   검색창을 누르면 예시 질문 · 인사이트 생성 · 답(핵심 | 근거 데이터 | 제안)이 펼쳐짐 · 질문은 고른 기간으로
+  if (window.JejuSearch) JejuSearch.use({
+    dropdown: function (ko) { return JejuCharts.live('ai', function () { return JejuCharts.aiPanel('who', ko, AIQ(ko)); }); },
+    ask: function (q, ko) { JejuCharts.askAI('who', ko, q); }
+  });
 
   JejuSub.page('who', { load: load, tiles: tiles, long: true });
 })();

@@ -384,7 +384,7 @@ window.JejuCharts = (function () {
         (rest.length ? (used.length ? '<details class="evr"><summary>나머지 근거 ' + rest.length + '개</summary>' : '<div class="evs">AI에게 보낸 근거 ' + rest.length + '개</div>') +
           rest.map(function (e) { return evCard(e, false); }).join('') + (used.length ? '</details>' : '') : '') + '</div>';
     };
-    var body = '<div class="msg">버튼을 누르면 이 화면의 ' + season + ' 집계값(' + what + ')을 AI가 읽고 핵심과 할 일을 정리합니다. 원본 데이터는 보내지 않습니다.</div>';
+    var body = '<div class="msg">검색창에 질문을 쓰거나 예시 질문을 누르세요. 비워 두고 \'인사이트 생성\'을 누르면 이 화면의 ' + season + ' 집계값(' + what + ')을 AI가 읽고 핵심과 할 일을 정리합니다. 원본 데이터는 보내지 않습니다.</div>';
     if (cur && cur.loading) body = '<div class="msg"><span class="jc-spin"></span>AI가 ' + season + ' 데이터를 읽는 중… (최대 1분)</div>';
     else if (cur && cur.error) body = '<div class="msg"><b>AI 해설을 받지 못했습니다.</b> ' + esc(cur.error) + '</div>';
     else if (cur && cur.result) body = '<div class="res"><div><h4>핵심' + (q ? ' · Q. ' + esc(q) : '') + (cur.is_mock ? ' · MOCK 응답' : '') + '</h4><p>' + esc(cur.result.summary) + '</p>' +
@@ -392,7 +392,8 @@ window.JejuCharts = (function () {
       '<div><h4>근거 데이터</h4>' + evBox(cur) + '</div><div><h4>지자체·관광공사 제안</h4>' + li(cur.result.actions) + '</div></div>';
     if (cur && cur.error && cur.facts) body += '<details class="jc-t"><summary>이 화면의 근거 숫자 ' + cur.facts.length + '줄</summary><pre>' + cur.facts.map(function (f) { return '· ' + esc(f); }).join('\n') + '</pre></details>';
     return '<div class="jc-ai" data-ai-tab="' + tab + '" data-ai-season="' + season + '"><div class="top"><h3><i>✦</i>AI 인사이트 <small style="font-weight:400;color:' + T3 + '">' + season + '</small></h3>' +
-      '<form class="jc-ai-form"><input name="q" maxlength="200" placeholder="질문 입력 (비워 두면 기본 해설)" value="' + esc(state.aiInput || '') + '"><button class="go"' + (cur && cur.loading ? ' disabled' : '') + '>인사이트 생성</button></form></div>' +
+      // 질문 입력은 상단 검색창(search.js 드롭다운)이 맡음 → 여기엔 '인사이트 생성' 버튼만 (2026-12-21 타일에서 드롭다운으로 옮김)
+      '<button type="button" class="go" data-aigo' + (cur && cur.loading ? ' disabled' : '') + '>인사이트 생성</button></div>' +
       '<div class="jc-chips">' + (examples || []).map(function (x) { return '<button type="button" data-aiq="' + esc(x) + '">' + x + '</button>'; }).join('') + '</div>' + body + '</div>';
   }
   function askAI(tab, season, q) {
@@ -409,13 +410,6 @@ window.JejuCharts = (function () {
       }, function () { AI[k] = { error: msg }; redraw('ai'); });
     });
   }
-  document.addEventListener('submit', function (e) {
-    if (!e.target.classList.contains('jc-ai-form')) return;
-    e.preventDefault();
-    var box = e.target.closest('.jc-ai'); state.aiInput = e.target.q.value.trim();
-    askAI(box.dataset.aiTab, box.dataset.aiSeason, state.aiInput);
-  });
-  document.addEventListener('input', function (e) { if (e.target.closest && e.target.closest('.jc-ai-form')) state.aiInput = e.target.value; });
   // 근거 카드의 '그래프 보기' → 그 그래프 타일로 스크롤 + 잠깐 빛남 (분류·전체/내국인/외국인 버튼도 근거에 맞게 바꿈)
   var EV_FIND = { map: '어디서 제주로 오나', monthly: '달마다', dim: '이 계절엔 누가 오나', ind: '어디에 쓰나', cty: '어느 나라 관광객', wf: '실제로 늘었나' };
   document.addEventListener('click', function (e) {
@@ -426,15 +420,20 @@ window.JejuCharts = (function () {
     var tiles = [].slice.call(document.querySelectorAll('.tile'));
     var t = k === 'kpi' ? document.querySelector('.tile.kpi') : tiles.filter(function (x) { var h = x.querySelector('h2,h3,.head,.hd'); return (h ? h.textContent : x.textContent.slice(0, 80)).indexOf(EV_FIND[k]) >= 0; })[0];
     if (!t) return;
+    if (window.JejuSearch && JejuSearch.close) JejuSearch.close();   // 드롭다운을 닫고 그래프로
     t.scrollIntoView({ behavior: 'smooth', block: k === 'kpi' ? 'start' : 'center' });
     var fl = k === 'kpi' ? [].slice.call(document.querySelectorAll('.tile.kpi')) : [t];
     fl.forEach(function (x) { x.classList.remove('jc-flash'); void x.offsetWidth; x.classList.add('jc-flash'); });
     setTimeout(function () { fl.forEach(function (x) { x.classList.remove('jc-flash'); }); }, 1800);
   });
+  // 상단 검색창 글자 (드롭다운 모드) — 예시 질문을 누르면 검색창에도 그 질문을 채움
+  var searchInput = function () { return window.JejuSearch && JejuSearch.input ? JejuSearch.input() : null; };
   document.addEventListener('click', function (e) {
-    var b = e.target.closest('[data-aiq]'); if (!b) return;
-    var box = b.closest('.jc-ai'); state.aiInput = b.dataset.aiq;
-    askAI(box.dataset.aiTab, box.dataset.aiSeason, b.dataset.aiq);
+    var b = e.target.closest('[data-aiq]'), g = e.target.closest('[data-aigo]'); if (!b && !g) return;
+    var box = (b || g).closest('.jc-ai'), inp = searchInput(), q = b ? b.dataset.aiq : (inp ? inp.value.trim() : '');
+    if (b && inp) inp.value = q;
+    state.aiInput = q;
+    askAI(box.dataset.aiTab, box.dataset.aiSeason, q);
   });
 
   /* 비교 짝 (누게 오맨·뭐에 쓰젠 공통, 백엔드 season.py _pair 와 같은 규칙) — 2026-12-21
@@ -475,7 +474,7 @@ window.JejuCharts = (function () {
     esc: esc, n0: n0, pct: pct, pp: pp, nice: nice,
     legend: legend, how: how, chips: chips, table: table,
     state: state, live: live, redraw: redraw, lazy: lazy,
-    waterfall: waterfall, aiPanel: aiPanel, seasonBars: seasonBars,
+    waterfall: waterfall, aiPanel: aiPanel, askAI: askAI, seasonBars: seasonBars,
     fill: fill, FILL: DONUT_FILL, treemap: treemap,
     donut: donut, flowMap: flowMap, flag: flag
   };
