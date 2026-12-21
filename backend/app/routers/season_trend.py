@@ -92,8 +92,8 @@ def pick(season: str) -> list[str]:
 # 분석 기간 (대시보드 기간 달력). None = 기본 '최근 3년'
 # ---------------------------------------------------------------------------
 YM_PATTERN = r"^\d{4}-(0[1-9]|1[0-2])$"
-StartParam = Annotated[str | None, Query(pattern=YM_PATTERN, description="분석 기간 시작 연월 (계절 첫 달 3·6·9·12월). 비우면 최근 3년", examples=["2023-03"])]
-EndParam = Annotated[str | None, Query(pattern=YM_PATTERN, description="분석 기간 끝 연월 (계절 끝 달 2·5·8·11월). 비우면 최근 3년", examples=["2026-02"])]
+StartParam = Annotated[str | None, Query(pattern=YM_PATTERN, description="분석 기간 시작 연월 (아무 달이나). 비우면 최근 3년", examples=["2023-03"])]
+EndParam = Annotated[str | None, Query(pattern=YM_PATTERN, description="분석 기간 끝 연월 (아무 달이나). 비우면 최근 3년", examples=["2026-02"])]
 Period = tuple[str, str] | None
 
 
@@ -104,17 +104,20 @@ def period(start: str | None, end: str | None) -> Period:
         raise HTTPException(status_code=422, detail="start 와 end 를 함께 주세요.")
     if start > end:
         raise HTTPException(status_code=422, detail="start 가 end 보다 늦습니다.")
-    if int(start[5:]) not in (3, 6, 9, 12) or int(end[5:]) not in (2, 5, 8, 11):
-        raise HTTPException(status_code=422, detail="계절이 잘리지 않게 start 는 3·6·9·12월, end 는 2·5·8·11월로 주세요 (예: 2023-03 ~ 2026-02).")
+    # 2026-12-21 최글라라: 계절 단위·최소 1년 규칙을 없앰 → 고른 달 그대로 계산 (9월만 고르면 9월만)
     return (start, end)
 
 
+def in_p(ym: str, p: Period) -> bool:
+    """달(연월) 하나가 기간 안인지. 기간이 없으면 항상 True (기본 최근 3년은 recent_years 로 거름)."""
+    return p is None or p[0] <= ym <= p[1]
+
+
 def in_period(sy: int, s: str, p: Period) -> bool:
-    """계절 하나(석 달)가 기간 안에 온전히 드는지. 기간이 없으면 항상 True."""
+    """계절 하나(석 달) 중 한 달이라도 기간 안에 드는지. 계산은 기간 안의 달만 씀 (in_p 로 거른 행)."""
     if p is None:
         return True
-    ms = season_months(sy, s)
-    return p[0] <= ms[0] and ms[-1] <= p[1]
+    return any(p[0] <= m <= p[1] for m in season_months(sy, s))
 
 
 def recent_years(s: str, p: Period) -> list[int]:
@@ -142,21 +145,28 @@ def monthly_rows(conn) -> list[dict]:
     ).fetchall()
 
 
-def season_summary(rows: list[dict]) -> list[dict]:
-    """계절연도 × 계절 요약 (팀 공통 필드 이름)."""
+def _season_agg(rows: list[dict]) -> dict[tuple, dict]:
     agg: dict[tuple, dict] = {}
     for r in rows:
         y, m = int(r["year_month"][:4]), int(r["year_month"][5:])
         k = (season_year(y, m), season_of(m))
         o = agg.setdefault(k, {"v": 0, "f": 0, "d": 0, "n": 0})
         o["v"] += r["domestic_visitors"] + r["foreign_visitors"]; o["f"] += r["foreign_visitors"]; o["d"] += r["days_in_month"]; o["n"] += 1
+    return agg
+
+
+def season_summary(rows: list[dict], p: Period = None) -> list[dict]:
+    """계절연도 × 계절 요약 (팀 공통 필드 이름).
+    기간(p)을 주면 기간 안의 달만으로 계산 (is_partial = 기간 안에 석 달이 다 없음). 코로나 전 비교(vs_2019)만 기간 밖 자료를 씀."""
+    agg_all = _season_agg(rows)
+    agg = _season_agg([r for r in rows if in_p(r["year_month"], p)]) if p else agg_all
     full_years = {sy for sy in {k[0] for k in agg} if all(agg.get((sy, s), {}).get("n") == 3 for s in SEASONS)}
     out = []
     for (sy, s), o in sorted(agg.items(), key=lambda x: (x[0][0], SEASONS.index(x[0][1]))):
         if sy < 2018:
             continue
         per_day = o["v"] / o["d"]
-        prev, base = agg.get((sy - 1, s)), agg.get((base_sy(s), s))
+        prev, base = agg.get((sy - 1, s)), agg_all.get((base_sy(s), s))
         year_total = sum(agg[(sy, x)]["v"] for x in SEASONS) if sy in full_years else None
         out.append({
             "season_year": sy, "season": s, "per_day": round(per_day),
@@ -191,7 +201,7 @@ def season_weather(conn, p: Period = None) -> dict[str, dict]:
         {"end": END},
     ):
         y, m = int(r["ym"][:4]), int(r["ym"][5:])
-        if season_year(y, m) in recent_years(season_of(m), p):
+        if season_year(y, m) in recent_years(season_of(m), p) and in_p(r["ym"], p):
             for k, v in [("temp", r["t"]), ("rain", r["rn"]), ("rain_days", r["rd"])]:
                 wea[season_of(m)][k].append(float(v))
     return {s: {"temp": round(st.mean(d["temp"]), 1), "rain": round(st.mean(d["rain"])), "rain_days": round(st.mean(d["rain_days"]), 1)} for s, d in wea.items()}
@@ -213,7 +223,8 @@ def period_per_day(rows: list[dict]) -> dict[str, list[dict]]:
 # ---------------------------------------------------------------------------
 # 집계 (어디 가나)
 # ---------------------------------------------------------------------------
-def spot_agg(conn, region_name: str | None = None):
+def spot_agg(conn, region_name: str | None = None, p: Period = None):
+    """인기관광지 검색 (계절연도, 계절, 연령) → 관광지 → 검색 수. 기간(p)을 주면 기간 안의 달만."""
     rows = conn.execute(
         """SELECT p.year_month ym, d.year y, d.month m, p.age_group age, p.spot_name name, p.region_name region, p.search_count n
            FROM popular_spot_monthly p JOIN dim_month d USING (year_month)
@@ -224,10 +235,12 @@ def spot_agg(conn, region_name: str | None = None):
     months: dict[tuple, set] = defaultdict(set)
     region_of: dict[str, str] = {}
     for r in rows:
+        region_of[r["name"]] = r["region"] or "-"
+        if not in_p(r["ym"], p):
+            continue
         sy, s = season_year(r["y"], r["m"]), season_of(r["m"])
         agg[(sy, s, r["age"])][r["name"]] += r["n"]
         months[(sy, s)].add(r["ym"])
-        region_of[r["name"]] = r["region"] or "-"
     return agg, months, region_of
 
 
@@ -240,12 +253,19 @@ def recent_sum(agg, s: str, age: str = "전체", p: Period = None) -> dict[str, 
 
 
 def span_years(months: dict, s: str, p: Period) -> list[int]:
-    """기간 안에서 석 달이 다 있는 그 계절의 계절연도 (어디 가나 '기간 첫해 → 마지막 해' 비교용, 2026-12-17 최글라라)."""
+    """기간 안에서 석 달이 다 있는 그 계절의 계절연도 (어디 가나 '기간 첫해 → 마지막 해' 비교용, 2026-12-17 최글라라).
+    months 는 기간으로 거른 자료의 (계절연도, 계절) → 달 집합."""
     return [sy for sy in recent_years(s, p) if len(months.get((sy, s), ())) == 3]
 
 
+def use_years(months: dict, s: str, p: Period) -> list[int]:
+    """평균·Top 에 쓸 계절연도: 석 달이 다 있는 해, 없으면(짧은 기간) 기간 안에 자료가 있는 해 (2026-12-21)."""
+    return span_years(months, s, p) or [sy for sy in recent_years(s, p) if months.get((sy, s))]
+
+
 def where_data(conn, seasons: list[str], p: Period = None) -> dict[str, Any]:
-    agg, months, region_of = spot_agg(conn)
+    agg, months, region_of = spot_agg(conn, p=p)
+    agg0 = spot_agg(conn)[0] if p else agg   # 코로나 전 비교(pre)용: 기간 밖 자료
     kinds = {n: kind_of(n) for n in region_of}
     W: dict[str, Any] = {"kinds": KINDS}
     W["top"] = {s: [{"name": n, "n": round(v), "region": region_of[n], "kind": kinds[n]}
@@ -281,15 +301,15 @@ def where_data(conn, seasons: list[str], p: Period = None) -> dict[str, Any]:
             hist[sy] = {n: i + 1 for i, n in enumerate(order)}
         W["rank_hist"][s] = {x["name"]: {str(sy): h.get(x["name"]) for sy, h in hist.items()} for x in W["top"][s]}
 
-    def region_share(s, years):
+    def region_share(s, years, src=agg):
         t: dict[str, float] = defaultdict(float)
         for sy in years:
-            for n, v in agg[(sy, s, "전체")].items():
+            for n, v in src[(sy, s, "전체")].items():
                 t[region_of[n]] += v
         tot = sum(t.values())
         return {k: round(100 * v / tot, 1) for k, v in t.items()} if tot else {}
 
-    W["region"] = {s: {"recent": region_share(s, recent_years(s, p)), "pre": region_share(s, [base_sy(s)])} for s in seasons}
+    W["region"] = {s: {"recent": region_share(s, recent_years(s, p)), "pre": region_share(s, [base_sy(s)], agg0)} for s in seasons}
     # 코로나 전 대신 '기간 첫해 → 마지막 해'로 비교하는 화면용 (span = 기간 안에 석 달이 다 있는 계절연도)
     W["span"] = {s: span_years(months, s, p) for s in SEASONS}
     for s in seasons:
@@ -363,7 +383,7 @@ class RegionResponse(BaseModel):
 @router.get("/summary", response_model=list[SeasonRow], summary="계절연도 × 계절 요약 (1일 평균·비중·전년/코로나 전 대비, vs_2019_pct 의 겨울은 2018 겨울 기준)")
 def summary(conn: Conn, season: SeasonParam = "전체", start: StartParam = None, end: EndParam = None):
     p = period(start, end)
-    return [r for r in season_summary(monthly_rows(conn))
+    return [r for r in season_summary(monthly_rows(conn), p)
             if (season == "전체" or r["season"] == season) and in_period(r["season_year"], r["season"], p)]
 
 
@@ -381,7 +401,7 @@ def when(conn: Conn, season: SeasonParam = "전체", start: StartParam = None, e
     wk, wea, per = weekday_index(conn, p), season_weather(conn, p), period_per_day(rows)
     return {
         "season": season,
-        "summary": [r for r in season_summary(rows) if r["season"] in ss],
+        "summary": [r for r in season_summary(rows, p) if r["season"] in ss and in_period(r["season_year"], r["season"], p)],
         "monthly": [{"ym": r["year_month"], "dom": r["domestic_visitors"], "fgn": r["foreign_visitors"], "days": r["days_in_month"]} for r in rows],
         "weekday": {s: wk[s] for s in ss if s in wk},
         "weather": {s: wea[s] for s in ss if s in wea},
@@ -415,14 +435,15 @@ def region(
     ).fetchone()
     if info is None:
         raise HTTPException(status_code=404, detail=f"'{region_name}' 은(는) 제주 읍면동 43곳에 없습니다.")
-    agg, _, region_of = spot_agg(conn)
+    agg, _, region_of = spot_agg(conn, p=p)
+    agg0 = spot_agg(conn)[0] if p else agg   # 코로나 전 비교용
     ss = pick(season)
 
-    def total(years, only_region):  # years: 계절 → 계절연도 목록
+    def total(years, only_region, src=agg):  # years: 계절 → 계절연도 목록
         t: dict[str, float] = defaultdict(float)
         for s in ss:
             for sy in years(s):
-                for n, v in agg[(sy, s, "전체")].items():
+                for n, v in src[(sy, s, "전체")].items():
                     if not only_region or region_of[n] == region_name:
                         t[n] += v
         return t
@@ -430,7 +451,7 @@ def region(
     recent = lambda s: recent_years(s, p)  # noqa: E731
     base = lambda s: [base_sy(s)]  # noqa: E731
     rec_all, rec_reg = total(recent, False), total(recent, True)
-    pre_all, pre_reg = total(base, False), total(base, True)
+    pre_all, pre_reg = total(base, False, agg0), total(base, True, agg0)
     share = lambda part, whole: round(100 * sum(part.values()) / sum(whole.values()), 1) if sum(whole.values()) else None  # noqa: E731
     spots = sorted(rec_reg.items(), key=lambda x: -x[1])
     ks: dict[str, float] = defaultdict(float)
@@ -536,8 +557,9 @@ def recovery(conn: Conn, season: SeasonParam = "전체", visitor_type: VisitorPa
              start: StartParam = None, end: EndParam = None) -> dict[str, Any]:
     p = period(start, end)
     rows = monthly_rows(conn)
-    sea = season_totals(rows, visitor_type)
-    pdv = lambda k: sea[k]["v"] / sea[k]["d"]  # noqa: E731
+    sea0 = season_totals(rows, visitor_type)   # 코로나 전 기준용 (기간 밖)
+    sea = season_totals([r for r in rows if in_p(r["year_month"], p)], visitor_type) if p else sea0   # 기간 안의 달만
+    pdv = lambda k: (sea[k] if k in sea else sea0[k])["v"] / (sea[k] if k in sea else sea0[k])["d"]  # noqa: E731
     out = []
     for s in pick(season):
         keys = sorted(k for k in sea if k[1] == s and k[0] >= 2018 and in_period(k[0], s, p))
@@ -566,14 +588,15 @@ def region_change(conn: Conn, season: SeasonParam = "전체", limit: Annotated[i
                   start: StartParam = None, end: EndParam = None,
                   compare: Annotated[Literal["코로나 전", "기간 처음"], Query(description="코로나 전 = 2019(겨울 2018) → 기간 평균, 기간 처음 = 기간 첫해 → 마지막 해")] = "코로나 전") -> dict[str, Any]:
     p = period(start, end)
-    agg, months, region_of = spot_agg(conn)
+    agg, months, region_of = spot_agg(conn, p=p)
+    agg0 = spot_agg(conn)[0] if p else agg   # 코로나 전 비교용
     ss = pick(season)
 
-    def share(years):  # years: 계절 → 계절연도 목록
+    def share(years, src=agg):  # years: 계절 → 계절연도 목록
         t: dict[str, float] = defaultdict(float)
         for s in ss:
             for y in years(s):
-                for n, v in agg[(y, s, "전체")].items():
+                for n, v in src[(y, s, "전체")].items():
                     if region_of[n] != "-":
                         t[region_of[n]] += v
         tot = sum(t.values())
@@ -586,7 +609,7 @@ def region_change(conn: Conn, season: SeasonParam = "전체", limit: Annotated[i
         b, r = share(lambda s: span[s][:1]), share(lambda s: span[s][-1:])
     else:
         span = None
-        b, r = share(lambda s: [base_sy(s)]), share(lambda s: recent_years(s, p))
+        b, r = share(lambda s: [base_sy(s)], agg0), share(lambda s: recent_years(s, p))
     items = sorted(({"region_name": k, "share_pct": round(r.get(k, 0), 1), "base_share_pct": round(b.get(k, 0), 1),
                      "change_pp": round(r.get(k, 0) - b.get(k, 0), 1)} for k in set(b) | set(r)), key=lambda x: -x["change_pp"])
     top3 = lambda d: round(sum(sorted(d.values(), reverse=True)[:3]), 1)  # noqa: E731
@@ -609,7 +632,8 @@ def region_change(conn: Conn, season: SeasonParam = "전체", limit: Annotated[i
 def spots(conn: Conn, season: SeasonParam = "전체", age_group: AgeParam = "전체",
           limit: Annotated[int, Query(ge=1, le=30)] = 10, start: StartParam = None, end: EndParam = None) -> dict[str, Any]:
     p = period(start, end)
-    agg, _, region_of = spot_agg(conn)
+    agg, _, region_of = spot_agg(conn, p=p)
+    agg0 = spot_agg(conn)[0] if p else agg   # 코로나 전 순위용
     allt: dict[str, float] = defaultdict(float)
     for s in SEASONS:
         for n, v in recent_sum(agg, s, age_group, p).items():
@@ -620,7 +644,7 @@ def spots(conn: Conn, season: SeasonParam = "전체", age_group: AgeParam = "전
     for s in pick(season):
         rs = recent_sum(agg, s, age_group, p)
         ts = sum(rs.get(n, 0) for n in top60)
-        o19 = sorted(agg[(base_sy(s), s, age_group)].items(), key=lambda x: -x[1])
+        o19 = sorted(agg0[(base_sy(s), s, age_group)].items(), key=lambda x: -x[1])
         r19 = {n: i + 1 for i, (n, _) in enumerate(o19)}
 
         def row(n, v):
@@ -684,7 +708,7 @@ def attractions(conn: Conn, season: SeasonParam = "전체", visitor_type: Visito
     agg: dict[tuple, dict[str, float]] = defaultdict(lambda: defaultdict(float))
     months: dict[tuple, set] = defaultdict(set)
     for r in attraction_rows(conn):
-        if r["vt"] != visitor_type:
+        if r["vt"] != visitor_type or not in_p(r["ym"], p):
             continue
         y, m = int(r["ym"][:4]), int(r["ym"][5:])
         k = (season_year(y, m), season_of(m))
@@ -692,16 +716,18 @@ def attractions(conn: Conn, season: SeasonParam = "전체", visitor_type: Visito
         months[k].add(r["ym"])
     res, find = {}, attraction_xy(conn)
     for s in pick(season):
-        ys = [sy for sy in recent_years(s, p) if len(months.get((sy, s), ())) == 3]
+        ys = span_years(months, s, p)          # 첫해 → 마지막 해 비교: 석 달이 다 있는 해만
+        uy = use_years(months, s, p)           # 평균 Top: 없으면 기간 안 일부 달로
         avg: dict[str, float] = defaultdict(float)
-        for sy in ys:
+        for sy in uy:
             for n, v in agg[(sy, s)].items():
-                avg[n] += v / len(ys)
+                avg[n] += v / len(uy)
         a, b = (agg[(ys[0], s)], agg[(ys[-1], s)]) if ys else ({}, {})
         both = [n for n in b if a.get(n)]
         items = [{"name": n, "first": round(a[n]), "last": round(b[n]), "change_pct": pct(b[n], a[n])} for n in both]
         res[s] = {
-            "span": [ys[0], ys[-1]] if ys else None,
+            # 석 달이 다 찬 해가 없으면(짧은 기간) 일부 달만 있는 마지막 해 하나 → 첫해·마지막 해 비교 없음
+            "span": [ys[0], ys[-1]] if ys else ([uy[-1], uy[-1]] if uy else None),
             "yearly": [{"season_year": sy, "visitors": round(sum(agg[(sy, s)].values())), "n_places": len(agg[(sy, s)]),
                         "months": len(months[(sy, s)]), "is_covid": period_of(sy, s) == "코로나"}
                        for sy in range(2017, 2027) if (sy, s) in agg],
@@ -741,16 +767,18 @@ def card_region(conn: Conn, season: SeasonParam = "전체", consumer_type: Consu
     ind: dict[tuple, dict[str, float]] = defaultdict(lambda: defaultdict(float))   # (계절연도, 계절, 읍면동) → 업종 → 원
     months: dict[tuple, set] = defaultdict(set)
     for r in card_rows(conn, consumer_type):
+        if not in_p(r["ym"], p):
+            continue
         y, m = int(r["ym"][:4]), int(r["ym"][5:])
         k = (season_year(y, m), season_of(m))
         agg[k][r["rg"]] += r["krw"]
         ind[k + (r["rg"],)][r["ind"]] += r["krw"]
         months[k].add(r["ym"])
-    sagg, _, region_of = spot_agg(conn)
+    sagg, _, region_of = spot_agg(conn, p=p)
     eok = lambda v: round(v / 1e8, 1)  # noqa: E731
     res = {}
     for s in pick(season):
-        ys = [sy for sy in recent_years(s, p) if len(months.get((sy, s), ())) == 3]
+        ys = use_years(months, s, p)   # 석 달이 다 있는 해, 없으면 기간 안 일부 달
         avg: dict[str, float] = defaultdict(float)
         iavg: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
         srch: dict[str, float] = defaultdict(float)
@@ -773,7 +801,7 @@ def card_region(conn: Conn, season: SeasonParam = "전체", consumer_type: Consu
                             "gap": (srank[rg] - (i + 1)) if rg in srank else None, "is_airport": rg in AIRPORT})
         a, b = (agg[(ys[0], s)], agg[(ys[-1], s)]) if ys else ({}, {})
         chg = [{"region_name": rg, "first_eok": eok(a[rg]), "last_eok": eok(b[rg]), "change_pct": pct(b[rg], a[rg]), "is_airport": rg in AIRPORT}
-               for rg in b if a.get(rg)] if len(ys) > 1 else []
+               for rg in b if a.get(rg)] if len(ys) > 1 and len(months[(ys[0], s)]) == len(months[(ys[-1], s)]) else []
         big = [x for x in chg if x["first_eok"] >= 10]   # 첫해 계절 매출 10억 원 이상만 (작은 동네의 큰 % 방지)
         itot: dict[str, float] = defaultdict(float)
         for rg in iavg:
@@ -786,7 +814,7 @@ def card_region(conn: Conn, season: SeasonParam = "전체", consumer_type: Consu
             "regions": regions,
             "rising": sorted(big, key=lambda x: -(x["change_pct"] or 0))[:limit],
             "falling": sorted(big, key=lambda x: x["change_pct"] or 0)[:limit],
-            "total_change_pct": pct(sum(b.values()), sum(a.values())) if len(ys) > 1 else None,
+            "total_change_pct": pct(sum(b.values()), sum(a.values())) if len(ys) > 1 and len(months[(ys[0], s)]) == len(months[(ys[-1], s)]) else None,
             "industries": [{"industry": i, "share_pct": round(100 * v / tot, 1)} for i, v in sorted(itot.items(), key=lambda x: -x[1])] if tot else [],
             "yearly": [{"season_year": sy, "sales_eok": eok(sum(agg[(sy, s)].values())), "months": len(months[(sy, s)]),
                         "is_covid": period_of(sy, s) == "코로나"} for sy in range(2019, 2027) if (sy, s) in agg],
@@ -921,11 +949,13 @@ def _when_facts(conn, s: str, start: str | None, end: str | None) -> tuple[list[
     p = period(start, end)
     rows = monthly_rows(conn)
     # 2026-12-21 최글라라: 고른 기간 안의 계절연도만 (기간 밖 해로 대신하지 않음 · 진행 중인 계절은 '(일부)'로 표시)
-    summ = [r for r in season_summary(rows) if r["season"] == s]
+    summ = [r for r in season_summary(rows, p) if r["season"] == s]   # 기간 안의 달만으로 계산
     yrs = recent_years(s, p)
-    rec = [r for r in summ if r["season_year"] in yrs] or summ[-1:]
+    rec = [r for r in summ if r["season_year"] in yrs]
+    if not rec:
+        return [f"{s}: 고른 기간 안에 {s} 자료가 없음 (다른 계절을 고르거나 기간을 넓혀야 함)"], {}
     a, b = rec[0], rec[-1]
-    lab = lambda r: f"{r['season_year']}{' (일부 달만)' if r['is_partial'] else ''}"  # noqa: E731
+    lab = lambda r: f"{r['season_year']}{' (기간 안 일부 달만)' if r['is_partial'] else ''}"  # noqa: E731
     if a is b:
         f = [f"{s} 하루 평균 입도객: {lab(b)} {b['per_day']:,}명 · 기간 안에 이 계절이 한 해뿐이라 증감 비교 없음, 외국인 비중 {b['foreign_pct']}%"]
     else:
@@ -936,13 +966,13 @@ def _when_facts(conn, s: str, start: str | None, end: str | None) -> tuple[list[
         f.append(f"1년(계절연도) 중 {s} 비중: {a['season_year']} {a['share_pct']}% → {b['season_year']} {b['share_pct']}%")
     per = {x["period"]: x["per_day"] for x in period_per_day(rows)[s]}
     f.append(f"{s} 하루 평균 시기별: 코로나 전 {per['코로나 전']:,} → 코로나 {per['코로나']:,} → 회복기 {per['회복기']:,}명")
-    rv = recovery(conn, season=s, visitor_type="전체", start=start, end=end)["seasons"][0]
+    rv = recovery(conn, season=s, visitor_type="전체", start=start, end=end)["seasons"][0]   # 기간 안 자료가 있으니 404 없음
     f.append(f"{rv['latest_season_year']} {s} 회복률(코로나 전 {rv['base_season_year']} {s} = 100): {rv['recovery_pct']}%")
     # 계절 안 달별 하루 평균 (분석 기간 안 계절연도)
     ms = defaultdict(list)
     for r in rows:
         y, m = int(r["year_month"][:4]), int(r["year_month"][5:])
-        if season_of(m) == s and season_year(y, m) in [x["season_year"] for x in rec]:
+        if season_of(m) == s and season_year(y, m) in [x["season_year"] for x in rec] and in_p(r["year_month"], p):
             ms[m].append((r["domestic_visitors"] + r["foreign_visitors"]) / r["days_in_month"])
     if ms:
         f.append(f"{s} 달별 하루 평균: " + ", ".join(f"{m}월 {round(st.mean(v)):,}명" for m, v in ms.items()))
@@ -957,10 +987,9 @@ def _when_facts(conn, s: str, start: str | None, end: str | None) -> tuple[list[
     w = season_weather(conn, p).get(s)
     if w:
         f.append(f"{s} 평균기온 {w['temp']}℃, 월 강수량 {w['rain']}mm, 비 온 날 월 {w['rain_days']}일")
-    # 비수기 깊이는 달력 연도 단위 → 6월이 기간 안에 드는 해만 (기간과 대부분 겹치는 해)
-    cy = [y for y in range(2018, 2027) if (p or ("2023-03", "2026-02"))[0] <= f"{y}-06" <= (p or ("2023-03", "2026-02"))[1]] or [2026]
-    y0, y1 = cy[0], cy[-1]
-    op = offpeak(conn, visitor_type="전체", start_year=y0, end_year=y1)
+    # 비수기 깊이는 달력 연도 단위 → 6월이 기간 안에 드는 해만 (기간과 대부분 겹치는 해). 기간이 짧아 그런 해가 없으면 생략
+    cy = [y for y in range(2018, 2027) if (p or ("2023-03", "2026-02"))[0] <= f"{y}-06" <= (p or ("2023-03", "2026-02"))[1]]
+    op = offpeak(conn, visitor_type="전체", start_year=cy[0], end_year=cy[-1]) if cy else {"years": []}
     oy = [x for x in op["years"] if not x["is_partial"]] or op["years"]
     if len(oy) > 1:
         f.append(f"1년 중 가장 붐비는 달 ÷ 가장 한산한 달(비수기 깊이): {oy[0]['year']} {oy[0]['peak_low_ratio']}배 → {oy[-1]['year']} {oy[-1]['peak_low_ratio']}배")
@@ -1020,7 +1049,7 @@ def season_insight(conn, tab: str, season: str, question: str | None, start: str
         raise HTTPException(422, "season 은 봄·여름·가을·겨울·전체 (또는 spring·summer·autumn·winter) 중 하나로 주세요.")
     p = period(start, end)
     q = (question or "").strip()
-    facts: list[str] = [f"분석 기간: {'최근 3년' if p is None else f'{p[0]} ~ {p[1]}'}(계절연도 {recent_label(p)[0]}~{recent_label(p)[1]}), 계절은 3개월 단위(겨울 = 12월이 속한 해, 2024 겨울 = 2024.12~2025.02), "
+    facts: list[str] = [f"분석 기간: {'최근 3년' if p is None else f'{p[0]} ~ {p[1]}'}(계절연도 {recent_label(p)[0]}~{recent_label(p)[1]}), 계절은 3개월 단위(겨울 = 12월이 속한 해, 2024 겨울 = 2024.12~2025.02)이고 기간 밖 달은 계산에 넣지 않음, "
                         f"코로나 = 2020-02~2022-12"]
     data: dict[str, Any] = {}
     if s0 != "전체":   # 한 계절: 화면과 같은 집계값을 넉넉히
@@ -1028,15 +1057,19 @@ def season_insight(conn, tab: str, season: str, question: str | None, start: str
         facts += f
     elif tab == "when":   # 4계절 한눈에: 계절마다 한 줄
         rows = monthly_rows(conn)
-        summ = season_summary(rows)
+        summ = season_summary(rows, p)   # 기간 안의 달만
         per = period_per_day(rows)
         for s in SEASONS:
-            full = [r for r in summ if r["season"] == s and not r["is_partial"]]
-            last = full[-1]
-            rec = [r["per_day"] for r in full if r["season_year"] in recent_years(s, p)] or [last["per_day"]]
+            rs = [r for r in summ if r["season"] == s and r["season_year"] in recent_years(s, p)]
+            if not rs:
+                facts.append(f"{s}: 고른 기간 안에 자료 없음")
+                continue
+            last = rs[-1]
             pp_ = {x["period"]: x["per_day"] for x in per[s]}
-            facts.append(f"{s}: 분석 기간 1일 평균 {round(st.mean(rec)):,}명, {last['season_year']} {s} {last['per_day']:,}명 (전년 대비 {last['vs_prev_pct']:+.1f}%, 2019 대비 {last['vs_2019_pct']:+.1f}%), "
-                         f"외국인 비중 {last['foreign_pct']}%, 코로나 전 {pp_['코로나 전']:,} → 코로나 {pp_['코로나']:,} → 회복기 {pp_['회복기']:,}명/일")
+            cmp_ = ", ".join(x for x in [f"전년 대비 {last['vs_prev_pct']:+.1f}%" if last["vs_prev_pct"] is not None else "",
+                                         f"2019 대비 {last['vs_2019_pct']:+.1f}%" if last["vs_2019_pct"] is not None else ""] if x)
+            facts.append(f"{s}: 분석 기간 1일 평균 {round(st.mean(r['per_day'] for r in rs)):,}명, {last['season_year']} {s}{' (기간 안 일부 달만)' if last['is_partial'] else ''} {last['per_day']:,}명"
+                         + (f" ({cmp_})" if cmp_ else "") + f", 외국인 비중 {last['foreign_pct']}%, 코로나 전 {pp_['코로나 전']:,} → 코로나 {pp_['코로나']:,} → 회복기 {pp_['회복기']:,}명/일")
             data[s] = {"last": last, "periods": per[s]}
     else:
         W = where_data(conn, SEASONS, p)

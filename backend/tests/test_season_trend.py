@@ -205,13 +205,12 @@ def test_q12_weather_kind():
 # ---------------------------------------------------------------------------
 # 분석 기간 (start·end, 대시보드 기간 달력)
 # ---------------------------------------------------------------------------
+# 2026-12-21: 계절 단위·최소 1년 규칙을 없애 아무 달이나 됨 (하나만 주거나 거꾸로 준 것만 막음)
 @pytest.mark.parametrize("params", [
-    {"start": "2023-04", "end": "2026-02"},   # 계절 중간에서 시작
-    {"start": "2023-03", "end": "2026-01"},   # 계절 중간에서 끝
     {"start": "2025-03"},                     # 하나만
     {"start": "2025-03", "end": "2024-02"},   # 거꾸로
 ])
-def test_period_must_be_whole_seasons(params):
+def test_period_bad(params):
     for url in ["/api/season/when", "/api/season/where", "/api/season/recovery", "/api/season/spots", "/api/season/region-change", "/api/season/weather-impact"]:
         assert client.get(url, params=params).status_code == 422
 
@@ -261,7 +260,32 @@ def test_one_year_period_stays_inside_period():
     assert "2025" in head and "2024" not in head and "한 해뿐" in head
     # 진행 중인 가을(2026 9~10월)은 '일부 달만'으로 표시하고 기간 밖 2025 가을로 대신하지 않음
     fa = next(f for f in get("/api/season/insight/when", season="가을", preview="true", **P)["facts"] if f.startswith("가을 하루 평균 입도객"))
-    assert "2026 (일부 달만)" in fa and "2025" not in fa
+    assert "2026 (기간 안 일부 달만)" in fa and "2025" not in fa
     # 비수기 깊이도 기간과 겹치는 달력 연도(2026)만
     off = [f for f in facts if f.startswith("1년 중 가장 붐비는 달")]
     assert off and "2019" not in off[0] and "2025" not in off[0]
+
+
+def test_one_month_period_uses_only_that_month():
+    # 2026-12-21 최글라라: 9월만 고르면 9월만 계산 (계절 단위·최소 1년으로 늘리지 않음)
+    P = dict(start="2026-09", end="2026-09")
+    w = get("/api/season/when", **P)
+    assert w["recent"] == [2026, 2026]
+    assert [(r["season_year"], r["season"]) for r in w["summary"]] == [(2026, "가을")]
+    g = w["summary"][0]
+    sep = next(r for r in w["monthly"] if r["ym"] == "2026-09")
+    assert g["per_day"] == round((sep["dom"] + sep["fgn"]) / sep["days"]) and g["is_partial"]
+    # 요일 지수는 9월 날만 → 가을만 있음
+    assert set(w["weekday"]) == {"가을"}
+    # 검색·카드·입장객도 9월만 (기간 밖 해 X)
+    wh = get("/api/season/where", **P)
+    assert wh["top"]["가을"] and not wh["top"]["겨울"]
+    assert wh["span"]["가을"] == []   # 석 달이 다 있는 가을이 없음 → 첫해·마지막 해 비교 없음
+    cr = get("/api/season/card-region", season="가을", **P)["seasons"]["가을"]
+    assert all(y["season_year"] == 2026 for y in cr["yearly"]) and cr["total_change_pct"] is None
+    # 질문용 숫자: 기간 안에 없는 겨울은 '자료 없음', 가을은 9월만
+    fw = get("/api/season/insight/when", season="겨울", preview="true", **P)["facts"]
+    assert any("자료가 없음" in f for f in fw) and not any("2025" in f for f in fw[1:])
+    fa = get("/api/season/insight/when", season="가을", preview="true", **P)["facts"]
+    assert any("9월" in f and "10월" not in f for f in fa if f.startswith("가을 달별"))
+    assert not any(f.startswith("1년 중 가장 붐비는 달") for f in fa)   # 1년이 안 되는 기간 → 비수기 깊이 생략

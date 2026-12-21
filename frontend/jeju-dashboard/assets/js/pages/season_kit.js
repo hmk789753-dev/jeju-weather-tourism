@@ -43,11 +43,22 @@ window.SK = (function () {
   /* ── 데이터: 기관 질문 API (필터 조합마다) ── */
   const QD = {};
   let SRC = 'api';
+  /* 2026-12-21 최글라라: 기간 = 고른 날짜의 달 그대로 (9월만 고르면 9월만)
+     · 공용 기간 달력(period.js)은 계절 단위·최소 1년으로 늘려 JejuPeriod.range 에 담음 → 팀 API(누게 오맨·뭐에 쓰젠)는 그대로 그걸 씀
+     · 내 화면(언제 왐서·어디 감나)의 /api/season/* 호출에만 고른 달(JejuPeriod.picked)을 직접 붙임 (api.js 는 직접 준 start·end 를 건드리지 않음) */
+  const PK = (() => { const J = window.JejuPeriod; return J && J.picked ? { start: J.picked.a.slice(0, 7), end: J.picked.b.slice(0, 7) } : null; })();
+  const withPK = (p, o = {}) => {
+    if (!PK || !/^\/api\/season\//.test(p)) return o;
+    const x = Object.assign({}, o);
+    if (p === '/api/season/offpeak') { if (x.start_year == null) { x.start_year = +PK.start.slice(0, 4); x.end_year = +PK.end.slice(0, 4); } }
+    else if (x.start == null && x.end == null) { x.start = PK.start; x.end = PK.end; }
+    return x;
+  };
   const qkey = (p, o) => p + '?' + Object.keys(o).sort().map(k => `${k}=${o[k]}`).join('&');
   function qget(p, o) {
     const k = qkey(p, o);
     if (QD[k]) return Promise.resolve(QD[k]);
-    return JejuAPI.get(p, o).then(j => (QD[k] = j), () => {
+    return JejuAPI.get(p, withPK(p, o)).then(j => (QD[k] = j), () => {
       const v = (window.SD3 || {})[k];
       if (v) { SRC = 'file'; QD[k] = v; }
       return v || null;
@@ -60,7 +71,7 @@ window.SK = (function () {
   function base() {
     if (baseP) return baseP;
     const off = window.SD;
-    baseP = Promise.all([JejuAPI.get('/api/season/when'), JejuAPI.get('/api/season/where')]).then(([w, h]) => {
+    baseP = Promise.all([JejuAPI.get('/api/season/when', withPK('/api/season/when')), JejuAPI.get('/api/season/where', withPK('/api/season/where'))]).then(([w, h]) => {
       const where = Object.assign({}, h); delete where.season; delete where.recent;
       // 해안선은 DB 에 없는 지도 모양 → jeju_coast.js (없으면 로컬 season_sd.js)
       const C = window.JEJU_COAST || (off && off.where) || {};
@@ -72,27 +83,25 @@ window.SK = (function () {
   function prep(D, src) {
     if (src === 'file') SRC = 'file';
     const R0 = D.meta.recent[0], R1 = D.meta.recent[1];
-    const MON = D.monthly.map(r => { const y = +r.ym.slice(0, 4), m = +r.ym.slice(5); return Object.assign({}, r, { y, m, sy: m <= 2 ? y - 1 : y, s: seasonOf(m), pd: (r.dom + r.fgn) / r.days }); });
+    // 2026-12-21 최글라라: 고른 기간 안의 달만 씀 (계절 단위·최소 1년으로 늘리지 않음 → 9월만 고르면 9월만)
+    const P = PK || (window.JejuPeriod && (JejuPeriod.range || JejuPeriod.DEFAULT)) || { start: '2023-03', end: '2026-02' };
+    const inYm = ymv => ymv >= P.start && ymv <= P.end;
+    const MON = D.monthly.filter(r => inYm(r.ym)).map(r => { const y = +r.ym.slice(0, 4), m = +r.ym.slice(5); return Object.assign({}, r, { y, m, sy: m <= 2 ? y - 1 : y, s: seasonOf(m), pd: (r.dom + r.fgn) / r.days }); });
     const SEA = {};
     MON.forEach(r => { const k = r.sy + r.s; const o = SEA[k] || (SEA[k] = { sy: r.sy, s: r.s, v: 0, f: 0, d: 0, n: 0 }); o.v += r.dom + r.fgn; o.f += r.fgn; o.d += r.days; o.n++; });
     Object.values(SEA).forEach(o => { o.pd = o.v / o.d; o.fp = 100 * o.f / o.v; o.full = o.n === 3; });
     const G = (sy, s) => SEA[sy + s];
     const full = (sy, s) => !!(G(sy, s) && G(sy, s).full);
-    const lastFull = s => Math.max(...YEARS.filter(y => full(y, s)));
+    const lastFull = s => { const ys = YEARS.filter(y => full(y, s)); return ys.length ? ys[ys.length - 1] : null; };
     const share = (sy, s) => { if (!SS.every(k => full(sy, k))) return null; const t = SS.reduce((a, k) => a + G(sy, k).v, 0); return 100 * G(sy, s).v / t; };
     const avgPd = (s, y0, y1) => { const xs = YEARS.filter(y => y >= y0 && y <= y1 && full(y, s)).map(y => G(y, s)); return xs.length ? xs.reduce((a, o) => a + o.v, 0) / xs.reduce((a, o) => a + o.d, 0) : null; };
     // VY = 화면 그래프의 연도 축: 상단 기간 달력의 기간(계절연도 R0~R1)만 (2026-12-17, 달력 반영)
     const VY = YEARS.filter(y => y >= R0 && y <= R1);
-    // 그 계절(석 달)이 고른 계산 기간 안에 모두 들어가는지 (예: 2019.06~2021.08 이면 2021 겨울은 밖)
-    const P = (window.JejuPeriod && (JejuPeriod.range || JejuPeriod.DEFAULT)) || { start: '2023-03', end: '2026-02' };
-    const SM = { 봄: [3, 5], 여름: [6, 8], 가을: [9, 11], 겨울: [12, 14] };
-    const ymOf = (y, m) => (m > 12 ? `${y + 1}-${String(m - 12).padStart(2, '0')}` : `${y}-${String(m).padStart(2, '0')}`);
-    const inP = (y, s) => ymOf(y, SM[s][0]) >= P.start && ymOf(y, SM[s][1]) <= P.end;
-    // 2026-12-21 최글라라: 고른 기간 기준 — 달(ym)이 기간 안인지 · 그 계절이 기간 안에 있고 자료도 있는지(진행 중인 계절 포함)
-    const inYm = ymv => ymv >= P.start && ymv <= P.end;
-    const has = (y, s) => inP(y, s) && !!G(y, s);
-    // 계절 s 의 그해 자료가 있는 달 ('9~10월') — 석 달이 다 있으면 ''
-    const part = (y, s) => { const ms = MON.filter(r => r.sy === y && r.s === s).map(r => r.m); return ms.length && ms.length < 3 ? `${ms[0]}~${ms[ms.length - 1]}월` : ''; };
+    // 계절(sy, s)에 기간 안 자료가 한 달이라도 있는지 (MON 이 이미 기간 안 달만 → full = 기간 안에 석 달이 다 있음)
+    const has = (y, s) => !!G(y, s);
+    const inP = has;
+    // 계절 s 의 그해 기간 안 달 ('9월', '9~10월') — 석 달이 다 있으면 ''
+    const part = (y, s) => { const ms = MON.filter(r => r.sy === y && r.s === s).map(r => r.m); return ms.length && ms.length < 3 ? (ms.length === 1 ? `${ms[0]}월` : `${ms[0]}~${ms[ms.length - 1]}월`) : ''; };
     // 기간 창 = 계절마다 기간 안 마지막 해 (4계절이 같은 계절연도에 다 들지 않는 기간, 예: 2025.12~2026.11)
     const winY = s => { const ys = YEARS.filter(y => has(y, s)); return ys.length ? ys[ys.length - 1] : null; };
     const shareW = s => { if (!SS.every(k => winY(k) != null)) return null; const t = SS.reduce((a, k) => a + G(winY(k), k).v, 0); return 100 * G(winY(s), s).v / t; };
@@ -102,7 +111,9 @@ window.SK = (function () {
 
   /* ── 분석 기간 (상단 기간 달력 period.js → /api/season/when 의 recent = [첫 계절연도, 끝 계절연도]) ──
      회의(2026-12) 결정: 코로나 전 비교 대신 '기간 첫해 → 마지막 해' 비교. 코로나는 추이 그래프의 '코로나로 감소' 띠로만 표시 */
-  const ptxt = M => (window.JejuPeriod && JejuPeriod.range ? JejuPeriod.text() : `최근 3년(${M.RL})`);
+  const dotYm = v => v.replace('-', '.');
+  const ptxt = M => (PK ? (PK.start === PK.end ? dotYm(PK.start) : `${dotYm(PK.start)}–${dotYm(PK.end)}`)
+    : window.JejuPeriod && JejuPeriod.range ? JejuPeriod.text() : `최근 3년(${M.RL})`);
   // 계절 s 의 기간 안 첫해·마지막 해 (2026-12-21 최글라라: 고른 기간 기준으로 고침)
   //  · 기간 밖 해로 대신하지 않음. 기간 안에 그 계절이 한 해뿐이면 [l, l] (= 비교 없음)
   //  · 마지막 해는 진행 중(자료가 일부 달만)이어도 기간 안이면 씀 → 화면에서 M.part 로 '9~10월' 표시
@@ -318,6 +329,14 @@ window.SK = (function () {
   const auto = (title, items) => ai(title, items);
   const note = s => `<div class="sk-note">${s}</div>`;
   const none = what => `<div class="empty"><b>${what} · 자료를 불러오지 못함</b><code>backend 서버와 season_sd3.js 모두 없음</code></div>`;
+  // 고른 기간에 이 계절이 없을 때: 기간 안에 자료가 있는 계절 버튼 (누르면 상단 계절 버튼을 대신 누름)
+  const EN = { 봄: 'spring', 여름: 'summer', 가을: 'autumn', 겨울: 'winter' };
+  const noSeason = (M, S) => {
+    const ok = SS.filter(s => YEARS.some(y => M.has(y, s)));
+    return `<div class="sk-none"><b>${ptxt(M)}에는 ${S} 자료가 없어요</b>
+      <span>자료가 월 단위라 고른 기간 안의 달만 계산해요. ${S}(${{ 봄: '3~5', 여름: '6~8', 가을: '9~11', 겨울: '12~2' }[S]}월)이 들어가게 기간을 넓히거나, 기간 안에 있는 계절을 보세요.</span>
+      <div>${ok.map(s => `<button type="button" onclick="document.querySelector('.top [data-season=${EN[s]}],[data-season=${EN[s]}]').click()">${s} 보기</button>`).join('')}</div></div>`;
+  };
   // 오른쪽 세로 칸 (그래서 · 자동 요약)
   const rail = html => T(3, '2 / 4', html.includes('sk-ai') ? html : html + ai(), 'sk-rail');
 
@@ -372,6 +391,8 @@ window.SK = (function () {
       load: key => base().then(M => (M ? need(JEJU.seasons[key].ko).then(() => M) : null)),
       tiles: (s, M) => {
         if (!M) { cur = null; return [T(12, '1 / 4', none('계절 관광 추이'))]; }
+        // 2026-12-21 최글라라: 고른 기간 안에 이 계절 자료가 한 달도 없으면 (예: 9월만 고르고 겨울) → 자료 있는 계절로 안내
+        if (!YEARS.some(y => M.has(y, s.ko))) { cur = null; controls(M, '고른 기간 안의 달만 계산'); return [T(12, '1 / 4', noSeason(M, s.ko))]; }
         cur = { s, M };
         afterDraw();
         return tilesOf();
@@ -522,6 +543,12 @@ window.SK = (function () {
   .kpi.sk-k .s{font-size:calc(11.5*var(--u));line-height:1.35;white-space:normal}
   .kpi.sk-k.up .v{color:#ffd0c2}.kpi.sk-k.down .v{color:#cde9ff}
   .sk-rail{overflow:auto;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.35) transparent;gap:calc(9*var(--u))}
+  .sk-none{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(10*var(--u));text-align:center;padding:calc(24*var(--u))}
+  .sk-none b{font-size:calc(22*var(--u));color:#fff}
+  .sk-none span{font-size:calc(13*var(--u));line-height:1.6;color:rgba(255,255,255,.78);max-width:calc(520*var(--u))}
+  .sk-none div{display:flex;gap:calc(8*var(--u));flex-wrap:wrap;justify-content:center;margin-top:calc(6*var(--u))}
+  .sk-none button{font:inherit;font-size:calc(13*var(--u));font-weight:700;color:#fff;cursor:pointer;padding:calc(8*var(--u)) calc(18*var(--u));border-radius:999px;border:1px solid rgba(255,255,255,.45);background:rgba(255,255,255,.14)}
+  .sk-none button:hover{background:rgba(255,255,255,.26)}
   .sk-so{border-top:1px solid rgba(255,255,255,.18);padding:calc(8*var(--u)) 0 0;font-size:calc(12*var(--u));line-height:1.5;color:rgba(255,255,255,.92)}
   .sk-so .t,.sk-auto .t{display:block;color:var(--accent);font-size:calc(12.5*var(--u));margin-bottom:calc(3*var(--u))}
   .sk-so ul,.sk-auto ul{margin:0;padding-left:calc(15*var(--u))}
@@ -561,7 +588,7 @@ window.SK = (function () {
 
   return {
     SS, YEARS, B, SB, PR, PERIODS, ptxt, span, spanYear, HEX, VC, KC, UP, DOWN,
-    fmt, pct, sgn, pp, esc, seasonOf, use, st, vtl, qget, Q, qkey,
+    fmt, pct, sgn, pp, esc, seasonOf, use, st, vtl, qget, Q, qkey, withPK,
     lines, stack, groups, gbars, dbars, mlines, svg, tx, gl, hrank, rchip, donut, ring, bump, kp, cell, covidOn, big, band, itable,
     H, T, K, so, auto, ai, note, none, rail, layout, page,
     redraw: () => {}

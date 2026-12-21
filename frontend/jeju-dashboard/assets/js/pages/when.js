@@ -22,7 +22,7 @@
   (function next(i) {
     if (i === files.length) return start();
     const s = document.createElement('script');
-    s.src = dir + files[i] + '?v=20261221g'; s.onload = s.onerror = () => next(i + 1);
+    s.src = dir + files[i] + '?v=20261221i'; s.onload = s.onerror = () => next(i + 1);
     document.head.appendChild(s);
   })(0);
 
@@ -47,15 +47,17 @@
       // one = 기간 안에 이 계절이 한 해뿐 → 증감 비교 없음 (기간 밖 해를 끌어오지 않음)
       return { s, f, l, one: f === l, a: a.pd, b: b.pd, p: pct(b.pd, a.pd), dom: pct(dom(b), dom(a)), fgn: pct(fg(b), fg(a)) };
     }
-    const allChange = M => SS.map(s => change(M, s));
+    // 고른 기간 안에 자료가 있는 계절만 (예: 9월만 고르면 가을뿐)
+    const SA = M => SS.filter(s => YEARS.some(y => M.has(y, s)));
+    const allChange = M => SA(M).map(s => change(M, s));
     const yl = (M, y, s) => { const pt = M.part(y, s); return `${y} ${s}${pt ? ` (${pt})` : ''}`; };
 
     // 계절별 1일 평균 추이 (S 진하게)
     // y축은 고른 기간의 값 범위에 맞춤 (5천 명 단위) → 3년만 골라도 차이가 보이게
     function sline(M, S, w, h) {
-      const vs = SS.flatMap(s => M.VY.filter(y => M.has(y, s)).map(y => M.G(y, s).pd));
+      const vs = SA(M).flatMap(s => M.VY.filter(y => M.has(y, s)).map(y => M.G(y, s).pd));
       const lo = Math.floor(Math.min(...vs) * 0.95 / 5000) * 5000, hi = Math.ceil(Math.max(...vs) * 1.04 / 5000) * 5000, step = (hi - lo) / 5000 > 5 ? 10000 : 5000;
-      return lines(SS.map(s => ({ key: s, c: HEX[s], pts: M.VY.map(y => { const o = M.has(y, s) && M.G(y, s); return o && { v: o.pd, part: !o.full, tip: `${y} ${s}${o.full ? '' : ' (진행 중·일부)'}\n하루 평균 ${fmt(o.pd)}명\n외국인 ${o.fp.toFixed(1)}%` }; }) })),
+      return lines(SA(M).map(s => ({ key: s, c: HEX[s], pts: M.VY.map(y => { const o = M.has(y, s) && M.G(y, s); return o && { v: o.pd, part: !o.full, tip: `${y} ${s}${o.full ? '' : ' (진행 중·일부)'}\n하루 평균 ${fmt(o.pd)}명\n외국인 ${o.fp.toFixed(1)}%` }; }) })),
         { w, h, yMin: lo, yMax: hi, step, yf: v => (v / 10000).toFixed(1) + '만', labelsFor: S, years: M.VY });
     }
 
@@ -74,7 +76,7 @@
         v.forEach((y, i) => { if (y != null) g += `<circle cx="${X(i)}" cy="${Y(y)}" r="3" fill="${c}" data-tip="${i + 1}월 · 계절연도 ${lab}\n1일 평균 ${fmt(y)}명"/>`; });
       });
       for (let i = 0; i < 12; i++) g += tx(X(i), h - 3, (i + 1) + '월');
-      return { svg: svg(w, h, g), f: f !== l ? f : null, l: l === '기간' ? `${M.P.start.replace('-', '.')}~${M.P.end.replace('-', '.')}` : l };
+      return { svg: svg(w, h, g), f: f !== l ? f : null, l: l === '기간' ? (M.P.start === M.P.end ? M.P.start.replace('-', '.') : `${M.P.start.replace('-', '.')}~${M.P.end.replace('-', '.')}`) : l };
     }
     // 비수기 깊이(달력 연도) — 6월이 기간 안에 드는 해만 (기간과 대부분 겹치는 해)
     const offYears = (off, M) => off.years.filter(y => M.inYm(`${y.year}-06`));
@@ -158,7 +160,7 @@
       const c = change(M, S), ly = c.l, o = M.G(ly, S), p = M.has(ly - 1, S) ? M.G(ly - 1, S) : null, PT = ptxt(M), LY = yl(M, ly, S);
       const yr = spanYear(M), yf = yr ? yr[0] : null, yll = yr ? yr[1] : null;
       const sh = yr ? M.share(yll, S) : M.shareW(S), shf = yr && yf !== yll ? M.share(yf, S) : null;
-      const rank = [...SS].sort((a, b) => M.G(span(M, b)[1], b).pd - M.G(span(M, a)[1], a).pd).indexOf(S) + 1;
+      const sa = SA(M), rank = [...sa].sort((a, b) => M.G(span(M, b)[1], b).pd - M.G(span(M, a)[1], a).pd).indexOf(S) + 1;
       const all = allChange(M), cmp = all.filter(x => !x.one), lo = [...cmp].sort((a, b) => a.p - b.p)[0];
       const wk = M.D.weekday[S] || [100, 100, 100, 100, 100, 100, 100], mm = bestMonth(M, S, MS[S]), Wt = M.D.weather[S] || {};
       const mx = DAYS[wk.indexOf(Math.max(...wk))], mn = DAYS[wk.indexOf(Math.min(...wk))];
@@ -169,7 +171,7 @@
       const wv = (x, k) => x && (x.conditions.find(q => q.condition === k) || {}).vs_expected_pct;
 
       const kpis = [
-        kp('users', `${LY} 하루 평균 입도객`, `${fmt(o.pd)}<i>명</i>`, `기간 안 4계절 중 ${rank}위`),
+        kp('users', `${LY} 하루 평균 입도객`, `${fmt(o.pd)}<i>명</i>`, sa.length > 1 ? `기간 안 ${sa.length}계절 중 ${rank}위` : `기간 안에는 ${S}만 있어요`),
         kp('arrow', '전년 같은 계절 대비', yoy == null ? '-' : sgn(yoy), p ? `${ly - 1} ${S} 하루 ${fmt(p.pd)}명` : '기간 안에 전년 같은 계절이 없어요'),
         kp('up', c.one ? '기간 첫해 대비' : `기간 첫해(${c.f}) 대비`, c.one ? '-' : sgn(c.p), c.one ? `기간 안에 ${S}이 ${ly} 한 번뿐이라 비교 없음` : `${c.f} ${S} 하루 ${fmt(c.a)}명 → ${ly}`),
         kp('globe', `외국인 비중 (${LY})`, `${o.fp.toFixed(1)}<i>%</i>`, c.one ? `${LY} 입도객 중 외국인` : `${c.f} ${fp0.toFixed(1)}% → ${sp(o.fp - fp0)}`)
@@ -179,9 +181,9 @@
       rows.push([
         // 기간이 1년이라 계절마다 점이 하나뿐이면 선 대신 4계절 막대 (기간 안 그 계절의 해 · 진행 중이면 자료 있는 달 표시)
         all.every(x => x.one)
-          ? cell(7, H('언제 많이 오나? — 기간 안 4계절', '많은 순', `계절별 하루 평균 입도객 · ${PT} · ${S} 진하게`)
-            + hrank([...SS].map(s => { const y = span(M, s)[1], g = M.G(y, s); return { name: yl(M, y, s), v: g.pd, vlab: `${fmt(g.pd)}명`, c: s === S ? HEX[s] : 'rgba(255,255,255,.45)', tip: `${yl(M, y, s)}\n하루 평균 ${fmt(g.pd)}명\n외국인 ${g.fp.toFixed(1)}%` }; }).sort((x, y) => y.v - x.v), { w: W7, rowH: 52, nameW: 200, chipW: 0 })
-            + note('기간 안에 계절마다 한 해씩만 있어 해마다 흐름 대신 계절끼리 비교해요'))
+          ? cell(7, H(`언제 많이 오나? — 기간 안 ${sa.length}계절`, '많은 순', `계절별 하루 평균 입도객 · ${PT} · ${S} 진하게`)
+            + hrank([...sa].map(s => { const y = span(M, s)[1], g = M.G(y, s); return { name: yl(M, y, s), v: g.pd, vlab: `${fmt(g.pd)}명`, c: s === S ? HEX[s] : 'rgba(255,255,255,.45)', tip: `${yl(M, y, s)}\n하루 평균 ${fmt(g.pd)}명\n외국인 ${g.fp.toFixed(1)}%` }; }).sort((x, y) => y.v - x.v), { w: W7, rowH: 52, nameW: 200, chipW: 0 })
+            + note(sa.length > 1 ? '기간 안에 계절마다 한 해씩만 있어 해마다 흐름 대신 계절끼리 비교해요' : `기간 안에 ${S}만 있어요 — 다른 계절과 비교하려면 기간을 넓히세요`))
           : cell(7, H(`언제 많이 오나? — ${S}`, '빈 점 = 진행 중', `계절별 하루 평균 입도객 · ${PT} · ${S}만 진하게`) + sline(M, S, W7, 300)),
         c.one ? cell(5, H(`누가 오나? — ${LY}`, PT, '하루 평균 입도객 · 기간 안에 이 계절이 한 해뿐이라 증감 비교 없음')
           + `<div class="sk-stats">${stat('내국인', fmt((o.v - o.f) / o.d), '명')}${stat('외국인', fmt(o.f / o.d), '명')}</div>`
@@ -226,10 +228,10 @@
       }
       // ⑥ 그래서 무엇을 할까 (흩어져 있던 대응 문장 모음)
       const todo = [
-        ['수요 보강', !lo ? '기간 안에 계절마다 한 해씩만 있어 증감 비교가 없어요 — 기간을 2년 이상으로 고르면 덜 늘어난 계절을 알려 드려요' : lo.p >= 0 ? `네 계절 중 가장 덜 늘어난 <b>${lo.s}</b>(${sgn(lo.p)}) — 노선·축제·상품 보강 우선` : `<b>${lo.s}</b>은 하루 평균이 ${Math.abs(lo.p).toFixed(1)}% 줄었어요 — 노선·축제 등 수요 보강 대상`],
+        ['수요 보강', !lo && sa.length < 2 ? `기간 안에 ${S}만 있어 계절끼리 비교할 수 없어요 — 기간을 넓히면 덜 늘어난 계절을 알려 드려요` : !lo ? '기간 안에 계절마다 한 해씩만 있어 증감 비교가 없어요 — 기간을 2년 이상으로 고르면 덜 늘어난 계절을 알려 드려요' : lo.p >= 0 ? `네 계절 중 가장 덜 늘어난 <b>${lo.s}</b>(${sgn(lo.p)}) — 노선·축제·상품 보강 우선` : `<b>${lo.s}</b>은 하루 평균이 ${Math.abs(lo.p).toFixed(1)}% 줄었어요 — 노선·축제 등 수요 보강 대상`],
         ['요일 분산', `${S}엔 <b>${mx}요일</b>에 몰리고 <b>${mn}요일</b>이 가장 한산 — 평일 할인·행사로 분산`],
         ['날씨 대응', wd == null ? '강풍 날 자료가 적어 참고만' : `강풍 날 내국인 <b>${wd}%</b> — 특보 2~3일 전 실내 관광지·일정 변경 안내, 결항 대비 숙박·렌터카 변경 상품`],
-        ['비수기', ofl && ofl.f === ofl.l ? `${offLab(ofl.l)} 붐비는 ${ofl.l.peak_month}월 ÷ 한산한 <b>${ofl.l.low_month}월</b> = ${ofl.l.peak_low_ratio.toFixed(2)}배 — 한산한 달 상품·행사 먼저 검토` : ofl ? `붐비는 달 ÷ 한산한 달이 ${ofl.f.peak_low_ratio.toFixed(2)} → <b>${ofl.l.peak_low_ratio.toFixed(2)}배</b>로 ${ofl.l.peak_low_ratio > ofl.f.peak_low_ratio ? `커졌어요 — 가장 한산한 <b>${ofl.l.low_month}월</b> 상품·행사 먼저 검토` : '줄었어요 — 비수기 보강이 효과를 보고 있어요'}` : '-']
+        ['비수기', ofl && ofl.f === ofl.l ? `${offLab(ofl.l)} 붐비는 ${ofl.l.peak_month}월 ÷ 한산한 <b>${ofl.l.low_month}월</b> = ${ofl.l.peak_low_ratio.toFixed(2)}배 — 한산한 달 상품·행사 먼저 검토` : ofl ? `붐비는 달 ÷ 한산한 달이 ${ofl.f.peak_low_ratio.toFixed(2)} → <b>${ofl.l.peak_low_ratio.toFixed(2)}배</b>로 ${ofl.l.peak_low_ratio > ofl.f.peak_low_ratio ? `커졌어요 — 가장 한산한 <b>${ofl.l.low_month}월</b> 상품·행사 먼저 검토` : '줄었어요 — 비수기 보강이 효과를 보고 있어요'}` : '기간이 1년보다 짧아 1년 중 붐비는 달 ÷ 한산한 달은 계산하지 않아요']
       ];
       rows.push([cell(12, H('그래서 무엇을 할까', `${S} 기준`) + `<div class="sk-todo">${todo.map(([h, t]) => `<div><h4>${h}</h4><p>${t}</p></div>`).join('')}</div>`
         + note('AI 해설 자리 — 팀 토큰 규칙을 정한 뒤 /api/season/insight 연결'))]);
@@ -248,6 +250,6 @@
 
     SK.page('when', { need, page });
     // 2026-12-21 질문창 연결 (JejuSearch 가 있는 화면에서만) · AI 에는 집계값만 감 · /api/season/insight/when
-    if (window.JejuSearch) JejuSearch.use({ path: '/api/season/insight/when', params: function (q, season) { return { question: q, season: season }; } });
+    if (window.JejuSearch) JejuSearch.use({ path: '/api/season/insight/when', params: function (q, season) { return SK.withPK('/api/season/insight/when', { question: q, season: season }); } });   // 고른 달 그대로
   }
 })();
