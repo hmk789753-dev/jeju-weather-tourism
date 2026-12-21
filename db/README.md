@@ -21,8 +21,8 @@
 ## 무엇을 썼나
 
 - **Alembic**: Python에서 가장 많이 쓰는 마이그레이션 도구. 내부적으로 SQLAlchemy를 씁니다.
-- **ORM 모델은 만들지 않았습니다.** 백엔드 API는 지금처럼 psycopg + SQL로 DB를 읽습니다 ([기획서 §7](../docs/01_프로젝트_기획서.md#7-기술-선택-이유)).
-  - 그래서 `alembic revision --autogenerate`(모델과 DB를 비교해서 파일 자동 생성)는 쓰지 않습니다.
+- **ORM 모델은 백엔드 `backend/app/models/`에 라우터를 옮기는 대로 하나씩 생깁니다** (2026-12-21~, [09_백엔드_층구조_ORM](../docs/09_백엔드_층구조_ORM.md)).
+  - 아직 61개 테이블을 다 갖추지 않아서 `alembic revision --autogenerate`(모델과 DB를 비교해서 파일 자동 생성)는 쓰지 않습니다. 모델에 없는 테이블을 "지울 테이블"로 보기 때문입니다.
   - 마이그레이션은 `op.add_column` 같은 명령이나 SQL(`op.execute`)로 직접 씁니다.
 
 ## 지금 들어 있는 것
