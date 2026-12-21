@@ -10,6 +10,8 @@
   계절마다 날수가 89~92일로 달라서 합계가 아니라 1일 평균으로 비교합니다.
 쏠림 지수(spread): 가장 강한 계절 지수 − 가장 약한 계절 지수.
 """
+import json
+import re
 from collections import defaultdict
 from typing import Annotated, Literal
 
@@ -986,6 +988,94 @@ def _plain(x):
     return jsonable_encoder(x)
 
 
+# 계절 AI 인사이트 전용 답 형식 — AI 서버가 약 900자에서 답을 잘라 보내서(2026-12-21 확인) 짧게 받음.
+# 화면 가운데 칸은 AI의 '주의할 점' 대신 근거 숫자(facts)를 보여 주므로 risks 는 받지 않음.
+SEASON_OUTPUT_RULE = (
+    "반드시 JSON 한 개로만 답해. 다른 글은 쓰지 마. 전체 답은 500자 이내.\n"
+    '{"basis": [해설에 쓴 근거 데이터 번호 2~4개], "summary": "핵심 해설 2~3문장, 200자 이내", "actions": ["지자체·관광공사가 할 일 한 문장(50자 이내)", "두 번째 할 일"]}\n'
+    "basis 는 위 [근거 데이터]의 [번호] 중 해설과 제안에 실제로 쓴 것. actions 는 2개. "
+    "문장 안에는 영어 단어·키 이름·코드·기호(JSON, summary 등)와 [번호]를 쓰지 말고 한국어로만 써."
+)
+
+
+def _cmp_meta(lp: dict | None, prev: dict | None, cl: str) -> dict:
+    """화면 근거 칸 머리에 쓰는 비교 정보: 비교 기준 → 마지막 계절 (+ 코로나 문구)."""
+    return {"base": prev["season_year"] if prev else None, "now": lp["season_year"] if lp else None, "label": cl}
+
+
+# 근거 문장 → 화면의 어느 그래프인지 (문장 머리말로 구분) · bars = 작은 막대로 그릴 data 열쇠
+#   chart: 화면 타일의 data-ev 값 · opt: 그 그래프를 열 때 고를 버튼(분류·전체/내국인/외국인)
+_EV_RULES = {
+    "who": [
+        ("외국인 국적 비중", "map", "어디서 제주로 오나 · 지도", None, ("country", "name")),
+        ("출발 권역 비중", "map", "어디서 제주로 오나 · 지도", None, ("origin", "name")),
+        ("하루 평균 입도객", "kpi", "숫자 카드", None, None),
+        ("방문 목적별", "dim", "누가 오나 · 원그래프", {"dim": "purpose"}, ("segments.purpose", "name")),
+        ("여행 형태별", "dim", "누가 오나 · 원그래프", {"dim": "travel_type"}, ("segments.travel_type", "name")),
+        ("연령별", "dim", "누가 오나 · 원그래프", {"dim": "age"}, ("segments.age", "name")),
+        ("", "monthly", "달마다 방문객 · 막대", None, None),
+    ],
+    "what": [
+        ("하루 평균 관광 소비", "kpi", "숫자 카드", None, None),
+        ("내국인 업종 중분류", "ind", "어디에 쓰나 · 트리맵", {"vt": "dom"}, None),
+        ("외국인 업종 중분류", "ind", "어디에 쓰나 · 트리맵", {"vt": "fo"}, None),
+        ("내국인 업종별", "ind", "어디에 쓰나 · 트리맵", {"vt": "dom"}, ("industries.내국인", "industry")),
+        ("외국인 업종별", "ind", "어디에 쓰나 · 트리맵", {"vt": "fo"}, ("industries.외국인", "industry")),
+        ("국가별 비중", "cty", "나라별 원그래프", None, ("country", "country")),
+        ("③", "wf", "실제로 늘었나 · 폭포", None, None),
+        ("", "monthly", "달마다 관광 소비 · 막대", None, None),
+    ],
+}
+
+
+def _evidence(tab: str, facts: list[str], data: dict) -> list[dict]:
+    """근거 문장마다 번호·화면 그래프·작은 막대 자료를 붙임 (첫 줄 '선택 계절' 안내는 번호 없음)."""
+    out = []
+    for n, f in enumerate(facts[1:], 1):
+        key, chart, label, opt, bars = next((r for r in _EV_RULES[tab] if r[0] in f), _EV_RULES[tab][-1])
+        rows = None
+        if bars:
+            src = data
+            for k in bars[0].split("."):
+                src = (src or {}).get(k) if isinstance(src, dict) else None
+            rows = [{"name": r[bars[1]], "v": r["share"]} for r in (src or []) if r.get("share") is not None][:6] or None
+        unit = "share"
+        if chart == "wf":   # 소비 변화 분해: 입도객·1인당·결제액·물가 뺀 증감률 (+/− 막대)
+            vt = "외국인" if "외국인" in f[:8] else "내국인"
+            d = next((i for i in data.get("decompose") or [] if i["visitor_type"] == vt), None)
+            if d:
+                rows = [{"name": k, "v": d[x]} for k, x in (("입도객", "visitors_change_pct"), ("1인당", "per_capita_change_pct"),
+                                                          ("결제액", "spending_change_pct"), ("물가 뺀", "real_spending_change_pct")) if d[x] is not None]
+                unit = "chg"
+        out.append({"n": n, "text": f, "chart": chart, "label": label, "opt": opt, "bars": rows, "unit": unit})
+    return out
+
+
+def _basis(text: str) -> list[int]:
+    """AI 답의 "basis": [1, 3] → [1, 3] (답이 잘려도 앞쪽에 있어 대개 남음)."""
+    m = re.search(r'"basis"\s*:\s*\[([\d,\s]*)', text or "")
+    return [int(x) for x in re.findall(r"\d+", m.group(1))][:6] if m else []
+
+
+def _salvage(result: dict | None) -> dict | None:
+    """AI 답이 중간에 잘려 JSON 으로 못 읽었을 때(parsed=false): 다 끝난 summary·actions 문장만 건져 냄.
+    화면에 '{"summary": ...' 같은 원문이 그대로 나오지 않게 함."""
+    if not result or result.get("parsed"):
+        return result
+    text = result.get("summary") or ""
+    if '"summary"' not in text:
+        return result
+    q = r'"((?:[^"\\]|\\.)*)"'   # 닫힌 문자열 하나
+    m = re.search(r'"summary"\s*:\s*' + q, text)
+    if m:
+        summary = json.loads(f'"{m.group(1)}"')
+    else:   # summary 문장도 잘림 → 따옴표 뒤 끝까지
+        summary = re.sub(r'^.*?"summary"\s*:\s*"', "", text, flags=re.S).rstrip() + "…"
+    a = re.search(r'"actions"\s*:\s*\[(.*)', text, re.S)
+    actions = [json.loads(f'"{x}"') for x in re.findall(q, a.group(1))] if a else []
+    return {"summary": summary, "risks": [], "actions": actions, "parsed": False, "cut": True}
+
+
 def _plab(start: str, end: str) -> str:
     """AI 근거 문장에 쓰는 기간 이름: 기본이면 '최근 3년', 아니면 '2018.03~2020.02'."""
     return "최근 3년" if (start, end) == (DEFAULT_START, DEFAULT_END) else f"{start.replace('-', '.')}~{end.replace('-', '.')}"
@@ -1057,7 +1147,7 @@ def _who_facts(conn: psycopg.Connection, s: str, start: str = DEFAULT_START, end
     lp, prev, mode = _pair(trend, s, start, end)   # 화면과 같은 비교 짝: 기간 처음 → 끝 (하나뿐이면 전년)
     cl = _cmp_lab(prev, mode, s, lp)
     facts = [f"선택 계절: {s} (계절연도, 겨울 = 12월 + 다음 해 1·2월)"]
-    data: dict = {"latest": lp, "segments": {}}
+    data: dict = {"latest": lp, "segments": {}, "compare": _cmp_meta(lp, prev, cl)}
     # ① 어디서 오나: 외국인 국적 — 화면과 같게 기간 마지막 계절 vs 비교 기준 계절
     cy = lp["season_year"] if lp else None
     c0 = {i["name"]: i for i in _plain(visitor_segments(conn, "country", prev["start_month"], prev["end_month"]))["items"]} if prev else {}
@@ -1143,7 +1233,7 @@ def _what_facts(conn: psycopg.Connection, s: str, start: str = DEFAULT_START, en
     lp, prev, mode = _pair(tr, s, start, end)   # 화면과 같은 비교 짝: 기간 처음 → 끝 (하나뿐이면 전년)
     cl = _cmp_lab(prev, mode, s, lp)
     facts = [f"선택 계절: {s} (계절연도, 겨울 = 12월 + 다음 해 1·2월), 금액은 카드 결제 명목값"]
-    data: dict = {"latest": lp, "industries": {}}
+    data: dict = {"latest": lp, "industries": {}, "compare": _cmp_meta(lp, prev, cl)}
     # ① 얼마나 쓰나: 비교 기준 계절(기간 처음) 대비 + 월별 추이
     if lp:
         n = lp["season_year"] - prev["season_year"] if prev else 0
@@ -1211,7 +1301,7 @@ def season_insight(
     start: SeasonStart = DEFAULT_START,
     end: SeasonEnd = DEFAULT_END,
 ):
-    from app.ai_client import OUTPUT_RULE
+    from app import ai_client
     from app.routers.insights import answer
 
     check_season_period(start, end)
@@ -1227,7 +1317,19 @@ def season_insight(
         f"③ 실제로 늘었나(사람 수·1인당·물가로 나눈 기간 처음 → 마지막 변화) 짚고, 지자체·관광공사가 할 일 1~2개를 제안해."
     )
     caution = INSIGHT_CAUTION + (WHO_BASIS if tab == "who" else WHAT_BASIS)
-    prompt = "\n".join([INSIGHT_ROLE, "", f"[할 일] {task}", "", "[근거 데이터: 집계값]", *[f"- {f}" for f in facts], "", caution, "", OUTPUT_RULE])
-    out = answer(f"season-{tab}", {"tab": tab, "season": season, "question": q or None, "start": start, "end": end}, data, prompt, preview)
+    # 근거 문장에 [번호]를 붙여 보냄 → AI가 어느 근거를 썼는지 basis 로 돌려받아 화면에 함께 보여 줌
+    lines = [f"- {facts[0]}"] + [f"- [{n}] {f}" for n, f in enumerate(facts[1:], 1)]
+    prompt = "\n".join([INSIGHT_ROLE, "", f"[할 일] {task}", "", "[근거 데이터: 집계값]", *lines, "", caution, "", SEASON_OUTPUT_RULE])
+    params = {"tab": tab, "season": season, "question": q or None, "start": start, "end": end}
+    if preview:
+        out = answer(f"season-{tab}", params, data, prompt, True)
+    else:   # 공통 answer() 와 같은 모양 · 원문에서 basis 를 따로 읽으려고 직접 부름
+        text = ai_client.generate(prompt)
+        out = {"topic": f"season-{tab}", "params": params, "data": data, "prompt": prompt,
+               "result": _salvage(ai_client.parse_ai_result(text)), "is_mock": text.startswith("[MOCK]")}
+        ev_n = len(facts) - 1
+        out["result"]["basis"] = [n for n in _basis(text) if 1 <= n <= ev_n]
     out["facts"] = facts
+    out["evidence"] = _evidence(tab, facts, data)
+    out["period"] = {"start": start, "end": end, "label": _plab(start, end), "compare": data.get("compare")}
     return out

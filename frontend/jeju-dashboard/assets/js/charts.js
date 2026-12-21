@@ -348,13 +348,46 @@ window.JejuCharts = (function () {
     var key = tab + '|' + season, cur = state.aiLast && state.aiLast.indexOf(key + '|') === 0 ? AI[state.aiLast] : null;
     var q = cur ? state.aiLast.split('|').slice(2).join('|') : '';
     var li = function (a) { return a && a.length ? '<ul>' + a.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : '<p>--</p>'; };
-    var what = tab === 'who' ? '국적·출발 권역 비중, 전년 대비·월별 추이, 방문 목적·여행 형태·연령 비중' : '전년 대비·월별 소비, 업종 비중, 나라별 외국인 소비, 사람 수·1인당·물가로 나눈 변화';
+    var what = tab === 'who' ? '국적·출발 권역 비중, 기간 처음→끝 변화·월별 추이, 방문 목적·여행 형태·연령 비중' : '기간 처음→끝 변화·월별 소비, 업종 비중, 나라별 외국인 소비, 사람 수·1인당·물가로 나눈 변화';
+    // 가운데 칸 = 근거 데이터 (2026-12-21 '주의할 점' 대신)
+    //   머리: 분석 기간 · 비교 계절 → AI가 쓴 근거(basis)를 먼저, 카드마다 번호·수치 문장·작은 막대·'그래프 보기' → 나머지는 접어 둠
+    var evBars = function (e) {
+      if (!e.bars || !e.bars.length) return '';
+      if (e.unit === 'chg') {   // 증감률: 가운데 0 기준 +/− 막대
+        var m = Math.max.apply(null, e.bars.map(function (b) { return Math.abs(b.v); })) || 1;
+        return '<div class="ebs chg">' + e.bars.map(function (b) {
+          var w = Math.abs(b.v) / m * 50;
+          return '<div class="eb"><span>' + esc(b.name) + '</span><i><b class="' + (b.v < 0 ? 'neg' : '') + '" style="left:' + (b.v < 0 ? 50 - w : 50) + '%;width:' + w + '%"></b></i><em>' + pct(b.v) + '</em></div>';
+        }).join('') + '</div>';
+      }
+      var mx = Math.max.apply(null, e.bars.map(function (b) { return b.v; })) || 1;
+      return '<div class="ebs">' + e.bars.map(function (b) {
+        return '<div class="eb"><span>' + esc(b.name) + '</span><i><b style="width:' + (b.v / mx * 100) + '%"></b></i><em>' + b.v.toFixed(1) + '%</em></div>';
+      }).join('') + '</div>';
+    };
+    var evCard = function (e, on) {
+      return '<div class="evc' + (on ? ' on' : '') + '"><div class="et"><span class="n">' + e.n + '</span>' + esc(e.text.replace(/^[①②③]\s*/, '')) + '</div>' + evBars(e) +
+        '<button type="button" class="eg" data-evgo="' + esc(e.chart) + '" data-opt="' + esc(JSON.stringify(e.opt || {})) + '">' + esc(e.label) + ' 보기 →</button></div>';
+    };
+    var evBox = function (cur) {
+      var evs = cur.evidence || [], basis = (cur.result && cur.result.basis) || [], P = cur.period;
+      var used = evs.filter(function (e) { return basis.indexOf(e.n) >= 0; }), rest = evs.filter(function (e) { return used.indexOf(e) < 0; });
+      var cmp = P && P.compare && P.compare.base ? P.compare : null, cov = cmp && cmp.label.indexOf('코로나') >= 0 ? cmp.label.slice(cmp.label.indexOf('코로나')) : '';
+      var head = P ? '<div class="evp">분석 기간 <b>' + esc(P.label) + '</b>' + (P.label === '최근 3년' ? ' (' + P.start.replace('-', '.') + '~' + P.end.replace('-', '.') + ')' : '') +
+        (cmp ? ' · 비교 <b>' + cmp.base + ' ' + season + ' → ' + cmp.now + ' ' + season + '</b>' : '') + (cov ? '<br><span class="cv">' + esc(cov) + '</span>' : '') + '</div>' : '';
+      if (!evs.length) return head + '<p>--</p>';
+      return head + '<div class="evw">' +
+        (used.length ? '<div class="evs">AI가 이 해설에 쓴 근거 ' + used.length + '개</div>' + used.map(function (e) { return evCard(e, true); }).join('') : '') +
+        (rest.length ? (used.length ? '<details class="evr"><summary>나머지 근거 ' + rest.length + '개</summary>' : '<div class="evs">AI에게 보낸 근거 ' + rest.length + '개</div>') +
+          rest.map(function (e) { return evCard(e, false); }).join('') + (used.length ? '</details>' : '') : '') + '</div>';
+    };
     var body = '<div class="msg">버튼을 누르면 이 화면의 ' + season + ' 집계값(' + what + ')을 AI가 읽고 핵심과 할 일을 정리합니다. 원본 데이터는 보내지 않습니다.</div>';
     if (cur && cur.loading) body = '<div class="msg"><span class="jc-spin"></span>AI가 ' + season + ' 데이터를 읽는 중… (최대 1분)</div>';
     else if (cur && cur.error) body = '<div class="msg"><b>AI 해설을 받지 못했습니다.</b> ' + esc(cur.error) + '</div>';
-    else if (cur && cur.result) body = '<div class="res"><div><h4>핵심' + (q ? ' · Q. ' + esc(q) : '') + (cur.is_mock ? ' · MOCK 응답' : '') + '</h4><p>' + esc(cur.result.summary) + '</p></div>' +
-      '<div><h4>주의할 점</h4>' + li(cur.result.risks) + '</div><div><h4>지자체·관광공사 제안</h4>' + li(cur.result.actions) + '</div></div>';
-    if (cur && cur.facts) body += '<details class="jc-t"><summary>AI에게 보낸 근거 숫자 ' + cur.facts.length + '줄</summary><pre>' + cur.facts.map(function (f) { return '· ' + esc(f); }).join('\n') + '</pre></details>';
+    else if (cur && cur.result) body = '<div class="res"><div><h4>핵심' + (q ? ' · Q. ' + esc(q) : '') + (cur.is_mock ? ' · MOCK 응답' : '') + '</h4><p>' + esc(cur.result.summary) + '</p>' +
+        (cur.result.cut ? '<p class="cut">AI 답이 중간에 끊겨 끝난 문장까지만 보여 줍니다. 다시 누르면 새로 받습니다.</p>' : '') + '</div>' +
+      '<div><h4>근거 데이터</h4>' + evBox(cur) + '</div><div><h4>지자체·관광공사 제안</h4>' + li(cur.result.actions) + '</div></div>';
+    if (cur && cur.error && cur.facts) body += '<details class="jc-t"><summary>이 화면의 근거 숫자 ' + cur.facts.length + '줄</summary><pre>' + cur.facts.map(function (f) { return '· ' + esc(f); }).join('\n') + '</pre></details>';
     return '<div class="jc-ai" data-ai-tab="' + tab + '" data-ai-season="' + season + '"><div class="top"><h3><i>✦</i>AI 인사이트 <small style="font-weight:400;color:' + T3 + '">' + season + '</small></h3>' +
       '<form class="jc-ai-form"><input name="q" maxlength="200" placeholder="질문 입력 (비워 두면 기본 해설)" value="' + esc(state.aiInput || '') + '"><button class="go"' + (cur && cur.loading ? ' disabled' : '') + '>인사이트 생성</button></form></div>' +
       '<div class="jc-chips">' + (examples || []).map(function (x) { return '<button type="button" data-aiq="' + esc(x) + '">' + x + '</button>'; }).join('') + '</div>' + body + '</div>';
@@ -365,7 +398,7 @@ window.JejuCharts = (function () {
     var R = window.JejuPeriod && JejuPeriod.range, per = R ? { start: R.start, end: R.end } : {};
     var params = Object.assign({ tab: tab, season: season, question: q || null }, per);
     JejuAPI.get('/api/insights/season', params, { timeout: 90000 }).then(function (d) {
-      AI[k] = { result: d.result, is_mock: d.is_mock, facts: d.facts }; redraw('ai');
+      AI[k] = { result: d.result, is_mock: d.is_mock, facts: d.facts, evidence: d.evidence, period: d.period }; redraw('ai');
     }, function (err) {
       var msg = err && err.detail ? err.detail : 'API 서버 또는 AI 서버에 연결하지 못했습니다.';
       JejuAPI.get('/api/insights/season', Object.assign({ tab: tab, season: season, question: q || null, preview: true }, per)).then(function (pv) {
@@ -380,6 +413,21 @@ window.JejuCharts = (function () {
     askAI(box.dataset.aiTab, box.dataset.aiSeason, state.aiInput);
   });
   document.addEventListener('input', function (e) { if (e.target.closest && e.target.closest('.jc-ai-form')) state.aiInput = e.target.value; });
+  // 근거 카드의 '그래프 보기' → 그 그래프 타일로 스크롤 + 잠깐 빛남 (분류·전체/내국인/외국인 버튼도 근거에 맞게 바꿈)
+  var EV_FIND = { map: '어디서 제주로 오나', monthly: '달마다', dim: '이 계절엔 누가 오나', ind: '어디에 쓰나', cty: '어느 나라 관광객', wf: '실제로 늘었나' };
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-evgo]'); if (!b) return;
+    var k = b.dataset.evgo, opt = {}; try { opt = JSON.parse(b.dataset.opt || '{}'); } catch (x) {}
+    if (opt.dim) { state.dim = opt.dim; redraw('dim'); }
+    if (opt.vt) { state.vt = opt.vt; redraw('vt'); }
+    var tiles = [].slice.call(document.querySelectorAll('.tile'));
+    var t = k === 'kpi' ? document.querySelector('.tile.kpi') : tiles.filter(function (x) { var h = x.querySelector('h2,h3,.head,.hd'); return (h ? h.textContent : x.textContent.slice(0, 80)).indexOf(EV_FIND[k]) >= 0; })[0];
+    if (!t) return;
+    t.scrollIntoView({ behavior: 'smooth', block: k === 'kpi' ? 'start' : 'center' });
+    var fl = k === 'kpi' ? [].slice.call(document.querySelectorAll('.tile.kpi')) : [t];
+    fl.forEach(function (x) { x.classList.remove('jc-flash'); void x.offsetWidth; x.classList.add('jc-flash'); });
+    setTimeout(function () { fl.forEach(function (x) { x.classList.remove('jc-flash'); }); }, 1800);
+  });
   document.addEventListener('click', function (e) {
     var b = e.target.closest('[data-aiq]'); if (!b) return;
     var box = b.closest('.jc-ai'); state.aiInput = b.dataset.aiq;

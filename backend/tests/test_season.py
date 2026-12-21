@@ -237,3 +237,33 @@ def test_season_insight_compares_first_to_last():
     assert "여름 2018→2020" in t
     t = q("who", "2023-03", "2026-02")      # 2023 → 2025: 코로나 밖이면 문구 없음
     assert "코로나 기간 포함" not in t
+
+
+def test_ai_answer_cut_is_salvaged():
+    """AI 서버가 답을 중간에 잘라도 화면엔 JSON 원문 대신 다 끝난 요약·제안 문장만."""
+    from app.routers.season import _salvage
+    cut = '{"summary": "수도권 \\"개별여행\\"이 중심입니다.", "risks": ["a"], "actions": ["항공편 늘리기", "가족 상품 만들'
+    r = _salvage({"summary": cut, "risks": [], "actions": [], "parsed": False})
+    assert r["summary"] == '수도권 "개별여행"이 중심입니다.' and r["actions"] == ["항공편 늘리기"] and r["cut"]
+    r = _salvage({"summary": '{"summary": "중간에 잘린 요', "risks": [], "actions": [], "parsed": False})
+    assert r["summary"] == "중간에 잘린 요…" and r["actions"] == []
+    ok = {"summary": "정상", "risks": [], "actions": ["x"], "parsed": True}
+    assert _salvage(ok) is ok
+    p = client.get("/api/insights/season", params={"tab": "who", "season": "봄", "preview": "true"}).json()["prompt"]
+    assert "500자 이내" in p and "영어 단어" in p and '"risks"' not in p
+
+
+def test_ai_evidence_for_screen():
+    """AI 인사이트 근거: 번호 붙은 근거 문장 + 화면 그래프 연결 + 작은 막대 + 기간 · AI 답의 basis 번호 읽기."""
+    from app.routers.season import _basis
+    d = client.get("/api/insights/season", params={"tab": "who", "season": "봄", "preview": "true"}).json()
+    ev = d["evidence"]
+    assert [e["n"] for e in ev] == list(range(1, len(d["facts"]))) and "- [1] " in d["prompt"] and '"basis"' in d["prompt"]
+    assert {e["chart"] for e in ev} >= {"map", "kpi", "monthly", "dim"}
+    assert next(e for e in ev if e["opt"] == {"dim": "age"})["bars"][0]["v"] > 0
+    assert d["period"]["label"] == "최근 3년" and d["period"]["compare"]["base"] == 2023 and d["period"]["compare"]["now"] == 2025
+    w = client.get("/api/insights/season", params={"tab": "what", "season": "봄", "preview": "true"}).json()["evidence"]
+    wf = [e for e in w if e["chart"] == "wf"]
+    assert len(wf) == 2 and wf[0]["unit"] == "chg" and [b["name"] for b in wf[0]["bars"]][:3] == ["입도객", "1인당", "결제액"]
+    assert any(e["chart"] == "cty" and e["bars"] for e in w) and any(e["opt"] == {"vt": "fo"} for e in w)
+    assert _basis('{"basis": [2, 5,7], "summary": "x"') == [2, 5, 7] and _basis('{"summary": "x"}') == []
