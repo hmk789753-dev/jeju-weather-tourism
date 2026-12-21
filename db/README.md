@@ -30,6 +30,7 @@
 | 번호 | 내용 |
 |---|---|
 | `0001_baseline` | **기준점.** 2026-12-21 팀 DB에 있는 테이블 61개(열 453개 · 제약조건 127개 · 인덱스 80개 · 테이블/열 설명)를 그대로 옮김 |
+| `0002_drop_rentcar` | 렌터카 표 `rentcar_operation_monthly` 삭제 (2026-12-21, 렌터카 데이터 사용 안 함). 지우기 전 34줄은 `data/backup/`에 CSV로 백업 · `downgrade()`는 표 구조만 되살림 |
 
 - 기준점은 팀 DB 구조를 읽어서 만들었습니다.
 - [`check_baseline.py`](check_baseline.py)로 확인한 결과, 이 파일로 만든 구조가 팀 DB와 **차이 0**입니다.
@@ -62,7 +63,8 @@ cd ..\db
 | 새 마이그레이션 만들기 | `alembic revision -m "설명"` | 아니요 (파일만 생김) |
 
 > ⚠️ **팀 DB(choi PC)에는 `alembic upgrade head`를 바로 실행하지 마세요.** 테이블이 이미 있어서 "already exists" 오류가 납니다.
-> 처음 한 번은 `alembic stamp 0001_baseline`으로 표시만 합니다. 이 작업은 DB 관리자(최글라라)와 정한 뒤에 합니다.
+> 처음 한 번은 `alembic stamp 0001_baseline`으로 표시만 합니다.
+> **팀 DB는 2026-12-21에 stamp 완료 → `0002_drop_rentcar`까지 적용됨** (`alembic current` = `0002_drop_rentcar (head)`, `check_baseline.py` 차이 0). 이제 새 마이그레이션은 `alembic upgrade head`로 적용합니다.
 
 ## 구조를 바꿀 때 (예: 열 하나 추가)
 
@@ -92,5 +94,6 @@ db/
    ├─ env.py              # .env 읽어서 접속
    ├─ script.py.mako      # 새 마이그레이션 파일 틀
    └─ versions/
-      └─ 0001_baseline.py # 기준점: 테이블 61개
+      ├─ 0001_baseline.py     # 기준점: 테이블 61개
+      └─ 0002_drop_rentcar.py # 렌터카 표 삭제 → 60개
 ```

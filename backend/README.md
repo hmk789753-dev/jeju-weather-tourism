@@ -35,12 +35,11 @@ backend/
 │     ├─ analysis.py   # 날씨 × 관광 결합 분석 (최글라라)
 │     ├─ visitors.py   # 입도객 (데이터 홍미경)
 │     ├─ region.py     # 읍면동·해수욕장·장소·연안 (데이터 홍미경)
-│     ├─ rentcar.py    # 렌터카 (데이터 강경식)
 │     └─ insights.py   # AI 인사이트 (최글라라)
 └─ tests/
    ├─ test_weather.py    # 날씨 API
    ├─ test_analysis.py   # 결합 분석 API
-   ├─ test_data_apis.py  # 입도객·지역·렌터카·인사이트 API
+   ├─ test_data_apis.py  # 입도객·지역·인사이트 API
    └─ test_ai_client.py  # AI 호출·응답 정리 (DB·AI 서버 없이 실행)
 ```
 
