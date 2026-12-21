@@ -793,24 +793,30 @@
 
 ## 예측 (홍미경)
 
-### 다음 달 입도객 예측
+### 다음 3개월 입도객 예측 (달별 · 정확도 %)
 | 항목 | 내용 |
 |---|---|
-| 담당 | 홍미경 (`backend/app/routers/forecast.py`, 테스트 `backend/tests/test_forecast.py`) |
+| 담당 | 홍미경 (`backend/app/routers/forecast.py` → `services/forecast_service.py` · `forecast_methods.py`, 테스트 `backend/tests/test_forecast.py`) |
 | Method / URL | `GET /api/forecast/visitors` |
-| 설명 | DB 마지막 달(`base_month`)의 **다음 달**(`target_month`) 입도객을 전체·내국인·외국인으로 예측. 부를 때마다 DB 최신 자료로 다시 계산 → 새 달이 적재되면 예측도 자동으로 한 달 앞으로 |
-| 요청 파라미터 | 없음 |
+| 설명 | DB 마지막 달(`base_month`) 뒤 **1~3개월**(`target_months`) 입도객을 전체·내국인·외국인으로 **달별** 예측. 달마다 정확도(%)와 80% 범위. 부를 때마다 DB 최신 자료로 다시 계산 → 새 달이 적재되면 예측도 자동으로 한 달 앞으로 |
+| 요청 파라미터 | `ahead` (1~3, 기본 3): 몇 개월 뒤까지. 기간 달력(`start`·`end`)과는 상관없음 |
 | 사용 테이블 | `visitor_island_monthly` |
+| 화면 | 메인 히어로의 **[다음 3개월 예측]** 버튼 → 예측 상자 (`frontend/jeju-dashboard/assets/js/forecast.js`) |
 
 ```json
-// GET /api/forecast/visitors (items 중 하나, backtest는 12개 중 하나만)
-{ "base_month": "2026-10", "target_month": "2026-11",
+// GET /api/forecast/visitors (items 중 하나, months 중 하나, backtest는 12개 중 하나만)
+{ "base_month": "2026-10", "target_months": ["2026-11", "2026-12", "2027-01"],
   "items": [{ "visitor_type": "전체", "method": "Holt-Winters 시계열 모델",
-              "predicted": 1130000, "low": 1061000, "high": 1198000, "band_pct": 6.1,
-              "backtest_mape_pct": 4.4, "last_year_actual": 1204000,
-              "backtest": [{ "year_month": "2026-10", "actual": 1260000, "predicted": 1252000, "error_pct": -0.7 }] }],
+              "months": [{ "year_month": "2026-11", "months_ahead": 1, "season": "가을",
+                           "predicted": 1129510, "low": 1060610, "high": 1198410, "band_pct": 6.1,
+                           "accuracy_pct": 95.6, "backtest_mape_pct": 4.4,
+                           "last_year_actual": 1203790, "yoy_pct": -6.2,
+                           "backtest": [{ "year_month": "2026-10", "actual": 1260000, "predicted": 1252000, "error_pct": -0.7 }] }] }],
   "note": "통계로 계산한 예측값입니다. 실제 자료가 아닙니다. ..." }
 ```
+- **정확도(`accuracy_pct`) = 100 − 평균 오차.** k개월 뒤 정확도는 최근 12개월의 각 달을 **k개월 전 시점까지의 자료만** 보고 예측해 본 평균 오차로 잽니다 → 멀리 볼수록 낮아짐
+  (2026-12-21: 전체 95.6 → 94.1 → 93.9%, 내국인 92.3 → 90.0 → 87.9%, 외국인 92.6 → 91.7 → 92.3%)
+- `low`~`high` = 그 시험 오차의 80%가 들어가는 폭 ("10번 중 8번은 이 안"), `yoy_pct` = 작년 같은 달 대비
 - **방법 고른 근거 (2026-12-21 시험):** 2025-11 ~ 2026-10 12개월을 한 달씩 그 전 자료만 보고 예측해 실제와 비교한 평균 오차
 
   | 방법 | 전체 | 내국인 | 외국인 |
@@ -822,7 +828,6 @@
 
   → 전체는 Holt-Winters, 내국인·외국인은 '작년 같은 달 × 최근 3개월 증가율'. 외국인은 단체관광 회복처럼 흐름이 갑자기 바뀌어 Holt-Winters가 크게 틀림(최대 69%)
 - 2월 일수 차이를 없애려고 하루 평균으로 계산한 뒤 그 달 일수를 곱함. Holt-Winters는 코로나 기간을 빼려고 2023-01부터 학습
-- `low`~`high` = 최근 12개월 시험 오차의 80%가 들어가는 폭 ("10번 중 8번은 이 안")
 - 외부 라이브러리 없이 Python 기본 기능만 사용. 자료가 부족하면 `503`
 - 화면에는 반드시 **'예측'** 표시와 함께 실제 값과 구분해서 보여 줄 것
 
