@@ -193,7 +193,10 @@
           cell(5, H(`${S} 입장객 Top ${N}`, `${PT} · 그 계절 평균`) + hrank(A.top.map(r => ({ name: r.name, v: r.visitors, vlab: man(r.visitors), c: HEX[S], tip: `${r.name}\n${S} 평균 입장객 ${fmt(r.visitors)}명` })), { w: W5, rowH: 38, nameW: 150, chipW: 0 })
             + (Fo && Fo.top.length ? note(`외국인 Top 3: ${Fo.top.slice(0, 3).map((r, i) => `${i + 1}. ${esc(r.name)} ${man(r.visitors)}`).join(' · ')}`) : '')),
           cell(7, H(`${S} 입장객 추이`, '만 명 · 계절 색 = 분석 기간', '계절연도별 합계 · 보고한 관광지 수가 해마다 달라 흐름만 참고') + ybars(A.yearly, S, sp2, { w: W7, h: 200 })
-            + `<div class="sk-stats">${stat(`전체 ${SP}`, one ? '-' : sgp(A.total_change_pct))}${stat(`외국인 ${SP}`, one || !Fo ? '-' : sgp(Fo.total_change_pct))}</div>`),
+            + `<div class="sk-stats">${stat(`전체 ${SP}`, one ? '-' : sgp(A.total_change_pct))}${stat(`외국인 ${SP}`, one || !Fo ? '-' : sgp(Fo.total_change_pct))}</div>`)
+        ]));
+        // 4칸을 한 줄에 넣어 칸이 겹치던 문제 → 두 줄로 나눔 (2026-12-17)
+        rows.push(sec('visit2', '입장객 변화', '', [
           cell(7, H(`입장객이 늘어난 · 줄어든 곳 (${SP})`, '%', '기간 첫해 계절 입장객 3천 명 이상 · 두 해 모두 있는 곳') + (one || !chg.length ? note('기간이 1년이라 비교하지 않아요') : dbars(chg.map(x => Object.assign(x, { label: x.label })), { w: W7, h: chg.length * 26 + 10 }).replace(/%p</g, '%<'))),
           cell(5, so(`${S} 실제 입장객 1위 <b>${esc(tp.name)}</b> (계절 평균 ${man(tp.visitors)}) — 검색 1위 ${esc(t1.name)}와 ${W.top[S].slice(0, N).some(x => x.name === tp.name) ? '겹쳐요' : '달라요 → 검색 관심과 실제 방문을 함께 봐야 해요'}`,
             one ? '기간을 2년 이상 고르면 늘어난·줄어든 곳을 비교해요' : `${SP} 입장객 <b>${sgp(A.total_change_pct)}</b>${Fo && Fo.total_change_pct != null ? ` (외국인 ${sgp(Fo.total_change_pct)})` : ''}`) + note(a.note), 'box')
