@@ -78,7 +78,12 @@ window.JejuPeriod = (function () {
   var cur = function () { return range || DEFAULT; };
 
   function monthLabel(r) { return dot(r.start) + ' – ' + dot(r.end > DATA_LAST ? DATA_LAST : r.end); }
-  function yearLabel(r) { var a = seasonYear(r.start), b = seasonYear(r.end); return a === b ? a + '년' : a + ' – ' + b + '년'; }
+  function yearLabel(r) {
+    var a = seasonYear(r.start), b = seasonYear(r.end);
+    // 마지막 해만 고르면 1년을 채우려고 앞 해 겨울이 붙음(2025.12~2026.11) → 고른 해로 보여 주고 자료 끝 달을 알림
+    if (r.end === LAST && count(r.start, r.end) === 12 && M(r.start) !== 3) return b + '년 (자료 ' + M(DATA_LAST) + '월까지)';
+    return a === b ? a + '년' : a + ' – ' + b + '년';
+  }
   // 상단 버튼 글자
   function label() {
     if (MODE === 'year') return yearLabel(cur());

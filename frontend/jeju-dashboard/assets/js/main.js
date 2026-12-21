@@ -24,27 +24,37 @@
     return JejuAPI.get('/api/season/when').then(function (w) {
       // 기간 달력으로 기간을 골랐으면 그 기간, 아니면 최근 3년(연 단위)
       var r = JejuPeriod.range, start = r ? r.start : w.recent[0] + '-01', end = r ? r.end : w.recent[1] + '-12';
+      // 1년 앞부터 받아 둠: 기간 안에 자료가 없는 달(예: 2026.11)은 그 달의 가장 최근 자료로 채우려고
+      var from = (+start.slice(0, 4) - 1) + start.slice(4);
       return Promise.all([
-        JejuAPI.get('/api/weather/jeju/monthly', { start: start, end: end }),
-        JejuAPI.get('/api/region/marine/monthly', { start: start, end: end })
+        JejuAPI.get('/api/weather/jeju/monthly', { start: from, end: end }),
+        JejuAPI.get('/api/region/marine/monthly', { start: from, end: end })
       ]).then(function (r) { return build(w, r[0], r[1], start, end); });
     });
   }
 
   // 1~12월 평균 (rows 중 lo~hi 연월, pick(row) 값을 달마다 평균)
-  function byMonth(rows, ymKey, pick, lo, hi) {
-    var sum = [], cnt = [];
+  // 기간 안에 자료가 없는 달은 기간 앞쪽에서 그 달의 가장 최근 값으로 채우고, filled 에 그 연월을 남김
+  function byMonth(rows, ymKey, pick, lo, hi, filled) {
+    var sum = [], cnt = [], prev = [];
     rows.forEach(function (r) {
       var ym = r[ymKey].slice(0, 7), m = +ym.slice(5) - 1;
-      if (ym < lo || ym > hi) return;
-      var v = pick(r); if (v == null) return;
+      var v = pick(r); if (v == null || ym > hi) return;
+      if (ym < lo) { if (!prev[m] || ym > prev[m].ym) prev[m] = { ym: ym, v: v }; return; }
       sum[m] = (sum[m] || 0) + v; cnt[m] = (cnt[m] || 0) + 1;
     });
-    return sum.map(function (v, i) { return v / cnt[i]; });
+    var out = [];
+    for (var i = 0; i < 12; i++) {
+      if (cnt[i]) out.push(sum[i] / cnt[i]);
+      else if (prev[i]) { out.push(prev[i].v); if (filled && filled.indexOf(prev[i].ym) < 0) filled.push(prev[i].ym); }
+      else out.push(NaN);
+    }
+    return out;
   }
 
   function build(w, weather, marine, y0, y1) {   // y0·y1 = 평균 낼 첫·끝 연월 ('2023-01')
-    var tot = byMonth(w.monthly, 'ym', function (r) { return r.dom + r.fgn; }, y0, y1);
+    var filled = [];   // 자료가 없어 앞선 해 값으로 채운 달 (입도객 기준)
+    var tot = byMonth(w.monthly, 'ym', function (r) { return r.dom + r.fgn; }, y0, y1, filled);
     var fgn = byMonth(w.monthly, 'ym', function (r) { return r.fgn; }, y0, y1);
     var MV = tot.map(function (v) { return +(v / 10000).toFixed(1); });
     var temp = byMonth(weather, 'year_month', function (r) { return r.avg_temp_c; }, y0, y1);
@@ -72,7 +82,7 @@
         temp: avg(temp, ms)
       };
     });
-    return { live: true, MV: MV, temp: temp, recent: w.recent, seasons: seasons };
+    return { live: true, MV: MV, temp: temp, recent: w.recent, seasons: seasons, filled: filled.sort() };
   }
 
   function fallback() {
@@ -115,7 +125,10 @@
     if (B.live) {
       var yr = JejuPeriod.range ? JejuPeriod.text() : B.recent[0] + '–' + B.recent[1];
       fhead.textContent = '위: 월평균기온 · 아래: ' + yr + ' 월평균 입도객';
-      foot.textContent = '실제 데이터 · 팀 DB (API ' + JejuAPI.base + ') · ' + (JejuPeriod.range ? '기간 ' : '최근 3년 ') + yr + ' 평균 · 관광지는 검색 수 기준(방문객 수 아님)';
+      var gap = (B.filled || []).map(function (ym) { return +ym.slice(5) + '월'; }).join('·');
+      foot.textContent = '실제 데이터 · 팀 DB (API ' + JejuAPI.base + ') · ' + (JejuPeriod.range ? '기간 ' : '최근 3년 ') + yr + ' 평균' +
+        (gap ? ' · ' + gap + '은 기간 안에 자료가 없어 ' + B.filled.map(function (ym) { return ym.replace('-', '.'); }).join('·') + ' 값' : '') +
+        ' · 관광지는 검색 수 기준(방문객 수 아님)';
     } else {
       fhead.textContent = FHEAD_DEMO;
       foot.innerHTML = FOOT_DEMO + ' · 서버에 연결되지 않아 예시값을 보여 줍니다';
