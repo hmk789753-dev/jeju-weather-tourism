@@ -6,6 +6,9 @@
        API가 생기면 그 페이지 파일(when.js · where.js)에서
        JejuSearch.use({ path: '/api/...', params: function (q, season) { return {...}; } }) 로 등록하면 바로 연결됨
    · 응답 모양: { result: { summary, risks[], actions[] }, is_mock, facts[] } (기존 AI 해설 API와 같음)
+   · 드롭다운 모드 (2026-12-21 김경철, 홍미경 허락): 페이지가 JejuSearch.use({ dropdown(season) → html, ask(q, season) }) 로 등록하면
+     검색창을 누를 때 그 html(예: AI 인사이트 — 예시 질문·인사이트 생성·핵심/근거 데이터/제안)을 큰 유리 박스 폭의 드롭다운으로 보여 주고,
+     질문은 ask() 로 넘김 (답은 그 페이지가 드롭다운 안에서 그림). 누게 오맨 · 뭐에 쓰젠이 이 방식
    · AI 서버로는 백엔드가 집계값만 보냄. 브라우저는 질문 글자만 보냄 (토큰은 백엔드 .env 에만) */
 window.JejuSearch = (function () {
   var PAGE = document.body.dataset.page || (location.pathname.split('/').pop() || '').replace('.html', '');
@@ -54,19 +57,26 @@ window.JejuSearch = (function () {
     panel.addEventListener('scroll', place, { passive: true });   // 박스 안을 스크롤하면 답 상자도 따라감
 
     form.addEventListener('submit', function (e) { e.preventDefault(); ask(input.value.trim()); });
-    // 바깥을 누르거나 Esc 를 누르면 닫기
-    document.addEventListener('click', function (e) { if (!side.contains(e.target) && !box.contains(e.target)) close(); });
+    // 드롭다운 모드: 검색창을 누르면 바로 펼침
+    form.addEventListener('click', function () { if (ASK[PAGE] && ASK[PAGE].dropdown && box.hidden) openDrop(); });
+    // 바깥을 누르거나 Esc 를 누르면 닫기 (드롭다운 안 버튼이 다시 그려져 문서에서 빠진 경우는 바깥이 아님)
+    document.addEventListener('click', function (e) { if (e.target.isConnected && !side.contains(e.target) && !box.contains(e.target)) close(); });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
     box.addEventListener('click', function (e) { if (e.target.closest('.ask-x')) close(); });
   }
 
   function close() { if (box) { box.hidden = true; seq++; } }
 
-  function show(html) {
+  function show(html, wide) {
     box.innerHTML = '<button type="button" class="ask-x" aria-label="닫기">×</button>' + html;
+    box.classList.toggle('ask-wide', !!wide);
     box.hidden = false;
     place();
   }
+
+  function seasonKo() { return SEASON_KO[window.JejuApp && JejuApp.season] || '겨울'; }
+  // 드롭다운 모드: 페이지가 준 html 을 큰 유리 박스 폭으로
+  function openDrop() { show(ASK[PAGE].dropdown(seasonKo()), true); }
 
   // 데스크톱: 검색창 바로 아래 오른쪽 끝에 맞춤 (모바일은 CSS로 제목 아래에 그대로 둠)
   function place() {
@@ -75,6 +85,10 @@ window.JejuSearch = (function () {
     var p = box.offsetParent || document.body, pr = p.getBoundingClientRect(), fr = form.getBoundingClientRect();
     box.style.top = (fr.bottom - pr.top + fr.height * .25) + 'px';
     box.style.right = (pr.right - fr.right) + 'px';
+    if (box.classList.contains('ask-wide')) {   // 드롭다운: 큰 유리 박스 안쪽 폭에 맞춤
+      var pn = document.querySelector('.panel').getBoundingClientRect(), m = fr.height * .35;
+      box.style.right = (pr.right - pn.right + m) + 'px'; box.style.width = (pn.width - m * 2) + 'px';
+    } else box.style.width = '';
   }
 
   // AI 답이 길어서 중간에 잘리면(#13) 백엔드가 JSON 글자를 통째로 summary 에 넣어 보냄
@@ -94,8 +108,10 @@ window.JejuSearch = (function () {
   }
 
   function ask(q) {
+    var dd = ASK[PAGE] && ASK[PAGE].dropdown;
+    if (dd) { if (box.hidden) openDrop(); ASK[PAGE].ask(q, seasonKo()); return; }   // 드롭다운 모드: 빈 질문 = 기본 인사이트
     if (!q) { input.focus(); return; }
-    var season = SEASON_KO[window.JejuApp && JejuApp.season] || '겨울', api = ASK[PAGE], my = ++seq;
+    var season = seasonKo(), api = ASK[PAGE], my = ++seq;
     var title = '<h4>Q. ' + esc(q) + ' <small>' + season + '</small></h4>';
     if (!api) {
       show(title + '<p class="ask-msg"><b>준비 중</b> 이 페이지의 AI 질문 기능은 연결 예정입니다. 화면 틀만 먼저 넣어 두었어요.</p>');
@@ -121,6 +137,10 @@ window.JejuSearch = (function () {
   return {
     // 다른 페이지 파일에서 질문 API 등록: JejuSearch.use({ path, params(q, season) })
     use: function (api) { ASK[PAGE] = api; },
+    close: close,
+    // 드롭다운이 열려 있으면 다시 그림 (계절을 바꿨을 때 등)
+    refresh: function () { if (box && !box.hidden && ASK[PAGE] && ASK[PAGE].dropdown) openDrop(); },
+    input: function () { return input; },
     ask: function (q) { if (input) { input.value = q; ask(q); } }
   };
 })();

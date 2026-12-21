@@ -149,10 +149,10 @@ window.JejuCharts = (function () {
   /* ── 3. 도넛(원그래프): 한 계절의 구성 비율 · 오른쪽에 이름·% 목록 ──
      items: [{name, v(%), tip}] — 순서 = 색 순서(계절이 바뀌어도 같은 집단은 같은 색) · o.center = 가운데 글 [큰 글, 작은 글]
      it.ref = 비교값(%)이 있으면 목록에 '평균 n%' 를 함께 (그 값이 비교값보다 8%p 이상 높으면 초록 ▲·낮으면 주황 ▼) · o.refLabel = 그 이름
-     o.key = 조각을 누르면 JejuCharts.state[o.key] = 이름 (고르기 버튼과 같은 방식) · o.sel = 고른 조각 이름(나머지는 얇고 흐리게) · o.flag = 목록 이름 앞에 국기 */
-  // 색: 언제 왐서 · 어디 감나 도넛(season_kit.js)과 같은 파스텔 색 (보라 제외) — 100% 가로 막대도 같은 순서
+     o.key = 조각을 누르면 JejuCharts.state[o.key] = 이름 (고르기 버튼과 같은 방식) · o.sel = 고른 조각 이름(나머지는 얇고 흐리게) · o.flag = 목록 이름 앞에 국기 · it.fill = [색, 투명도] 로 그 조각 색 지정(기본 색이 모자랄 때) */
+  // 색: 언제 왐서 · 어디 감나 도넛(season_kit.js)과 같은 파스텔 색 (보라 제외) — 트리맵·업종 막대·100% 가로 막대도 같은 순서
   var DONUT_FILL = [['#8fd0ff', 1], ['#ffd54f', 1], ['#a6e88f', 1], ['#ffa07a', 1], ['#d9b38c', 1], ['#80cbc4', 1], [W, .55]];
-  // k번째 색을 CSS 색 하나로 (범례 네모용)
+  // k번째 색을 CSS 색 하나로 (범례 네모·업종 막대용)
   function fill(k) { var f = DONUT_FILL[k % DONUT_FILL.length]; return 'color-mix(in srgb, ' + f[0] + ' ' + Math.round(f[1] * 100) + '%, transparent)'; }
   /* 모양도 season_kit.js 도넛과 통일 (2026-12-21 홍미경): 연한 바탕 고리 위에 조각 · 조각 사이 틈 ·
      고른 조각(o.sel)이 있으면 나머지는 얇고 흐리게 · 가운데 큰 글자 · 오른쪽 이름과 % */
@@ -163,7 +163,7 @@ window.JejuCharts = (function () {
     var tot = items.reduce(function (a, i) { return a + (i.v || 0); }, 0) || 1, acc = 0, g = svg(w, h);
     g += '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" style="fill:none;stroke:rgba(255,255,255,.1)" stroke-width="' + sw + '"/>';
     items.forEach(function (it, k) {
-      var f = DONUT_FILL[k % DONUT_FILL.length], L = C * (it.v || 0) / tot;
+      var f = it.fill || DONUT_FILL[k % DONUT_FILL.length], L = C * (it.v || 0) / tot;
       if (L <= 0) return;
       var on = !o.sel || o.sel === it.name;
       g += '<circle class="hit"' + pick(it) + ' cx="' + cx + '" cy="' + cy + '" r="' + r + '" transform="rotate(-90 ' + cx + ' ' + cy + ')" ' +
@@ -175,7 +175,7 @@ window.JejuCharts = (function () {
     // 오른쪽 목록
     var lx = h + 10, rowH = Math.min(26, (h - 10) / items.length), ly0 = cy - rowH * items.length / 2 + rowH / 2;
     items.forEach(function (it, k) {
-      var f = DONUT_FILL[k % DONUT_FILL.length], y = ly0 + k * rowH, on = !o.sel || o.sel === it.name, op = on ? 1 : .75;
+      var f = it.fill || DONUT_FILL[k % DONUT_FILL.length], y = ly0 + k * rowH, on = !o.sel || o.sel === it.name, op = on ? 1 : .75;
       g += '<rect x="' + lx + '" y="' + (y - 5) + '" width="10" height="10" rx="2" style="fill:' + f[0] + ';fill-opacity:' + f[1] + '"/>' +
         '<g style="opacity:' + op + '">' + (o.flag ? flag(it.name, lx + 16, y - 7, 21, 14) : '') +
         text(lx + (o.flag ? 45 : 16), y + 5, esc(it.name), { a: 'start', fs: 13.5, fw: o.sel === it.name ? 700 : 500 }) +
@@ -351,49 +351,131 @@ window.JejuCharts = (function () {
     var key = tab + '|' + season, cur = state.aiLast && state.aiLast.indexOf(key + '|') === 0 ? AI[state.aiLast] : null;
     var q = cur ? state.aiLast.split('|').slice(2).join('|') : '';
     var li = function (a) { return a && a.length ? '<ul>' + a.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : '<p>--</p>'; };
-    var what = tab === 'who' ? '국적·출발 권역 비중, 전년 대비·월별 추이, 방문 목적·여행 형태·연령 비중' : '전년 대비·월별 소비, 업종 비중, 나라별 외국인 소비, 사람 수·1인당·물가로 나눈 변화';
-    var body = '<div class="msg">버튼을 누르면 이 화면의 ' + season + ' 집계값(' + what + ')을 AI가 읽고 핵심과 할 일을 정리합니다. 원본 데이터는 보내지 않습니다.</div>';
+    var what = tab === 'who' ? '국적·출발 권역 비중, 기간 처음→끝 변화·월별 추이, 방문 목적·여행 형태·연령 비중' : '기간 처음→끝 변화·월별 소비, 업종 비중, 나라별 외국인 소비, 사람 수·1인당·물가로 나눈 변화';
+    // 가운데 칸 = 근거 데이터 (2026-12-21 '주의할 점' 대신)
+    //   머리: 분석 기간 · 비교 계절 → AI가 쓴 근거(basis)를 먼저, 카드마다 번호·수치 문장·작은 막대·'그래프 보기' → 나머지는 접어 둠
+    var evBars = function (e) {
+      if (!e.bars || !e.bars.length) return '';
+      if (e.unit === 'chg') {   // 증감률: 가운데 0 기준 +/− 막대
+        var m = Math.max.apply(null, e.bars.map(function (b) { return Math.abs(b.v); })) || 1;
+        return '<div class="ebs chg">' + e.bars.map(function (b) {
+          var w = Math.abs(b.v) / m * 50;
+          return '<div class="eb"><span>' + esc(b.name) + '</span><i><b class="' + (b.v < 0 ? 'neg' : '') + '" style="left:' + (b.v < 0 ? 50 - w : 50) + '%;width:' + w + '%"></b></i><em>' + pct(b.v) + '</em></div>';
+        }).join('') + '</div>';
+      }
+      var mx = Math.max.apply(null, e.bars.map(function (b) { return b.v; })) || 1;
+      return '<div class="ebs">' + e.bars.map(function (b) {
+        return '<div class="eb"><span>' + esc(b.name) + '</span><i><b style="width:' + (b.v / mx * 100) + '%"></b></i><em>' + b.v.toFixed(1) + '%</em></div>';
+      }).join('') + '</div>';
+    };
+    var evCard = function (e, on) {
+      return '<div class="evc' + (on ? ' on' : '') + '"><div class="et"><span class="n">' + e.n + '</span>' + esc(e.text.replace(/^[①②③]\s*/, '')) + '</div>' + evBars(e) +
+        '<button type="button" class="eg" data-evgo="' + esc(e.chart) + '" data-opt="' + esc(JSON.stringify(e.opt || {})) + '">' + esc(e.label) + ' 보기 →</button></div>';
+    };
+    var evBox = function (cur) {
+      var evs = cur.evidence || [], basis = (cur.result && cur.result.basis) || [], P = cur.period;
+      var used = evs.filter(function (e) { return basis.indexOf(e.n) >= 0; }), rest = evs.filter(function (e) { return used.indexOf(e) < 0; });
+      var cmp = P && P.compare && P.compare.base ? P.compare : null, cov = cmp && cmp.label.indexOf('코로나') >= 0 ? cmp.label.slice(cmp.label.indexOf('코로나')) : '';
+      var head = P ? '<div class="evp">분석 기간 <b>' + esc(P.label) + '</b>' + (P.label === '최근 3년' ? ' (' + P.start.replace('-', '.') + '~' + P.end.replace('-', '.') + ')' : '') +
+        (cmp ? ' · 비교 <b>' + cmp.base + ' ' + season + ' → ' + cmp.now + ' ' + season + '</b>' : '') + (cov ? '<br><span class="cv">' + esc(cov) + '</span>' : '') + '</div>' : '';
+      if (!evs.length) return head + '<p>--</p>';
+      return head + '<div class="evw">' +
+        (used.length ? '<div class="evs">AI가 이 해설에 쓴 근거 ' + used.length + '개</div>' + used.map(function (e) { return evCard(e, true); }).join('') : '') +
+        (rest.length ? (used.length ? '<details class="evr"><summary>나머지 근거 ' + rest.length + '개</summary>' : '<div class="evs">AI에게 보낸 근거 ' + rest.length + '개</div>') +
+          rest.map(function (e) { return evCard(e, false); }).join('') + (used.length ? '</details>' : '') : '') + '</div>';
+    };
+    var body = '<div class="msg">검색창에 질문을 쓰거나 예시 질문을 누르세요. 비워 두고 \'인사이트 생성\'을 누르면 이 화면의 ' + season + ' 집계값(' + what + ')을 AI가 읽고 핵심과 할 일을 정리합니다. 원본 데이터는 보내지 않습니다.</div>';
     if (cur && cur.loading) body = '<div class="msg"><span class="jc-spin"></span>AI가 ' + season + ' 데이터를 읽는 중… (최대 1분)</div>';
     else if (cur && cur.error) body = '<div class="msg"><b>AI 해설을 받지 못했습니다.</b> ' + esc(cur.error) + '</div>';
-    else if (cur && cur.result) body = '<div class="res"><div><h4>핵심' + (q ? ' · Q. ' + esc(q) : '') + (cur.is_mock ? ' · MOCK 응답' : '') + '</h4><p>' + esc(cur.result.summary) + '</p></div>' +
-      '<div><h4>주의할 점</h4>' + li(cur.result.risks) + '</div><div><h4>지자체·관광공사 제안</h4>' + li(cur.result.actions) + '</div></div>';
-    if (cur && cur.facts) body += '<details class="jc-t"><summary>AI에게 보낸 근거 숫자 ' + cur.facts.length + '줄</summary><pre>' + cur.facts.map(function (f) { return '· ' + esc(f); }).join('\n') + '</pre></details>';
+    else if (cur && cur.result) body = '<div class="res"><div><h4>핵심' + (q ? ' · Q. ' + esc(q) : '') + (cur.is_mock ? ' · MOCK 응답' : '') + '</h4><p>' + esc(cur.result.summary) + '</p>' +
+        (cur.result.truncated ? '<p class="cut">AI 답이 중간에 끊겨 끝난 문장까지만 보여 줍니다. 다시 누르면 새로 받습니다.</p>' : '') + '</div>' +
+      '<div><h4>근거 데이터</h4>' + evBox(cur) + '</div><div><h4>지자체·관광공사 제안</h4>' + li(cur.result.actions) + '</div></div>';
+    if (cur && cur.error && cur.facts) body += '<details class="jc-t"><summary>이 화면의 근거 숫자 ' + cur.facts.length + '줄</summary><pre>' + cur.facts.map(function (f) { return '· ' + esc(f); }).join('\n') + '</pre></details>';
     return '<div class="jc-ai" data-ai-tab="' + tab + '" data-ai-season="' + season + '"><div class="top"><h3><i>✦</i>AI 인사이트 <small style="font-weight:400;color:' + T3 + '">' + season + '</small></h3>' +
-      '<form class="jc-ai-form"><input name="q" maxlength="200" placeholder="질문 입력 (비워 두면 기본 해설)" value="' + esc(state.aiInput || '') + '"><button class="go"' + (cur && cur.loading ? ' disabled' : '') + '>인사이트 생성</button></form></div>' +
+      // 질문 입력은 상단 검색창(search.js 드롭다운)이 맡음 → 여기엔 '인사이트 생성' 버튼만 (2026-12-21 타일에서 드롭다운으로 옮김)
+      '<button type="button" class="go" data-aigo' + (cur && cur.loading ? ' disabled' : '') + '>인사이트 생성</button></div>' +
       '<div class="jc-chips">' + (examples || []).map(function (x) { return '<button type="button" data-aiq="' + esc(x) + '">' + x + '</button>'; }).join('') + '</div>' + body + '</div>';
   }
   function askAI(tab, season, q) {
     var k = tab + '|' + season + '|' + (q || ''); state.aiLast = k; AI[k] = { loading: true }; redraw('ai');
-    var params = { tab: tab, season: season, question: q || null };
+    // 화면과 같은 기간으로 (기간 달력에서 고른 기간 · 안 고르면 서버 기본 최근 3년)
+    var R = window.JejuPeriod && JejuPeriod.range, per = R ? { start: R.start, end: R.end } : {};
+    var params = Object.assign({ tab: tab, season: season, question: q || null }, per);
     JejuAPI.get('/api/insights/season', params, { timeout: 90000 }).then(function (d) {
-      AI[k] = { result: d.result, is_mock: d.is_mock, facts: d.facts }; redraw('ai');
+      AI[k] = { result: d.result, is_mock: d.is_mock, facts: d.facts, evidence: d.evidence, period: d.period }; redraw('ai');
     }, function (err) {
       var msg = err && err.detail ? err.detail : 'API 서버 또는 AI 서버에 연결하지 못했습니다.';
-      JejuAPI.get('/api/insights/season', { tab: tab, season: season, question: q || null, preview: true }).then(function (pv) {
+      JejuAPI.get('/api/insights/season', Object.assign({ tab: tab, season: season, question: q || null, preview: true }, per)).then(function (pv) {
         AI[k] = { error: msg, facts: pv.facts }; redraw('ai');
       }, function () { AI[k] = { error: msg }; redraw('ai'); });
     });
   }
-  document.addEventListener('submit', function (e) {
-    if (!e.target.classList.contains('jc-ai-form')) return;
-    e.preventDefault();
-    var box = e.target.closest('.jc-ai'); state.aiInput = e.target.q.value.trim();
-    askAI(box.dataset.aiTab, box.dataset.aiSeason, state.aiInput);
-  });
-  document.addEventListener('input', function (e) { if (e.target.closest && e.target.closest('.jc-ai-form')) state.aiInput = e.target.value; });
+  // 근거 카드의 '그래프 보기' → 그 그래프 타일로 스크롤 + 잠깐 빛남 (분류·전체/내국인/외국인 버튼도 근거에 맞게 바꿈)
+  var EV_FIND = { map: '어디서 제주로 오나', monthly: '달마다', dim: '이 계절엔 누가 오나', ind: '어디에 쓰나', cty: '어느 나라 관광객', wf: '실제로 늘었나' };
   document.addEventListener('click', function (e) {
-    var b = e.target.closest('[data-aiq]'); if (!b) return;
-    var box = b.closest('.jc-ai'); state.aiInput = b.dataset.aiq;
-    askAI(box.dataset.aiTab, box.dataset.aiSeason, b.dataset.aiq);
+    var b = e.target.closest('[data-evgo]'); if (!b) return;
+    var k = b.dataset.evgo, opt = {}; try { opt = JSON.parse(b.dataset.opt || '{}'); } catch (x) {}
+    if (opt.dim) { state.dim = opt.dim; redraw('dim'); }
+    if (opt.vt) { state.vt = opt.vt; redraw('vt'); }
+    var tiles = [].slice.call(document.querySelectorAll('.tile'));
+    var t = k === 'kpi' ? document.querySelector('.tile.kpi') : tiles.filter(function (x) { var h = x.querySelector('h2,h3,.head,.hd'); return (h ? h.textContent : x.textContent.slice(0, 80)).indexOf(EV_FIND[k]) >= 0; })[0];
+    if (!t) return;
+    if (window.JejuSearch && JejuSearch.close) JejuSearch.close();   // 드롭다운을 닫고 그래프로
+    t.scrollIntoView({ behavior: 'smooth', block: k === 'kpi' ? 'start' : 'center' });
+    var fl = k === 'kpi' ? [].slice.call(document.querySelectorAll('.tile.kpi')) : [t];
+    fl.forEach(function (x) { x.classList.remove('jc-flash'); void x.offsetWidth; x.classList.add('jc-flash'); });
+    setTimeout(function () { fl.forEach(function (x) { x.classList.remove('jc-flash'); }); }, 1800);
+  });
+  // 상단 검색창 글자 (드롭다운 모드) — 예시 질문을 누르면 검색창에도 그 질문을 채움
+  var searchInput = function () { return window.JejuSearch && JejuSearch.input ? JejuSearch.input() : null; };
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-aiq]'), g = e.target.closest('[data-aigo]'); if (!b && !g) return;
+    var box = (b || g).closest('.jc-ai'), inp = searchInput(), q = b ? b.dataset.aiq : (inp ? inp.value.trim() : '');
+    if (b && inp) inp.value = q;
+    state.aiInput = q;
+    askAI(box.dataset.aiTab, box.dataset.aiSeason, q);
   });
 
+  /* 비교 짝 (누게 오맨·뭐에 쓰젠 공통, 백엔드 season.py _pair 와 같은 규칙) — 2026-12-21
+     고른 기간 안에서 석 달이 다 찬 이 계절 중 처음 → 끝. 기간 안에 하나뿐이면 기간 밖 전년과 비교.
+     trend 는 기간보다 1년 앞(span.from())부터 받아야 전년을 찾을 수 있음. 비교하는 두 계절 중 하나라도 코로나 기간(2020~2022)이면 covid = true + '코로나 기간 포함' 문구 */
+  function span(trend, ko) {
+    var R = span.range(), all = trend.filter(function (p) { return p.season === ko && p.is_complete; });
+    var ins = all.filter(function (p) { return p.start_month >= R.start && p.end_month <= R.end; });
+    if (!ins.length) return null;
+    var now = ins[ins.length - 1], mode = ins.length > 1 ? 'span' : 'prev';
+    var base = mode === 'span' ? ins[0] : all.filter(function (p) { return p.season_year === now.season_year - 1; })[0];
+    var n = base ? now.season_year - base.season_year : 0;
+    var inCovid = function (p) { return !!p && p.start_month <= '2022-12' && p.end_month >= '2020-01'; };
+    var cy = base ? [base, now].filter(inCovid).map(function (p) { return p.season_year; }) : [];   // 코로나 기간에 든 비교 계절의 연도
+    var cov = cy.length ? '코로나 기간 포함(' + cy.join('·') + ')' : '';
+    var x = {
+      now: now, base: base, mode: mode, n: n,
+      covid: !!cov,
+      by: base ? (mode === 'span' ? base.season_year + '' : '전년(' + base.season_year + ')') : '',   // '2019' / '전년(2021)'
+      yy: base ? base.season_year + '→' + now.season_year : '',                                      // '2019→2022'
+      chg: function (a, b) { return a && b != null ? (b / a - 1) * 100 : null; },
+      cagr: function (a, b) { return n > 1 && a > 0 && b > 0 ? (Math.pow(b / a, 1 / n) - 1) * 100 : null; },
+      // '2019보다 +5.0% (연 +1.6%)' · 비교할 값이 없으면 ''
+      // 숫자 카드용 '2019 → 2022 가을 +29.4% (연 +9.0%)' · 비교할 값이 없으면 '2022 가을'
+      yyTxt: function (a, b, ko) { var c = x.chg(a, b), g = x.cagr(a, b); return c == null ? now.season_year + ' ' + ko : base.season_year + ' → ' + now.season_year + ' ' + ko + ' ' + pct(c) + (g == null ? '' : ' (연 ' + pct(g) + ')'); },
+      txt: function (a, b) { var c = x.chg(a, b), g = x.cagr(a, b); return c == null ? '' : x.by + '보다 ' + pct(c) + (g == null ? '' : ' (연 ' + pct(g) + ')'); },
+      short: cov,   // 숫자 카드용 짧은 경고: '코로나 기간 포함(2020)'
+      warn: [mode === 'prev' && base ? '기간 안에 이 계절이 하나뿐이라 기간 밖 전년과 비교' : '', cov ? cov + ' — 증감이 크게 튈 수 있습니다' : ''].filter(Boolean).join(' · ')
+    };
+    return x;
+  }
+  span.range = function () { return window.JejuPeriod ? (JejuPeriod.range || JejuPeriod.DEFAULT) : { start: '2023-03', end: '2026-02' }; };
+  span.from = function () { var s = span.range().start; return (+s.slice(0, 4) - 1) + s.slice(4); };
+
   return {
+    span: span,
     W: W, DIM: DIM, ACC: ACC, UP: UP, DOWN: DOWN, SEASONS: SEASONS,
     esc: esc, n0: n0, pct: pct, pp: pp, nice: nice,
     legend: legend, how: how, chips: chips, table: table,
     state: state, live: live, redraw: redraw, lazy: lazy,
-    waterfall: waterfall, aiPanel: aiPanel, seasonBars: seasonBars,
-    fill: fill, treemap: treemap,
+    waterfall: waterfall, aiPanel: aiPanel, askAI: askAI, seasonBars: seasonBars,
+    fill: fill, FILL: DONUT_FILL, treemap: treemap,
     donut: donut, flowMap: flowMap, flag: flag
   };
 })();

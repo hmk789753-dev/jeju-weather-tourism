@@ -153,14 +153,14 @@ def test_season_insight_preview():
 
 
 def test_who_insight_matches_screen():
-    """누게 오맨 AI 근거 = 화면 기준: 전년 대비 · 월별 추이 · 비중 % · 국적 최근 계절 vs 전년 (코로나 전 비교 없음)."""
+    """누게 오맨 AI 근거 = 화면 기준: 기간 처음 → 끝 계절 대비 · 월별 추이 · 비중 % · 국적 처음 vs 끝 (코로나 전 비교 없음)."""
     d = client.get("/api/insights/season", params={"tab": "who", "season": "겨울", "preview": "true"}).json()
     text = "\n".join(d["facts"])
-    assert "전년" in text and "년 같은 달" in text and "기간 안 월 최고·최저" in text
-    assert "(2024 " in text and "2025 겨울" in text and "비중(최근 3년, 큰 순)" in text  # 겨울 최근 완료 = 2025 겨울
+    assert "2023 겨울 대비" in text and "연평균" in text and "년 같은 달" in text and "기간 안 월 최고·최저" in text
+    assert "(2023 " in text and "2025 겨울" in text and "비중(최근 3년, 큰 순)" in text  # 기본 기간의 겨울 = 2023 → 2025
     assert "코로나 전" not in text and "2019 대비" not in text and "지수" not in text
     assert [f[0] for f in d["facts"][1:]] == sorted(f[0] for f in d["facts"][1:])  # ①②③ 화면 순서
-    assert "① 어디서 오나" in d["prompt"] and "코로나 전(2019) 대비 비율은 쓰지 마" in d["prompt"]
+    assert "① 어디서 오나" in d["prompt"] and "처음 계절 → 마지막 계절" in d["prompt"]
 
 
 def test_spending_country():
@@ -199,17 +199,63 @@ def test_cruise_detail():
 
 
 def test_what_insight_matches_screen():
-    """뭐에 쓰젠 AI 근거 = 화면 기준: 전년 대비 · 월별 소비 · 업종 비중 % · 나라별 · 소비 분해 전년→최근 (도민 비교·코로나 전 비교 없음)."""
+    """뭐에 쓰젠 AI 근거 = 화면 기준: 기간 처음 → 끝 대비 · 월별 소비 · 업종 비중 % · 나라별 · 소비 분해 처음→끝 (도민 비교·코로나 전 비교 없음)."""
     d = client.get("/api/insights/season", params={"tab": "what", "season": "여름", "preview": "true"}).json()
     text = "\n".join(d["facts"])
-    assert "전년 여름 대비" in text and "년 같은 달" in text and "소비 비중(최근 3년, 큰 순)" in text
-    assert "여름 2024→2025" in text and "BC카드" not in text and "도민" not in text and "카드 발급 국가 기준" in text and "중분류" in text  # 기본 기간 안 최근 완료 여름 = 2025 (외국인 집계 변화 전)
+    assert "2023 여름 대비" in text and "년 같은 달" in text and "소비 비중(최근 3년, 큰 순)" in text
+    assert "여름 2023→2025(2023 여름 기준)" in text and "BC카드" not in text and "도민" not in text and "카드 발급 국가 기준" in text and "중분류" in text  # 기본 기간의 여름 = 2023 → 2025 (외국인 집계 변화 전)
     assert "2019" not in text and "코로나 전" not in text
     assert [f[0] for f in d["facts"][1:]] == sorted(f[0] for f in d["facts"][1:])  # ①②③ 화면 순서
-    assert "① 얼마나 쓰나" in d["prompt"] and "코로나 전(2019) 대비 비율은 쓰지 마" in d["prompt"]
+    assert "① 얼마나 쓰나" in d["prompt"] and "처음 계절 → 마지막 계절" in d["prompt"]
 
 
 def test_season_insight_needs_token(monkeypatch):
     monkeypatch.setenv("AI_TEAM_TOKEN", "")
     r = client.get("/api/insights/season", params={"tab": "what", "season": "봄"})
     assert r.status_code == 503
+
+
+def test_season_insight_follows_period():
+    """AI 근거도 화면처럼 고른 기간(start·end)을 따름 · 석 달이 다 찬 계절이 없으면 404 '해당 기간의 데이터는 없습니다'."""
+    d = client.get("/api/insights/season", params={"tab": "who", "season": "여름", "preview": "true", "start": "2018-03", "end": "2019-02"}).json()
+    text = "\n".join(d["facts"])
+    assert "2018 여름" in text and "2018.03~2019.02" in text and "최근 3년" not in text
+    w = client.get("/api/insights/season", params={"tab": "what", "season": "여름", "preview": "true", "start": "2020-03", "end": "2021-02"}).json()
+    assert "2020-06~2020-08" in "\n".join(w["facts"])
+    r = client.get("/api/insights/season", params={"tab": "what", "season": "가을", "preview": "true", "start": "2025-12", "end": "2026-11"})
+    assert r.status_code == 404 and "해당 기간의 데이터는 없습니다" in r.json()["detail"]
+
+
+def test_season_insight_compares_first_to_last():
+    """비교 = 고른 기간 안 처음 계절 → 마지막 계절 · 기간 안에 하나뿐이면 기간 밖 전년 · 기준이 코로나면 표시."""
+    q = lambda tab, a, b: "\n".join(client.get("/api/insights/season", params={"tab": tab, "season": "여름", "preview": "true", "start": a, "end": b}).json()["facts"])
+    t = q("who", "2019-03", "2022-02")      # 2019 → 2021 여름
+    assert "2019 여름" in t and "연평균" in t and "코로나 기간 포함(2021)" in t   # 끝 계절(2021)이 코로나 기간
+    t = q("who", "2021-03", "2022-02")      # 여름 하나뿐 → 전년(2020), 코로나 기간
+    assert "전년(2020) 여름, 기간 밖, 코로나 기간 포함(2020·2021)" in t and "연평균" not in t
+    t = q("what", "2018-03", "2021-02")     # 소비 분해도 2018 → 2020
+    assert "여름 2018→2020" in t
+    t = q("who", "2023-03", "2026-02")      # 2023 → 2025: 코로나 밖이면 문구 없음
+    assert "코로나 기간 포함" not in t
+
+
+def test_season_ai_prompt_is_short():
+    """AI 서버가 답을 자르므로 두 탭 전용 답 형식은 짧게 · 한국어만 · 주의할 점(risks)은 받지 않음."""
+    p = client.get("/api/insights/season", params={"tab": "who", "season": "봄", "preview": "true"}).json()["prompt"]
+    assert "500자 이내" in p and "영어 단어" in p and '"risks"' not in p
+
+
+def test_ai_evidence_for_screen():
+    """AI 인사이트 근거: 번호 붙은 근거 문장 + 화면 그래프 연결 + 작은 막대 + 기간 · AI 답의 basis 번호 읽기."""
+    from app.routers.season import _basis
+    d = client.get("/api/insights/season", params={"tab": "who", "season": "봄", "preview": "true"}).json()
+    ev = d["evidence"]
+    assert [e["n"] for e in ev] == list(range(1, len(d["facts"]))) and "- [1] " in d["prompt"] and '"basis"' in d["prompt"]
+    assert {e["chart"] for e in ev} >= {"map", "kpi", "monthly", "dim"}
+    assert next(e for e in ev if e["opt"] == {"dim": "age"})["bars"][0]["v"] > 0
+    assert d["period"]["label"] == "최근 3년" and d["period"]["compare"]["base"] == 2023 and d["period"]["compare"]["now"] == 2025
+    w = client.get("/api/insights/season", params={"tab": "what", "season": "봄", "preview": "true"}).json()["evidence"]
+    wf = [e for e in w if e["chart"] == "wf"]
+    assert len(wf) == 2 and wf[0]["unit"] == "chg" and [b["name"] for b in wf[0]["bars"]][:3] == ["입도객", "1인당", "결제액"]
+    assert any(e["chart"] == "cty" and e["bars"] for e in w) and any(e["opt"] == {"vt": "fo"} for e in w)
+    assert _basis('{"basis": [2, 5,7], "summary": "x"') == [2, 5, 7] and _basis('{"summary": "x"}') == []
