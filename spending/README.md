@@ -9,7 +9,7 @@
 - 경로는 [`paths.py`](paths.py) 한 곳에서만 정합니다
 - 접속 정보는 레포 루트 `.env`의 `PG*` 값 (백엔드·Alembic과 같음). 비밀번호를 코드에 쓰지 않습니다
 - 정제할 때 원본을 어떻게 바꿨는지는 [`CLEANING.md`](CLEANING.md)
-- 이 데이터를 쓰는 API: [`backend/app/routers/spending.py`](../backend/app/routers/spending.py) (`/api/spending/...`), 명세는 [API 명세](../docs/04_API_명세.md)
+- 이 데이터를 쓰는 API: [`backend/app/routers/spending.py`](../backend/app/routers/spending.py) (`/api/spending/...`), [`backend/app/routers/season.py`](../backend/app/routers/season.py) (`/api/spending/season/...`, 뭐에 쓰젠 화면), 명세는 [API 명세](../docs/04_API_명세.md)
 
 ## 폴더 구조
 
@@ -103,7 +103,7 @@ python spending/load_cleaned_xxx.py --by kkc --note "무엇을 왜"   # 4. (Merg
 
 ### 적재 대기 (정제·검증 완료, 팀 DB에는 아직 없음)
 
-마이그레이션 `0005_industry_demand`로 표를 만든 뒤 적재합니다. `0004`(PR #30)가 먼저 Merge되어야 합니다.
+마이그레이션 `0005_industry_demand`(PR #35)가 Merge되고 DB 관리자가 `alembic upgrade head`를 실행한 뒤 적재합니다.
 
 | 테이블 | 원본 | 행 수 | 키 |
 |---|---|---:|---|
