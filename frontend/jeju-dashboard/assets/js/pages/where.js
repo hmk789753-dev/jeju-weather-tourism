@@ -281,7 +281,7 @@
         const it = [...rc.rising.slice(0, N), ...rc.falling.slice(0, N).reverse()].map(x => ({ label: x.region_name, v: x.change_pp, tip: `${x.region_name} · ${S}\n첫해 ${x.base_share_pct}% → 마지막 해 ${x.share_pct}%` }));
         const t = rc.top3_share_pct;
         rows.push([
-          cell(7, H(`읍면동별 관심 변화 — ${S}`, '%p · 이름을 누르면 지역 정보', `제주 전체 검색 중 그 지역 몫 · ${FL(S)} · 기관 질문 Q7`) + (it.length ? dbars(it, { w: W7, h: Math.max(140, it.length * 28) }) : note('기간이 1년이라 비교할 변화가 없어요'))),
+          cell(7, H(`읍면동별 관심 변화 — ${S}`, '%p · 이름을 누르면 지역 정보', `제주 전체 검색 중 그 지역 몫 · ${FL(S)}`) + (it.length ? dbars(it, { w: W7, h: Math.max(140, it.length * 28) }) : note('기간이 1년이라 비교할 변화가 없어요'))),
           cell(5, H('상위 3개 지역 쏠림', ONE(S) ? '' : FL(S), '제주 전체 검색 중 상위 3개 읍면동 몫') + `<div class="sk-stats">${stat(ONE(S) ? '-' : String(F(S)), t.base, '%')}${stat(String(L(S) || ''), t.recent, '%')}</div>`
             + so(`상위 3개 지역 몫이 ${t.recent < t.base ? `<b>${pp(t.recent - t.base)}</b> 줄어 관심이 조금 <b>분산</b>됐어요` : t.recent > t.base ? `<b>${pp(t.recent - t.base)}</b> 커져 <b>더 쏠렸어요</b>` : '같아요'}`))
         ]);
@@ -325,7 +325,7 @@
         const MMk = { avg_temp_c: '기온', rain_mm: '강수량', max_gust_ms: '순간풍속' };
         const xl = k.months.map((m, i) => [`${m}월`, `${k.monthly_weather[i]}${k.unit}`]);
         rows.push([
-          cell(7, H('날씨에 따라 찾는 유형이 바뀌나?', `<span class="sk-chips">${Object.entries(MMk).map(([v, n]) => `<button type="button" data-skwk="${v}" class="${v === st.wkm ? 'on' : ''}">${n}</button>`).join('')}</span>`, `제주 관측소 4곳 평균 · 코로나 제외 ${k.n_months}개월의 1~12월 평균 · 기관 질문 Q12 · 계절 버튼과 무관`)
+          cell(7, H('날씨에 따라 찾는 유형이 바뀌나?', `<span class="sk-chips">${Object.entries(MMk).map(([v, n]) => `<button type="button" data-skwk="${v}" class="${v === st.wkm ? 'on' : ''}">${n}</button>`).join('')}</span>`, `제주 관측소 4곳 평균 · 코로나 제외 ${k.n_months}개월의 1~12월 평균 · 계절 버튼과 무관`)
             + mlines(k.kinds.map(x => ({ key: x.kind, c: kc(x.kind), vals: x.monthly_share_pct })), xl, { w: W7, h: 260 })),
           cell(5, H(`${k.label} ${k.step}${k.unit} 오를 때 검색 비중`, '%p · 계절 효과 뺀 뒤') + dbars(k.kinds.map(x => ({ label: x.kind, v: x.per_step_pp, tip: `${k.label} ${k.step}${k.unit} 오를 때 ${x.kind} ${x.per_step_pp}%p\n계절 효과 뺀 r ${x.r_dev ?? '-'}` })).sort((p, q) => q.v - p.v), { w: W5, h: k.kinds.length * 30 + 10 }))
         ]);

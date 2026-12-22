@@ -109,7 +109,7 @@
     const L11 = { rainy: ['비 잦은 달', '비 온 날 +3일↑'], heavy_rain: ['큰비 달', '강수 1.5배↑'], strong_wind: ['강풍 달', '순간 25m/s↑'], heat: ['폭염 달', '폭염 3일↑'] };
     function q11(S, w, h) {
       const d = Q('/api/season/weather-impact', { season: S, visitor_type: '내국인' }), f = Q('/api/season/weather-impact', { season: S, visitor_type: '외국인' });
-      if (!d || !f) return { html: none('Q11'), so: '' };
+      if (!d || !f) return { html: none('날씨가 나쁜 달 입도객'), so: '' };
       const cats = d.conditions.map(c => ({ label: L11[c.condition][0], sub: `${L11[c.condition][1]} · ${c.months}달`, c }));
       const by = (x, k) => x.conditions.find(c => c.condition === k), hv = by(d, 'heavy_rain'), wd = by(d, 'strong_wind'), ht = by(d, 'heat');
       if (!d.total_months) return { html: H(`${S} 날씨가 나쁜 달 입도객`) + note('기간 안에 같은 달이 두 해 이상 있어야 비교할 수 있어요 (코로나 2020~2023 제외) — 기간을 넓히세요'), so: '' };
@@ -250,7 +250,7 @@
             + `<div class="sk-stats">${ofl ? stat('붐비는 달 ÷ 한산한 달', ofl.f === ofl.l ? `${ofl.l.peak_low_ratio.toFixed(2)}` : `${ofl.f.peak_low_ratio.toFixed(2)} → ${ofl.l.peak_low_ratio.toFixed(2)}`, `배 · ${ofl.f === ofl.l ? offLab(ofl.l) : `${ofl.f.year}→${offLab(ofl.l)}`}`) : ''}${stat(`1년 중 ${S} 몫`, sh == null ? '-' : sh.toFixed(1), sh == null ? '' : `%${shf != null ? ` (${sp(sh - shf)})` : ''}`)}</div>`)
         ]);
         if (cmp.length) rows.push([
-          cell(12, H('어느 계절이 덜 늘었나?', '0 = 기간 첫해와 같음', `계절별 월평균 · 기간 첫해 → 마지막 해 · 아래 = 내국인 / 외국인 변화 · 기관 질문 Q2`)
+          cell(12, H('어느 계절이 덜 늘었나?', '0 = 기간 첫해와 같음', `계절별 월평균 · 기간 첫해 → 마지막 해 · 아래 = 내국인 / 외국인 변화`)
             + gbars(cmp.map(x => ({ label: x.s, on: x.s === S, sub: `내 ${sgn(x.dom)} · 외 ${sgn(x.fgn)}` })), [{ c: '#fff', vals: cmp.map(x => +x.p.toFixed(1)), tip: (cc, v) => { const x = all.find(a => a.s === cc.label); return `${cc.label} ${x.f} → ${x.l}\n월평균 ${fmt(x.a)} → ${fmt(x.b)}명\n${sgn(v)}`; } }], { w: W12, h: 200 }))
         ]);
       }
