@@ -229,3 +229,5 @@ svg.ic{width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:1.7;strok
 
 /* 서버 오류로 예시값(api_example.js)을 보여 줄 때는 아래 출처 줄을 숨김 (2026-12-22 팀 결정, api.js) */
 .api-demo .foot,.api-demo .sub-foot{display:none}
+/* 빈 칸 아래의 서버 주소 · 파일 이름 · API 주소 글자는 보여 주지 않음 (2026-12-22 팀 결정) */
+.empty code,.fc-code{display:none}
