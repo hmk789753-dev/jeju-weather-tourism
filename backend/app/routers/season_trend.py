@@ -1098,6 +1098,7 @@ def season_insight(conn, tab: str, season: str, question: str | None, start: str
         out = {"topic": f"season-{tab}", "params": params, "data": data, "prompt": prompt,
                "result": ai_client.parse_ai_result(text), "is_mock": text.startswith("[MOCK]")}
         out["result"]["basis"] = [n for n in _basis(text) if 1 <= n <= len(pairs)]
+        out["result"]["unverified"] = ai_client.unverified(out["result"], facts)
     EV = EV_WHEN if tab == "when" else EV_WHERE
     out["facts"] = facts
     out["evidence"] = [{"n": n, "text": t, "chart": EV[k][0], "label": EV[k][1], "opt": None, "bars": None} for n, (t, k) in enumerate(pairs, 1)]

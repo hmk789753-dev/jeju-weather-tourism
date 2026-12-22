@@ -13,8 +13,9 @@ from app.db import connect
 
 @pytest.fixture(autouse=True)
 def ai_test_setup(monkeypatch):
-    # 테스트는 진짜 AI 서버를 부르지 않음: 가짜 주소
+    # 테스트는 진짜 AI 서버를 부르지 않음: 가짜 주소 + 앞 테스트가 기억한 답 지우기
     monkeypatch.setattr(ai_client, "AI_BASE_URL", "http://ai.test")
+    ai_client.ANSWERS.clear()
 
 
 @pytest.fixture(scope="session")

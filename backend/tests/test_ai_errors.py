@@ -45,6 +45,7 @@ def test_ai_insight_returns_db_before_asking_ai(monkeypatch, team_db, tab):
     monkeypatch.setattr(ai_client, "generate", fake_ai)
     r = TestClient(app).get("/api/season/insight", params={"tab": tab, "season": "겨울"})
     assert r.status_code == 200 and opened and seen == [True]
+    assert r.json()["result"]["unverified"] == ["987.6%"]   # 근거에 없는 숫자는 표시
 
 
 @pytest.mark.parametrize("tab", ["who", "what"])
@@ -59,6 +60,7 @@ def test_season_insight_returns_session_before_asking_ai(monkeypatch, team_db, t
     monkeypatch.setattr(ai_client, "generate", fake_ai)
     r = TestClient(app).get("/api/insights/season", params={"tab": tab, "season": "겨울"})
     assert r.status_code == 200 and seen == [0]
+    assert r.json()["result"]["unverified"] == ["987.6%"]
 
 
 def test_no_file_or_address_in_error_messages():

@@ -28,10 +28,9 @@ def answer(topic: str, params: dict, data: dict, prompt: str, preview: bool) -> 
     if preview:
         return {"topic": topic, "params": params, "data": data, "prompt": prompt, "result": None, "is_mock": None}
     text = ai_client.generate(prompt)
-    return {
-        "topic": topic, "params": params, "data": data, "prompt": prompt,
-        "result": ai_client.parse_ai_result(text), "is_mock": text.startswith("[MOCK]"),
-    }
+    result = ai_client.parse_ai_result(text)
+    result["unverified"] = ai_client.unverified(result, [line for line in prompt.splitlines() if line.startswith("- ")])   # 근거 문장 줄
+    return {"topic": topic, "params": params, "data": data, "prompt": prompt, "result": result, "is_mock": text.startswith("[MOCK]")}
 
 
 def signed(x: float | None, unit: str = "%") -> str:

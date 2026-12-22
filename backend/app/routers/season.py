@@ -1057,6 +1057,7 @@ def season_insight(
                "result": ai_client.parse_ai_result(text), "is_mock": text.startswith("[MOCK]")}
         ev_n = len(facts) - 1
         out["result"]["basis"] = [n for n in _basis(text) if 1 <= n <= ev_n]
+        out["result"]["unverified"] = ai_client.unverified(out["result"], facts)
     out["facts"] = facts
     out["evidence"] = _evidence(tab, facts, data)
     out["period"] = {"start": start, "end": end, "label": _plab(start, end), "compare": data.get("compare")}

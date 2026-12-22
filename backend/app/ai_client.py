@@ -2,7 +2,7 @@
 
 - 주소: .env 의 AI_BASE_URL. 코드·문서에는 주소를 적지 않습니다 (공개 저장소, 2026-12-22 강사 피드백). 강의실 내부망에서만 닿습니다.
 - 인증: .env 의 AI_TEAM_TOKEN 을 X-Team-Token 헤더로 보냅니다. 토큰은 브라우저 코드에 넣지 않습니다.
-- 부르는 순서: 서버가 살아 있는지 확인(3초) → 켜져 있을 때만 질문(최대 AI_TIMEOUT_SEC 초).
+- 부르는 순서: 같은 질문의 답이 있으면 그것 → 서버가 살아 있는지 확인(3초) → 켜져 있을 때만 질문(최대 AI_TIMEOUT_SEC 초).
 - 오류가 나면 화면에는 AI_OFF 문구만, 자세한 이유(주소·토큰·상태 코드)는 로그에만 남깁니다.
 - 팀 프롬프트 규칙: 첫 줄에 역할, 원본 행 대신 집계값만, JSON 한 개로만 답하게, JSON이 아니면 parsed=false.
 """
@@ -27,8 +27,27 @@ OUTPUT_RULE = (
 )
 
 
+# 같은 프롬프트(= 같은 화면·계절·기간·질문·근거 숫자)의 온전한 답을 기억해 둠. 백엔드를 끄면 지워짐 (2026-12-22 강사 피드백 5장)
+#   → 시연 때 다시 기다리지 않고, AI 서버가 멈춰도 이미 받은 답은 보여 줌. 잘리거나 모양이 틀린 답은 기억하지 않음
+ANSWERS: dict[str, str] = {}
+MAX_ANSWERS = 200
+
+
+def _remember(prompt: str, text: str) -> None:
+    try:
+        r = parse_ai_result(text)
+    except HTTPException:   # 해설이 빈 답
+        return
+    if r["parsed"] and not r["truncated"]:
+        if len(ANSWERS) >= MAX_ANSWERS:
+            ANSWERS.pop(next(iter(ANSWERS)))   # 가장 먼저 넣은 것부터 버림
+        ANSWERS[prompt] = text
+
+
 def generate(prompt: str) -> str:
     """프롬프트를 보내고 AI가 만든 문장을 돌려줍니다. 꺼져 있거나 토큰·주소가 없으면 503, 답이 잘못되면 502."""
+    if prompt in ANSWERS:
+        return ANSWERS[prompt]
     token = os.getenv("AI_TEAM_TOKEN", "").strip()
     if not token:
         logger.error("AI 토큰 없음: .env 의 AI_TEAM_TOKEN 이 비어 있습니다")
@@ -62,6 +81,7 @@ def generate(prompt: str) -> str:
     if not text.strip():   # 답이 비었는데 로딩만 끝나 빈 칸이 되는 것 방지
         logger.error("AI 서버가 빈 답을 돌려줌: %s", res.text[:300])
         raise HTTPException(status_code=502, detail=AI_OFF)
+    _remember(prompt, text)
     return text
 
 
@@ -134,6 +154,25 @@ def parse_ai_result(text: str) -> dict:
         logger.warning("AI 답이 잘려 JSON을 못 읽음(%d자) → 끝난 문장·항목만 사용", len(text))
         return saved
     return {"summary": text, "risks": [], "actions": [], "parsed": False, "truncated": False}
+
+
+NUM = re.compile(r"(\d[\d,]*(?:\.\d+)?)\s*(만|억)?")
+UNIT = re.compile(r"(\d[\d,]*(?:\.\d+)?)\s*(만|억)?\s*(%p|%|배|명|원|회|건|대|℃|도|mm|m/s)")   # 단위가 붙은 숫자만 확인 (연도·월·'2가지' 는 제외)
+SCALE = {"만": 1e4, "억": 1e8, None: 1.0, "": 1.0}
+
+
+def unverified(result: dict, facts: list[str]) -> list[str]:
+    """AI 답에 나온 숫자 중 근거 문장에서 찾지 못한 것 (화면에 '확인 필요'로 표시). 반올림한 숫자는 같은 것으로 봅니다."""
+    val = lambda n, u: float(n.replace(",", "")) * SCALE[u]  # noqa: E731
+    known = [val(n, u) for f in facts for n, u in NUM.findall(f)]
+    out: list[str] = []
+    for text in [result["summary"], *result["risks"], *result["actions"]]:
+        for m in UNIT.finditer(text):
+            n, u, _ = m.groups()
+            half = 0.5 * 10 ** -len(n.partition(".")[2]) * SCALE[u] + 1e-9   # 적은 자릿수에서 반올림할 때 생기는 차이
+            if not any(abs(val(n, u) - k) <= half for k in known) and m.group(0) not in out:
+                out.append(m.group(0))
+    return out
 
 
 def health() -> bool:

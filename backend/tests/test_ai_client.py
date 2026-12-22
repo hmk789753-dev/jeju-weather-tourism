@@ -124,3 +124,24 @@ def test_no_address_means_off(monkeypatch):
     with pytest.raises(HTTPException) as e:
         ai_client.generate("x")
     assert e.value.status_code == 503 and e.value.detail == ai_client.AI_OFF
+
+
+def test_same_question_reuses_full_answer(monkeypatch):
+    calls = []
+    full, cut = '{"summary": "겨울에 줄었어요.", "actions": []}', '{"summary": "첫 문장이에요. 두 번째는'
+    monkeypatch.setenv("AI_TEAM_TOKEN", "team9")
+    monkeypatch.setattr(ai_client, "health", lambda: True)
+    monkeypatch.setattr(ai_client.httpx, "post", lambda url, headers, json, timeout: calls.append(1) or FakeResponse(200, {"result": cut if json["prompt"] == "cut" else full}))
+    assert ai_client.generate("a") == full and ai_client.generate("cut") == cut
+    monkeypatch.setattr(ai_client, "health", lambda: False)   # 그 뒤 AI 서버가 멈춤
+    assert ai_client.generate("a") == full and len(calls) == 2   # 받아 둔 답
+    with pytest.raises(HTTPException):
+        ai_client.generate("cut")                                 # 잘린 답은 기억하지 않음
+
+
+def test_unverified_numbers():
+    facts = ["겨울 월평균 1,020,345명, 전년 대비 -17.2%", "외국인 비중 11.0%", "카드 매출 35.4억 원", "비 오는 달 r -0.60, 2024 → 2025"]
+    ok = {"summary": "2025년 겨울 월평균 102만 명으로 17% 줄었고 외국인은 11%예요.", "risks": ["매출 35억 원"], "actions": ["2가지를 하세요"]}
+    assert ai_client.unverified(ok, facts) == []
+    bad = {"summary": "외국인이 25% 늘었어요.", "risks": [], "actions": ["25% 할인", "3만 명 유치"]}
+    assert ai_client.unverified(bad, facts) == ["25%", "3만 명"]
