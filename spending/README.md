@@ -28,7 +28,9 @@ data/                                  데이터 (GitHub 제외, 각자 PC)
 │  ├─ spending_yearly/                 데이터랩 관광지출액 연도별 (YYYYMM_YYYYMM내국인|외국인)
 │  ├─ spending_daily/                  데이터랩 관광지출액 월별·일별 (YYYYMMDD_MMDD 내국인|외국인)
 │  ├─ foreign/                         데이터랩 외래객 방한현황 (제주_방문자수_*, 제주_관광소비_*)
-│  └─ region_gender_age/               데이터랩 읍면동 성·연령 구성비 (제주_읍면동_성연령별_*)
+│  ├─ region_gender_age/               데이터랩 읍면동 성·연령 구성비 (제주_읍면동_성연령별_*)
+│  ├─ industry_gender_age/             데이터랩 업종별 성·연령 소비 구성비 (제주_업종별_성별|연령별_소비구성비_*)
+│  └─ demand_index/                    데이터랩 관광수요 지수 (1_관광수요지수, 2_대분류, 3_세부지표)
 ├─ processed/spending/                 정제 결과 CSV
 └─ migration_drafts/                   새 테이블 마이그레이션 초안 (db/migrations 로 옮겨 PR)
 ```
@@ -67,6 +69,8 @@ python spending/load_cleaned_xxx.py --by kkc --note "무엇을 왜"   # 4. (Merg
 | 관광소비 일별 (2021-01-01~2023-12-31) | `clean_datalab_spending_daily.py` (연도별 정제를 먼저: 월 합계 검증) | `load_cleaned_spending_daily.py` |
 | 외래객 방한현황 (2020-01~2026-10) | `clean_datalab_foreign.py` (연도별 정제를 먼저: 중복 검증) | `load_cleaned_foreign.py` |
 | 읍면동 성·연령 구성비 (2020-01~2026-10) | `clean_datalab_region_gender_age.py` | `load_cleaned_region_gender_age.py` |
+| 업종별 성·연령 소비 구성비 (2020-01~2026-10) | `clean_datalab_industry_gender_age.py` | `load_cleaned_industry_gender_age.py` |
+| 관광수요 지수 (2020-01~2026-10) | `clean_datalab_demand_index.py` | `load_cleaned_demand_index.py` |
 
 ## 테이블 (행 수는 2026-12-22 기준)
 
@@ -97,6 +101,16 @@ python spending/load_cleaned_xxx.py --by kkc --note "무엇을 왜"   # 4. (Merg
 
 읍면동 성·연령 구성비 2개는 마이그레이션 `0003_region_gender_age`(PR #29)로 표를 만들고 2026-12-22 적재 (`data_update_log` id 159·160)
 
+### 적재 대기 (정제·검증 완료, 팀 DB에는 아직 없음)
+
+마이그레이션 `0005_industry_demand`로 표를 만든 뒤 적재합니다. `0004`(PR #30)가 먼저 Merge되어야 합니다.
+
+| 테이블 | 원본 | 행 수 | 키 |
+|---|---|---:|---|
+| `datalab_industry_gender_age_spending_share` | 업종별 성별·연령별 소비 구성비 (제주시/서귀포시) | 33,620 | year_month, sigungu_name, industry_mid, gender, age_group |
+| `datalab_demand_index_monthly` | 관광수요 지수 종합 + 대분류 4개 (전국평균 포함) | 410 | year_month, category_large |
+| `datalab_demand_indicator_monthly` | 관광수요 지수 세부지표 43개 | 3,526 | year_month, indicator_name |
+
 ### 참고
 - 인기동네·인기관광지는 월별이 아니라 **기간 집계**(연 단위, 2026년은 01~10월)라 `year_month_start`/`year_month_end`로 표시
 - 금액은 모두 **원** 단위 (`spending_krw`, `sales_krw`). 데이터랩 소비액은 원본 천원 × 1000
@@ -104,4 +118,6 @@ python spending/load_cleaned_xxx.py --by kkc --note "무엇을 왜"   # 4. (Merg
 - `datalab_tour_spending_industry_*`의 `industry_mid='관광총소비'` 행은 총합이라 업종별 집계 땐 뺌
 - `datalab_foreign_visitor_monthly`는 데이터랩 방문자 집계라 입도객(`visitor_island_monthly.foreign_visitors`)과 정의가 달라 값이 큼. 섞어 쓰지 말 것
 - `datalab_region_gender_age_*`는 비율(%)이고, 연령 구간이 관광소비(10대~80대)와 방문자수(10대 미만~70대)가 다름
+- `datalab_industry_gender_age_spending_share`는 비율(%)이고 시군구별 업종 금액이 없어 **제주 전체 값으로 합칠 수 없음**. 제주시·서귀포시를 따로 보여 줄 것
+- `datalab_demand_*`는 이름이 '소비액·방문자수'여도 **금액·인원이 아닌 지수**. 숙박·체류 지표는 2023-07~2024-03에 값이 끊겨 추이 비교에 쓰지 않음 ([`CLEANING.md`](CLEANING.md))
 - 2024~2026 일별 소비는 최글라라 테이블(`datalab_tour_spending_*_2024_2026`, [`etl/README.md`](../etl/README.md))

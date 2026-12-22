@@ -100,3 +100,34 @@
 - 결측: 관광소비 연령 구간이 없는 103행(추자면 등 소규모 동의 10대·80대)은 0% + `is_filled=true`
 - 기간: 82개월 모두 있음 (처음 받을 때 빠졌던 관광소비 2022-02~2024-04, 방문자수 2022-02~2024-03 을 다시 받아 채움). 빠진 달·다른 달과 값이 똑같은 달이 있으면 스크립트가 중단
 - 읍면동 43개 모두 `dim_region` 에 있음, `adm_cd` 는 행안부 10자리
+
+## 정제 데이터 (데이터랩 업종별 성·연령 소비 구성비, 2020-01 ~ 2026-10)
+
+`python spending/clean_datalab_industry_gender_age.py` 로 다시 만들 수 있습니다. 원본: `data/raw/spending/industry_gender_age/` 의 성별·연령별 CSV 2개.
+
+| 파일 | 행 수 | 키 |
+|---|---:|---|
+| `datalab_industry_gender_age_spending_share.csv` | 33,620 (성별 6,724 + 연령 26,896) | year_month, sigungu_name, industry_mid, gender, age_group |
+
+### 정제 내용
+- 긴 형식 한 표: 성별 행은 `age_group='전체'`, 연령 행은 `gender='전체'` (읍면동 구성비 표와 같은 방식)
+- 업종 20개 + `관광총소비`. 이름은 `datalab_tour_spending_industry_monthly.industry_mid`(내국인)와 모두 같음
+- 결측: 원본에 없는 연령 구간 587행은 0% + `is_filled=true` (나머지 합이 이미 100%)
+- 서귀포시 렌터카는 82개월 모두 원본에 없어 행을 만들지 않음
+- 검증: 중복 0건, 성별 합·연령 합 100 (±0.1), 82개월 모두 있음
+- 주의: 원본에 내국인·외국인 구분 표시가 없음 (확인 필요)
+
+## 정제 데이터 (데이터랩 관광수요 지수, 2020-01 ~ 2026-10)
+
+`python spending/clean_datalab_demand_index.py` 로 다시 만들 수 있습니다. 원본: `data/raw/spending/demand_index/` 의 CSV 3개.
+
+| 파일 | 원본 | 행 수 | 키 |
+|---|---|---:|---|
+| `datalab_demand_index_monthly.csv` | 1 종합 지수 + 2 대분류 | 410 (82개월×5) | year_month, category_large |
+| `datalab_demand_indicator_monthly.csv` | 3 세부지표 | 3,526 (82개월×43) | year_month, indicator_name |
+
+### 정제 내용
+- 종합 지수는 `category_large='종합'`, 전국평균은 원본에 없어 빈칸
+- 세부지표 이름의 띄어쓰기만 맞춤 (`역사관광 유형 검색량` → `역사관광유형 검색량`). 값은 그대로
+- 주의: `숙박 비중`이 2023-06 120.66 → 2023-07 62.29, 2024-03 61.68 → 2024-04 105.06 으로 끊김 (2박·3박 방문자수도 같은 때). 집계 기준이 바뀐 것으로 보여 이 구간을 걸친 추이 비교에 쓰지 않음. 이 값이 들어가는 `관광 수요 강도`도 같음
+- 쇼핑업·식음료 소비액 지수는 거의 변하지 않아(최근 3년 표준편차 0.01) 업종 비교에는 실제 금액 표를 씀
