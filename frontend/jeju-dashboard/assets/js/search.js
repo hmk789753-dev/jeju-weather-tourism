@@ -37,12 +37,12 @@ window.JejuSearch = (function () {
     // 큰 유리 박스 맨 위 줄: 왼쪽 자료 기간 안내(.page-meta) + 오른쪽 검색창
     var side = document.createElement('div');
     side.className = 'page-side';
-    side.innerHTML =
+    JejuDom.set(side,
       '<form class="ask" role="search" autocomplete="off">' +
         '<svg class="ic"><use href="#i-search"/></svg>' +
         '<input name="q" maxlength="200" aria-label="AI에게 질문" placeholder="AI에게 물어보기 · ' + esc(HINT[PAGE]) + '">' +
         '<button type="submit" aria-label="질문 보내기"><svg class="ic"><use href="#i-arrow"/></svg></button>' +
-      '</form>';
+      '</form>');
     var meta = head.querySelector('.page-meta');
     panel.insertBefore(side, panel.firstChild);
     if (meta) side.insertBefore(meta, side.firstChild);
@@ -68,7 +68,7 @@ window.JejuSearch = (function () {
   function close() { if (box) { box.hidden = true; seq++; } }
 
   function show(html, wide) {
-    box.innerHTML = '<button type="button" class="ask-x" aria-label="닫기">×</button>' + html;
+    JejuDom.set(box, '<button type="button" class="ask-x" aria-label="닫기">×</button>' + html);
     box.classList.toggle('ask-wide', !!wide);
     box.hidden = false;
     place();

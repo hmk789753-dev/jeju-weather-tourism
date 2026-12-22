@@ -355,7 +355,7 @@
     /* ── 지역 살펴보기 (읍면 이름을 누르면 오른쪽에 열림) ── */
     const drawer = document.createElement('aside');
     drawer.className = 'card sk-drawer';
-    drawer.innerHTML = '<button type="button" class="sk-x" data-skclose aria-label="닫기">×</button><div class="sk-din"></div>';
+    JejuDom.set(drawer, '<button type="button" class="sk-x" data-skclose aria-label="닫기">×</button><div class="sk-din"></div>');
     document.querySelector('.ui').appendChild(drawer);
     const dcss = document.createElement('style');
     dcss.textContent = `.sk-drawer{position:absolute;z-index:30;right:calc(38*var(--u));top:calc(262*var(--u));bottom:calc(46*var(--u));width:calc(370*var(--u));border-radius:calc(24*var(--u));
@@ -397,23 +397,23 @@
       openRg = name; drawer.classList.add('open');
       document.querySelectorAll('.sk-emd').forEach(p => p.classList.toggle('sk-rgon', p.dataset.rg === name));   // 지도에서 고른 칸 노랗게
       const S = curS;
-      din.innerHTML = `<h2>${esc(name)}</h2><div class="sk-note">${S} · 불러오는 중…</div>`;
+      JejuDom.set(din, `<h2>${esc(name)}</h2><div class="sk-note">${S} · 불러오는 중…</div>`);
       JejuAPI.get('/api/season/region', { region_name: name, season: S }).then(r => {
         if (openRg !== name || curS !== S) return;
         lastRg = { r, S };
         const ks = Object.entries(r.kind_share).sort((a, b) => b[1] - a[1]);
         const RG = W.region[S] || {}, f0 = RG.first && RG.first[name], l0 = RG.last && RG.last[name];
         const d = !ONE(S) && f0 != null && l0 != null ? l0 - f0 : null;
-        din.innerHTML = `<h2>${esc(r.region_name)}</h2><div class="sk-note">${r.sigungu || ''}${r.coastal_type ? ' · ' + r.coastal_type : ''} · <b style="color:${HEX[S]}">${S}</b></div>
+        JejuDom.set(din, `<h2>${esc(r.region_name)}</h2><div class="sk-note">${r.sigungu || ''}${r.coastal_type ? ' · ' + r.coastal_type : ''} · <b style="color:${HEX[S]}">${S}</b></div>
           <div class="sk-dk"><div><div class="sk-note">제주 전체 검색 중 비중</div><div class="v">${r.search_share_pct ?? '-'}<small>%</small></div><div class="sk-note">${PT}${d != null ? ` · ${FL(S)} ${f0}% → ${l0}% <b>${pp(d)}</b>` : ''}</div></div>
             <div><div class="sk-note">${S} 날씨 (${PT})</div><div class="v">${r.weather.avg_temp_c ?? '-'}<small>℃</small></div><div class="sk-note">월 강수량 ${r.weather.rain_mm ?? '-'}mm</div></div></div>
           <div><div class="tile-h"><h3>${S} 인기 관광지</h3><small>검색 수 · ${PT} 합계</small></div>
             ${r.spots.length ? `<table class="sk-t">${r.spots.map(x => `<tr><td>${x.rank_in_region}. ${esc(x.name)}${kpill(x.kind)}</td><td class="r">${fmt(x.search)}</td></tr>`).join('')}</table>` : note('인기관광지 Top 30에 든 곳이 없어요.')}</div>
           ${ks.length ? `<div><div class="tile-h"><h3>관광지 유형 비중</h3><small>이 지역 검색 수 기준</small></div>${ks.map(([k, v]) => `<div style="display:flex;gap:calc(8*var(--u));align-items:center;margin:calc(5*var(--u)) 0;font-size:calc(12*var(--u))"><span style="width:calc(84*var(--u))">${k}</span><div class="sk-bar"><i style="width:${v}%;background:${kc(k)}"></i></div><span style="width:calc(38*var(--u));text-align:right">${v.toFixed(0)}%</span></div>`).join('')}</div>` : ''}
           ${rgWx(r, S)}
-          ${note('GET /api/season/region · 검색 수 기준이며 실제 방문객 수가 아님')}`;
+          ${note('GET /api/season/region · 검색 수 기준이며 실제 방문객 수가 아님')}`);
       }, () => {
-        if (openRg === name) din.innerHTML = `<h2>${esc(name)}</h2><div class="sk-note">${S}</div><div class="empty"><b>지역 자료를 불러오지 못함</b><code>backend 서버를 켜면 조회돼요 · /api/season/region</code></div>`;
+        if (openRg === name) JejuDom.set(din, `<h2>${esc(name)}</h2><div class="sk-note">${S}</div><div class="empty"><b>지역 자료를 불러오지 못함</b><code>backend 서버를 켜면 조회돼요 · /api/season/region</code></div>`);
       });
     }
     document.addEventListener('click', e => {

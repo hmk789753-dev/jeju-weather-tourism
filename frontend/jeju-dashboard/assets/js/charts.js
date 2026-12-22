@@ -57,7 +57,7 @@ window.JejuCharts = (function () {
   function redraw(id) {
     Object.keys(lives).forEach(function (k) {
       if (k !== id && k.indexOf(id + ':') !== 0) return;
-      var el = document.querySelector('[data-live="' + k + '"]'); if (el) el.innerHTML = lives[k]();
+      var el = document.querySelector('[data-live="' + k + '"]'); if (el) JejuDom.set(el, lives[k]());
     });
   }
   document.addEventListener('click', function (e) {
@@ -75,11 +75,11 @@ window.JejuCharts = (function () {
   }
 
   /* ── 마우스를 올렸을 때 수치 ── */
-  var tipEl = document.createElement('div'); tipEl.className = 'jc-tip'; document.body.appendChild(tipEl);
+  var tipEl = document.createElement('div'); tipEl.className = 'jc-tip'; tipEl.style.whiteSpace = 'pre-line'; document.body.appendChild(tipEl);
   document.addEventListener('mousemove', function (e) {
     var h = e.target.closest && e.target.closest('[data-tip]');
     if (!h) { tipEl.style.display = 'none'; return; }
-    tipEl.innerHTML = esc(h.getAttribute('data-tip')).replace(/\n/g, '<br>');
+    tipEl.textContent = h.getAttribute('data-tip');
     tipEl.style.display = 'block';
     var x = Math.min(e.clientX + 14, innerWidth - tipEl.offsetWidth - 8);
     var y = e.clientY + 16 + tipEl.offsetHeight > innerHeight ? e.clientY - tipEl.offsetHeight - 10 : e.clientY + 16;

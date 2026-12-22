@@ -332,7 +332,7 @@ window.SK = (function () {
     const ok = SS.filter(s => YEARS.some(y => M.has(y, s)));
     return `<div class="sk-none"><b>${ptxt(M)}에는 ${S} 자료가 없어요</b>
       <span>자료가 월 단위라 고른 기간 안의 달만 계산해요. ${S}(${{ 봄: '3~5', 여름: '6~8', 가을: '9~11', 겨울: '12~2' }[S]}월)이 들어가게 기간을 넓히거나, 기간 안에 있는 계절을 보세요.</span>
-      <div>${ok.map(s => `<button type="button" onclick="document.querySelector('.top [data-season=${EN[s]}],[data-season=${EN[s]}]').click()">${s} 보기</button>`).join('')}</div></div>`;
+      <div>${ok.map(s => `<button type="button" data-skgo="${EN[s]}">${s} 보기</button>`).join('')}</div></div>`;
   };
   // 오른쪽 세로 칸 (그래서 · 자동 요약)
   const rail = html => T(3, '2 / 4', html.includes('sk-ai') ? html : html + ai(), 'sk-rail');
@@ -436,7 +436,7 @@ window.SK = (function () {
   /* ── 오른쪽 위: 누게 오맨처럼 글자만 (분석 기간 · 안내) ── */
   function controls(M, meta) {
     const box = document.querySelector('.page-meta');
-    if (box) box.innerHTML = `분석 기간 ${ptxt(M)}<br>${meta}`;
+    if (box) JejuDom.set(box, `분석 기간 ${ptxt(M)}<br>${meta}`);
   }
 
   /* ── 페이지 등록: JejuSub.page(long) — 첫 화면 아래는 유리 박스 안에서 스크롤 ── */
@@ -468,7 +468,7 @@ window.SK = (function () {
       if (!cur) return;
       need(cur.s.ko).then(() => {
         const box = document.getElementById('tiles'), pn = box.closest('.panel'), y = pn ? pn.scrollTop : 0;
-        box.innerHTML = layoutAll(tilesOf());
+        JejuDom.set(box, layoutAll(tilesOf()));
         if (pn) pn.scrollTop = y;
         afterDraw();
       });
@@ -698,6 +698,7 @@ window.SK = (function () {
   }
   const aiDrop = (tab, examples) => ({ dropdown: ko => aiHtml(tab, ko, examples), ask: (q, ko) => aiAsk(tab, ko, q) });
   document.addEventListener('click', e => {
+    const go = e.target.closest('[data-skgo]'); if (go) { document.querySelector(`.seg [data-season=${go.dataset.skgo}]`).click(); return; }   // '봄 보기' → 상단 계절 버튼
     const b = e.target.closest('[data-skai-q],[data-skai-go]');
     if (b) {
       const box = b.closest('.sk-aip'), inp = window.JejuSearch && JejuSearch.input ? JejuSearch.input() : null;

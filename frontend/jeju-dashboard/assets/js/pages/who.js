@@ -261,5 +261,5 @@
     ask: function (q, ko) { JejuCharts.askAI('who', ko, q); }
   });
 
-  JejuSub.page('who', { load: load, tiles: tiles, long: true });
+  JejuSub.page('who', { load: function (k) { return load(k).then(JejuDom.plain); }, tiles: tiles, long: true });
 })();

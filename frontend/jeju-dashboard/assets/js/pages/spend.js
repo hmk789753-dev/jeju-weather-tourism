@@ -322,5 +322,5 @@
     ask: function (q, ko) { JejuCharts.askAI('what', ko, q); }
   });
 
-  JejuSub.page('spend', { load: load, tiles: tiles, long: true });
+  JejuSub.page('spend', { load: function (k) { return load(k).then(JejuDom.plain); }, tiles: tiles, long: true });
 })();

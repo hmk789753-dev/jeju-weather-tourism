@@ -89,11 +89,11 @@ window.JejuSub = (function () {
 
     function draw(s, data) {
       try {
-        box.innerHTML = layout(def.tiles(s, data), s);
+        JejuDom.set(box, layout(def.tiles(s, data), s));
       } catch (err) {
         if (data == null) throw err;
         console.error('[' + name + '] API 응답으로 그리다 오류 → 예시값으로 그림', err);
-        box.innerHTML = layout(def.tiles(s, null), s);
+        JejuDom.set(box, layout(def.tiles(s, null), s));
         data = null;
       }
       placePins();
@@ -108,9 +108,9 @@ window.JejuSub = (function () {
       var s = D.seasons[key], my = ++seq;
       document.getElementById('pageChip').textContent = s.ko + ' · ' + s.range + ' 기준';
       if (!def.load) { draw(s, null); return; }
-      if (!box.innerHTML) {
-        box.innerHTML = '<section class="tile" style="grid-column:1 / -1;grid-row:1 / 4">' +
-          '<div class="empty"><b>데이터를 불러오는 중…</b><code>' + JejuAPI.base + '</code></div></section>';
+      if (!box.firstChild) {
+        JejuDom.set(box, '<section class="tile" style="grid-column:1 / -1;grid-row:1 / 4">' +
+          '<div class="empty"><b>데이터를 불러오는 중…</b><code>' + JejuAPI.base + '</code></div></section>');
       }
       def.load(key).then(function (data) {
         if (my === seq) draw(s, data);
