@@ -21,7 +21,7 @@
   (function next(i) {
     if (i === files.length) return start();
     const s = document.createElement('script');
-    s.src = dir + files[i] + '?v=20261222b'; s.onload = s.onerror = () => next(i + 1);
+    s.src = dir + files[i] + '?v=20261222c'; s.onload = s.onerror = () => next(i + 1);
     document.head.appendChild(s);
   })(0);
 
@@ -378,6 +378,21 @@
     const closeRg = () => { drawer.classList.remove('open'); openRg = null; document.querySelectorAll('.sk-rgon').forEach(x => x.classList.remove('sk-rgon')); };
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && openRg) closeRg(); });   // Esc 로 닫기
     const din = drawer.querySelector('.sk-din');
+    // 지역 창: 이 지역 관심(검색 비중) × 날씨 — 달마다 함께 (2026-12-22 최글라라)
+    //   막대 = 그달 제주 전체 검색 중 이 지역 몫, 선 = 그달 이 지역 기온·강수량(읍면동 날씨) · 아래 = 상관 r
+    const rgWx = (r, S) => {
+      const k = st.rwx || 'temp', [wl, wu] = SK.WXK[k], ms = r.monthly || [];
+      const pts = ms.map(x => ({ ym: x.ym, s: SK.seasonOf(+x.ym.slice(5)), v: x.share, w: x[k], on: true }));
+      if (!pts.some(p => p.v > 0) || !pts.some(p => p.w != null)) return '';
+      const o = { vlab: '검색 비중', vfmt: v => v.toFixed(2) + '%', vax: v => (v < 1 ? v.toFixed(1) : Math.round(v)) + '%', wlab: wl, wunit: wu }, c = SK.wxCorr(pts);
+      const seg = `<div class="sk-seg sm">${['temp', 'rain'].map(x => `<button data-skrwx="${x}" class="${k === x ? 'on' : ''}">${SK.WXK[x][0]}</button>`).join('')}</div>`;
+      return `<div><div class="tile-h"><h3>관심과 날씨 — 달마다</h3>${seg}</div>
+        <div class="sk-note">막대 = 그달 이 지역 검색 비중 · <span style="color:${SK.WXC}">선 = 그달 ${wl}</span> · ${S === '전체' ? '모든 달' : S + ' 달만'}</div>
+        ${SK.wxCombo(pts, Object.assign({ w: 340, h: 150 }, o))}
+        ${SK.wxScatter(pts, Object.assign({ w: 340, h: 150 }, o))}
+        <div class="sk-note">${wl}과 검색 비중: <b>${SK.rWord(c.raw)}</b> (r ${SK.rTxt(c.raw)}, ${c.n}달). ${SK.wxRead(c, wl, '검색 비중')}</div></div>`;
+    };
+    let lastRg = null;
     function showRegion(name) {
       openRg = name; drawer.classList.add('open');
       document.querySelectorAll('.sk-emd').forEach(p => p.classList.toggle('sk-rgon', p.dataset.rg === name));   // 지도에서 고른 칸 노랗게
@@ -385,6 +400,7 @@
       din.innerHTML = `<h2>${esc(name)}</h2><div class="sk-note">${S} · 불러오는 중…</div>`;
       JejuAPI.get('/api/season/region', { region_name: name, season: S }).then(r => {
         if (openRg !== name || curS !== S) return;
+        lastRg = { r, S };
         const ks = Object.entries(r.kind_share).sort((a, b) => b[1] - a[1]);
         const RG = W.region[S] || {}, f0 = RG.first && RG.first[name], l0 = RG.last && RG.last[name];
         const d = !ONE(S) && f0 != null && l0 != null ? l0 - f0 : null;
@@ -394,12 +410,15 @@
           <div><div class="tile-h"><h3>${S} 인기 관광지</h3><small>검색 수 · ${PT} 합계</small></div>
             ${r.spots.length ? `<table class="sk-t">${r.spots.map(x => `<tr><td>${x.rank_in_region}. ${esc(x.name)}${kpill(x.kind)}</td><td class="r">${fmt(x.search)}</td></tr>`).join('')}</table>` : note('인기관광지 Top 30에 든 곳이 없어요.')}</div>
           ${ks.length ? `<div><div class="tile-h"><h3>관광지 유형 비중</h3><small>이 지역 검색 수 기준</small></div>${ks.map(([k, v]) => `<div style="display:flex;gap:calc(8*var(--u));align-items:center;margin:calc(5*var(--u)) 0;font-size:calc(12*var(--u))"><span style="width:calc(84*var(--u))">${k}</span><div class="sk-bar"><i style="width:${v}%;background:${kc(k)}"></i></div><span style="width:calc(38*var(--u));text-align:right">${v.toFixed(0)}%</span></div>`).join('')}</div>` : ''}
+          ${rgWx(r, S)}
           ${note('GET /api/season/region · 검색 수 기준이며 실제 방문객 수가 아님')}`;
       }, () => {
         if (openRg === name) din.innerHTML = `<h2>${esc(name)}</h2><div class="sk-note">${S}</div><div class="empty"><b>지역 자료를 불러오지 못함</b><code>backend 서버를 켜면 조회돼요 · /api/season/region</code></div>`;
       });
     }
     document.addEventListener('click', e => {
+      const rwx = e.target.closest('[data-skrwx]');
+      if (rwx) { st.rwx = rwx.dataset.skrwx; if (lastRg && openRg) showRegion(openRg); return; }
       const rg = e.target.closest('[data-rg]'), mp = e.target.closest('[data-skmap]'), wk = e.target.closest('[data-skwk]');
       if (rg) showRegion(rg.dataset.rg);
       else if (e.target.closest('[data-skclose]') || (openRg && !e.target.closest('.sk-drawer') && e.target.closest('.panel'))) closeRg();
