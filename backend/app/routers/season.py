@@ -142,15 +142,12 @@ def spending_season(
     end: SeasonEnd = DEFAULT_END,
 ):
     check_season_period(start, end)
-    try:
-        rows = spend_repo.industry_rows(db, visitor_type, start, end)
-        if not rows:
-            raise HTTPException(404, f"{start}~{end} 기간에 데이터가 없습니다.")
-        if industry_large and industry_large not in {r["l"] for r in rows}:
-            raise HTTPException(404, f"대분류 '{industry_large}' 이(가) 없습니다.")
-        months = spend_repo.months_per_season(db, Datalab, start, end)
-    except OperationalError as e:
-        raise db_unavailable(e) from e
+    rows = spend_repo.industry_rows(db, visitor_type, start, end)
+    if not rows:
+        raise HTTPException(404, f"{start}~{end} 기간에 데이터가 없습니다.")
+    if industry_large and industry_large not in {r["l"] for r in rows}:
+        raise HTTPException(404, f"대분류 '{industry_large}' 이(가) 없습니다.")
+    months = spend_repo.months_per_season(db, Datalab, start, end)
     return spend_svc.industry_season(visitor_type, by, industry_large, start, end, rows, months)
 
 
@@ -172,13 +169,10 @@ def spending_season_consumer(
     end: SeasonEnd = DEFAULT_END,
 ):
     check_season_period(start, end)
-    try:
-        rows = spend_repo.consumer_rows(db, industry_name, start, end)
-        if not rows:
-            raise HTTPException(404, f"{start}~{end} 기간에 데이터가 없습니다 (업종: {industry_name or '전체'}).")
-        months = spend_repo.months_per_season(db, Bccard, start, end)
-    except OperationalError as e:
-        raise db_unavailable(e) from e
+    rows = spend_repo.consumer_rows(db, industry_name, start, end)
+    if not rows:
+        raise HTTPException(404, f"{start}~{end} 기간에 데이터가 없습니다 (업종: {industry_name or '전체'}).")
+    months = spend_repo.months_per_season(db, Bccard, start, end)
     return spend_svc.consumer(industry_name, start, end, rows, months)
 
 
@@ -195,14 +189,11 @@ def spending_season_consumer(
 )
 def spending_season_country(db: Db, start: SeasonStart = DEFAULT_START, end: SeasonEnd = DEFAULT_END):
     check_season_period(start, end)
-    try:
-        rows = spend_repo.country_rows(db, start, end)
-        if not rows:
-            raise HTTPException(404, f"{start}~{end} 기간에 외국인 카드 소비 데이터가 없습니다 (2020년부터).")
-        months = spend_repo.months_per_season(db, ForeignCard, start, end)
-        days = spend_repo.country_days(db, start, end)
-    except OperationalError as e:
-        raise db_unavailable(e) from e
+    rows = spend_repo.country_rows(db, start, end)
+    if not rows:
+        raise HTTPException(404, f"{start}~{end} 기간에 외국인 카드 소비 데이터가 없습니다 (2020년부터).")
+    months = spend_repo.months_per_season(db, ForeignCard, start, end)
+    days = spend_repo.country_days(db, start, end)
     return spend_svc.country(start, end, rows, months, days)
 
 
@@ -218,10 +209,7 @@ def spending_season_country(db: Db, start: SeasonStart = DEFAULT_START, end: Sea
 )
 def spending_season_age(db: Db, start: SeasonStart = DEFAULT_START, end: SeasonEnd = DEFAULT_END):
     check_season_period(start, end)
-    try:
-        rows = spend_repo.age_spending_rows(db, start, end)
-    except OperationalError as e:
-        raise db_unavailable(e) from e
+    rows = spend_repo.age_spending_rows(db, start, end)
     if not rows:
         raise HTTPException(404, f"{start}~{end} 기간에 연령별 관광 소비 데이터가 없습니다.")
     return spend_svc.age_spending(start, end, rows)
@@ -238,10 +226,7 @@ def spending_season_age(db: Db, start: SeasonStart = DEFAULT_START, end: SeasonE
 )
 def spending_per_visitor(db: Db, start: SeasonStart = DEFAULT_START, end: SeasonEnd = DEFAULT_END):
     check_season_period(start, end)
-    try:
-        rows = spend_repo.visitor_spending_monthly(db, start, end)
-    except OperationalError as e:
-        raise db_unavailable(e) from e
+    rows = spend_repo.visitor_spending_monthly(db, start, end)
     if not rows:
         raise HTTPException(404, f"{start}~{end} 기간에 데이터가 없습니다.")
     return spend_svc.per_visitor(start, end, rows)
@@ -265,10 +250,7 @@ def spending_season_trend(
     start: AnyStart = None,
     end: AnyEnd = None,
 ):
-    try:
-        rows = spend_repo.industry_monthly(db, visitor_type, industry_large, industry_mid)
-    except OperationalError as e:
-        raise db_unavailable(e) from e
+    rows = spend_repo.industry_monthly(db, visitor_type, industry_large, industry_mid)
     if not rows:
         raise HTTPException(404, f"업종 '{industry_mid or industry_large}' 데이터가 없습니다.")
     return spend_svc.trend(rows, start, end)
@@ -295,14 +277,12 @@ def spending_decompose(
 ):
     if base_year >= target_year:
         raise HTTPException(422, "base_year 는 target_year 보다 앞서야 합니다.")
-    try:
-        rows = spend_repo.visitor_spending_monthly(db, DATA_START, DATA_END, with_price=True)
-    except OperationalError as e:
-        raise db_unavailable(e) from e
+    rows = spend_repo.visitor_spending_monthly(db, DATA_START, DATA_END, with_price=True)
     out = spend_svc.decompose(base_year, target_year, rows)
     if not out.items:
         raise HTTPException(404, f"{base_year}·{target_year} 계절연도에 네 계절이 다 찬 데이터가 없습니다.")
     return out
+
 
 CRUISE_START = "2024-01"  # 크루즈 국가별 승객은 2024-01 부터 값이 있음 (그 전은 0으로 적재돼 있어 제외)
 
