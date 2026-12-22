@@ -25,12 +25,11 @@ from typing import Annotated, Literal
 import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
-from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from app.common import YEAR_MONTH_PATTERN
 from app.data_range import check_month_range
-from app.database import db_unavailable, get_db
+from app.database import get_db
 from app.db import get_conn
 from app.models import BccardIndustrySpendingMonthly as Bccard
 from app.models import DatalabTourSpendingIndustryMonthly as Datalab
@@ -98,13 +97,10 @@ def visitor_segments(
     end: SeasonEnd = DEFAULT_END,
 ):
     check_season_period(start, end)
-    try:
-        rows = visitor_repo.segment_rows(db, dim, start, end)
-        if not rows:
-            raise HTTPException(404, f"{start}~{end} 기간에 {visitor_svc.SEGMENT_DESC[dim]} 데이터가 없습니다.")
-        months = visitor_repo.months_per_season(db, dim, start, end)
-    except OperationalError as e:
-        raise db_unavailable(e) from e
+    rows = visitor_repo.segment_rows(db, dim, start, end)
+    if not rows:
+        raise HTTPException(404, f"{start}~{end} 기간에 {visitor_svc.SEGMENT_DESC[dim]} 데이터가 없습니다.")
+    months = visitor_repo.months_per_season(db, dim, start, end)
     return visitor_svc.segments(dim, start, end, rows, months)
 
 
@@ -119,10 +115,7 @@ def visitor_segments(
     ),
 )
 def visitor_season_trend(db: Db, start: AnyStart = None, end: AnyEnd = None):
-    try:
-        rows = visitor_repo.island_monthly(db)
-    except OperationalError as e:
-        raise db_unavailable(e) from e
+    rows = visitor_repo.island_monthly(db)
     return visitor_svc.trend(rows, start, end)
 
 # ---------------------------------------------------------------------------

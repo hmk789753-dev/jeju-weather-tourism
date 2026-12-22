@@ -13,10 +13,9 @@ DB 마지막 달 뒤 1~3개월을 예측합니다. 부를 때마다 최신 자�
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
-from app.database import db_unavailable, get_db
+from app.database import get_db
 from app.repositories import visitor_repository
 from app.schemas.forecast import VisitorsForecast
 from app.services import forecast_service
@@ -39,10 +38,7 @@ Db = Annotated[Session, Depends(get_db)]
     ),
 )
 def visitors_forecast(db: Db, ahead: Annotated[int, Query(ge=1, le=3, description="몇 개월 뒤까지 (1~3)")] = 3):
-    try:
-        rows = visitor_repository.list_monthly(db)
-    except OperationalError as e:
-        raise db_unavailable(e) from e
+    rows = visitor_repository.list_monthly(db)   # DB 오류는 logging_setup 이 503/500 으로
     try:
         return forecast_service.visitors_forecast(rows, ahead)
     except forecast_service.NotEnoughData as e:

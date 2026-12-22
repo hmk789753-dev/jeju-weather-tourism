@@ -10,6 +10,8 @@ from dotenv import load_dotenv
 from fastapi import HTTPException
 from psycopg.rows import dict_row
 
+from app.logging_setup import DB_UNAVAILABLE, logger
+
 # backend/app/db.py → 레포 루트의 .env
 load_dotenv(Path(__file__).resolve().parents[2] / ".env")
 
@@ -25,7 +27,9 @@ def get_conn() -> Iterator[psycopg.Connection]:
         conn = connect()
     except psycopg.OperationalError as e:
         # DB 서버(choi PC)가 꺼져 있거나 .env 가 비어 있을 때
-        raise HTTPException(status_code=503, detail=f"DB 연결 실패: {e}") from e
+        # 2026-12-22 강사 피드백 4-2: 오류 원문(DB 주소·포트)은 로그에만, 응답에는 짧은 문구만
+        logger.error("DB 연결 실패: %s", e)
+        raise HTTPException(status_code=503, detail=DB_UNAVAILABLE) from e
     try:
         yield conn
     finally:
