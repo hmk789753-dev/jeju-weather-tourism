@@ -16,7 +16,9 @@ window.JejuSub = (function () {
   var f1 = function (n) { return n.toFixed(1); };
   var sgn = function (n) { return (n > 0 ? '+' : '') + f1(n); };   // +4.4 / -9.8
 
-  function head(title, note) { return '<div class="tile-h"><h3>' + title + '</h3>' + (note ? '<small>' + note + '</small>' : '') + '</div>'; }
+  // 2026-12-22 강사 피드백 4-6: 받은 글자는 HTML로 해석되지 않게 바꿔서 넣음 (charts.js 의 esc 와 같은 규칙)
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+  function head(title, note) { return '<div class="tile-h"><h3>' + esc(title) + '</h3>' + (note ? '<small>' + esc(note) + '</small>' : '') + '</div>'; }
   function kpi(icon, label, value, unit, sub, todo) {
     return { col: 3, row: '1', cls: 'kpi' + (todo ? ' todo' : ''), html: function () {
       return '<div class="lb">' + use(icon) + label + '</div><div class="v">' + value + (unit ? '<i>' + unit + '</i>' : '') + '</div><div class="s">' + sub + '</div>';
@@ -27,9 +29,9 @@ window.JejuSub = (function () {
   function hbars(rows, max, unit) {
     return '<div class="hbars">' + rows.map(function (r, k) {
       var todo = r.v == null;
-      return '<div class="hb' + (r.on ? ' on' : '') + (todo ? ' todo' : '') + '"><span class="n">' + r.n + '</span>' +
+      return '<div class="hb' + (r.on ? ' on' : '') + (todo ? ' todo' : '') + '"><span class="n">' + esc(r.n) + '</span>' +
         '<span class="tr"><i style="width:' + (todo ? 0 : r.v / max * 100) + '%;--k:' + k + '"></i></span>' +
-        '<span class="val">' + (todo ? '--' : (r.label || r.v) + (unit || '')) + '</span></div>';
+        '<span class="val">' + (todo ? '--' : esc((r.label || r.v) + (unit || ''))) + '</span></div>';
     }).join('') + '</div>';
   }
   // 세로 막대: cols = [{ n: 아래 글자, v: 값, label: 위 글자, on: 강조 }]

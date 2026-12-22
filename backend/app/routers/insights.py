@@ -18,13 +18,12 @@ from typing import Annotated
 
 import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from app import ai_client
 from app.common import DEFAULT_END, DEFAULT_START, EndMonth, StartMonth, YearMonth
 from app.data_range import DATA_END, DATA_START, check_month_range
-from app.database import db_unavailable, get_db
+from app.database import get_db
 from app.db import get_conn
 from app.repositories import insight_repository
 from app.routers import analysis
@@ -73,10 +72,7 @@ def month(conn: Conn, db: Db, year_month: YearMonth, preview: Preview = False):
     start = min(DEFAULT_START, year_month)
     end = max(DEFAULT_END, year_month)
     rows = analysis.visitors_monthly(conn, start=start, end=end)
-    try:
-        sales = insight_repository.card_sales_same_month(db, start, end, year_month)
-    except OperationalError as e:
-        raise db_unavailable(e) from e
+    sales = insight_repository.card_sales_same_month(db, start, end, year_month)
     out = svc.month(year_month, start, end, rows, sales)
     if out is None:
         raise HTTPException(status_code=404, detail=f"{year_month} 의 입도객·날씨 데이터가 없습니다.")
@@ -100,10 +96,7 @@ def region(
 ):
     check_month_range(start, end)
     rows = analysis.region_spending_monthly(conn, start=start, end=end, region_name=region_name, consumer_type=None)
-    try:
-        info = insight_repository.region_info(db, region_name)
-    except OperationalError as e:
-        raise db_unavailable(e) from e
+    info = insight_repository.region_info(db, region_name)
     if info is None:
         raise HTTPException(status_code=404, detail=f"읍면동 '{region_name}' 을(를) 찾을 수 없습니다.")
     corrs = [corr(conn, w, "card_sales", start, end, region_name) for w in svc.REGION_CORR_METRICS]
