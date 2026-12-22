@@ -7,7 +7,6 @@ from fastapi.testclient import TestClient
 
 from app.db import connect
 from app.main import app
-from app.services.season_calc import season_range, season_year
 
 try:
     connect().close()
@@ -18,12 +17,7 @@ client = TestClient(app)
 SEASONS = ["봄", "여름", "가을", "겨울"]
 
 
-def test_season_year_rule():
-    """겨울 = 12월 + 다음 해 1·2월, 연도는 12월이 속한 해 (기상청 방식)."""
-    assert season_year(2025, 1) == 2024 and season_year(2025, 2) == 2024
-    assert season_year(2024, 12) == 2024 and season_year(2025, 3) == 2025
-    assert season_range(2024, "겨울") == ("2024-12", "2025-02")
-    assert season_range(2025, "가을") == ("2025-09", "2025-11")
+# test_season_year_rule 은 DB 없이 돌도록 tests/test_season_calc.py 로 옮김 (2026-12-22)
 
 
 @pytest.mark.parametrize("dim", ["country", "purpose", "travel_type", "age", "gender", "visitor_type", "origin"])

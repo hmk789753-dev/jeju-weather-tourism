@@ -27,9 +27,9 @@
 | **어디 감나** (어디 가나) | 관심이 늘고 준 지역(Q7)은? 계절에만 뜨는 곳(Q9)은? 지도 핀 → 지역 살펴보기 | `/api/season/region-change`, `/spots`, `/region`, `/attractions` |
 | 메인 예측 | 다음 3개월 입도객 예측 · 정확도(%) | `/api/forecast/visitors` |
 | 공통 | **계절 버튼**, **기간 달력**(메인은 연도, 메뉴 화면은 **월 달력** — 고른 달 그대로 계산, 자료 2020.01~2026.10 월별만, 코로나 2020~2023 표시), 서버가 꺼지면 예시값 | 기간을 받는 API에 `start`·`end` 자동 전달 |
-| AI 인사이트 | 화면의 집계값을 교육용 AI 서버에 보내 요약 · 위험 · 제안 문장 생성 | `/api/insights/season` (팀 토큰 받은 뒤 시연) |
+| AI 인사이트 | 화면의 집계값을 교육용 AI 서버에 보내 요약 · 위험 · 제안 문장 생성 | `/api/insights/season` (12-21 팀 토큰 받음, 서버 `.env`의 `AI_TEAM_TOKEN`) |
 
-백엔드 API는 60개입니다 ([API 명세](docs/04_API_명세.md), 서버를 켜면 http://127.0.0.1:8000/docs).
+백엔드 API는 61개입니다 ([API 명세](docs/04_API_명세.md), 서버를 켜면 http://127.0.0.1:8000/docs).
 
 ## 화면
 
@@ -45,8 +45,8 @@
 
 ```mermaid
 flowchart LR
-  A["원본 데이터<br/>기상청 · 제주관광빅데이터플랫폼<br/>한국관광 데이터랩 · VISIT JEJU"] -->|"Python 정제<br/>(weather/ region/ spending/ etl/)"| B[("PostgreSQL 18<br/>jeju_db · 테이블 61개")]
-  B -->|psycopg SQL| C["FastAPI<br/>backend/ · API 60개"]
+  A["원본 데이터<br/>기상청 · 제주관광빅데이터플랫폼<br/>한국관광 데이터랩 · VISIT JEJU"] -->|"Python 정제<br/>(weather/ region/ spending/ etl/)"| B[("PostgreSQL 18<br/>jeju_db · 테이블 62개")]
+  B -->|"SQLAlchemy ORM (층 구조)<br/>+ psycopg SQL (전환 전 라우터)"| C["FastAPI<br/>backend/ · API 61개"]
   C -->|"집계값만<br/>X-Team-Token"| D["교육용 AI 서버<br/>/ai/generate"]
   D -->|"요약 · 위험 · 제안 JSON"| C
   C -->|JSON| E["대시보드<br/>frontend/jeju-dashboard/<br/>HTML · CSS · JS"]
@@ -89,7 +89,7 @@ AI_BASE_URL=         # 비우면 교육용 AI 서버 기본 주소
 
 - 화면 왼쪽 아래에 **"실제 데이터 · 팀 DB"**가 보이면 API에 연결된 것입니다. 서버가 꺼져 있으면 예시값으로 그리고 안내가 나옵니다.
 - 테스트: `backend/`에서 `python -m pytest tests -q` (111개)
-- DB 구조(테이블 61개)는 Alembic 마이그레이션으로 관리: `pip install -r db/requirements.txt` → `db/`에서 `alembic history` · `python check_baseline.py` ([db/README.md](db/README.md))
+- DB 구조(테이블 62개 = 기준점 61 − 렌터카 1 + 성·연령 2, PR #30 병합 후 67개)는 Alembic 마이그레이션으로 관리: `pip install -r db/requirements.txt` → `db/`에서 `alembic history` · `python check_baseline.py` ([db/README.md](db/README.md))
 - 자주 나는 오류와 해결은 [이슈 관리 · 트러블슈팅](docs/07_이슈_관리.md)
 
 ## 문서
@@ -97,7 +97,7 @@ AI_BASE_URL=         # 비우면 교육용 AI 서버 기본 주소
 | 문서 | 내용 |
 |---|---|
 | [01 기획서](docs/01_프로젝트_기획서.md) | 배경 · 타깃 · 질문 · 시나리오 · MVP · 기술 선택 이유 · 분석 기준 · 데이터 출처 |
-| [02 ERD](docs/02_ERD.md) | 테이블 · 외래키 관계 (12-16 기준 59개, 현재 61개) |
+| [02 ERD](docs/02_ERD.md) | 테이블 · 외래키 관계 (12-16 기준 59개, 현재 62개) |
 | [03 아키텍처](docs/03_아키텍처.md) | 데이터 흐름 · API 흐름 · 서버 구성 |
 | [04 API 명세](docs/04_API_명세.md) | 엔드포인트 · 파라미터 · 요청/응답 예시 |
 | [05 역할 분담표](docs/05_역할_분담표.md) | 팀원별 · 기능별 · 날짜별 담당 |
@@ -127,7 +127,7 @@ jeju-weather-tourism/
 ├─ rentcar/      # 렌트카 데이터 (2026-12-21 사용 안 함, 표 삭제)
 ├─ backend/      # FastAPI 백엔드 (API 명세: docs/04_API_명세.md)
 ├─ etl/          # 공용 적재 스크립트 (임시표 → UPSERT, 데이터랩 수집)
-├─ db/           # 팀 DB 구조 변경 이력 (Alembic 마이그레이션, 기준점 테이블 61개)
+├─ db/           # 팀 DB 구조 변경 이력 (Alembic 마이그레이션 0001~0003, 테이블 62개)
 ├─ frontend/     # 대시보드 화면
 │  ├─ jeju-dashboard/   # 팀 대시보드 (메인 + 언제 왐서 · 누게 오맨 · 뭐에 쓰젠 · 어디 감나)
 │  ├─ tools/            # 한 파일 묶음(build_all_in_one.py) 등 도구
