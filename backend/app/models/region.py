@@ -1,5 +1,5 @@
 """읍면동 정보 테이블 ORM 모델 (2026-12-21 최글라라). 열 정의는 db/migrations/versions/0001_baseline.py 와 같음."""
-from sqlalchemy import Integer, Text, VARCHAR
+from sqlalchemy import CHAR, Integer, Numeric, SmallInteger, Text, VARCHAR
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
@@ -25,3 +25,26 @@ class MarineRegionCoastalType(Base):
     region_name: Mapped[str] = mapped_column(Text, primary_key=True, comment="읍면동 이름")
     sigungu: Mapped[str | None] = mapped_column(Text, comment="행정시")
     coastal_type: Mapped[str | None] = mapped_column(Text, comment="연안 구분")
+
+
+class DimRegion(Base):
+    """제주 읍면동 43곳 기준표 (2026-12-22 추가)."""
+
+    __tablename__ = "dim_region"
+
+    adm_cd: Mapped[str] = mapped_column(VARCHAR(10), primary_key=True)
+    region_name: Mapped[str | None] = mapped_column(Text)
+    sigungu: Mapped[str | None] = mapped_column(Text)
+
+
+class WeatherRegionMonthly(Base):
+    """읍면동마다 가까운 관측소의 달 날씨 (2026-12-22 추가, 쓰는 열만)."""
+
+    __tablename__ = "weather_region_monthly"
+
+    year_month: Mapped[str] = mapped_column(CHAR(7), primary_key=True)
+    adm_cd: Mapped[str] = mapped_column(VARCHAR(10), primary_key=True)
+    month: Mapped[int | None] = mapped_column(SmallInteger)
+    region_name: Mapped[str | None] = mapped_column(Text)
+    avg_temp_c: Mapped[float | None] = mapped_column(Numeric(5, 1))
+    rain_mm: Mapped[float | None] = mapped_column(Numeric(6, 1))
