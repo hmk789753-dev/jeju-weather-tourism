@@ -332,3 +332,11 @@ def test_monthly_visitors_with_weather_and_corr():
     fx = " ".join(d["facts"])
     assert "하루" not in fx and "월평균" in fx
     assert any(f.startswith("날씨 대응 · 달마다 입도객 × 날씨 상관 r") for f in d["facts"])
+
+
+def test_region_rank_and_spot_rank_all():
+    # 2026-12-22: 지역 창 — 읍면동 관심 순위 · 관광지 제주 전체 순위
+    d = get("/api/season/region", region_name="조천읍", season="여름", start="2022-01", end="2025-12")
+    assert d["search_rank"] and 1 <= d["search_rank"] <= d["region_count"]
+    assert all(s["rank_all"] >= 1 for s in d["spots"]) and d["spots"][0]["rank_all"] <= d["spots"][-1]["rank_all"]
+    assert get("/api/season/region", region_name="일도1동", season="여름", start="2022-01", end="2025-12")["search_rank"] is None

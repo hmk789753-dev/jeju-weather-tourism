@@ -319,6 +319,7 @@ class RegionSpot(BaseModel):
     kind: str
     search: int
     rank_in_region: int
+    rank_all: int | None = None   # 2026-12-22: 제주 전체 관광지 중 순위 (같은 계절·기간 검색 수)
 
 
 class RegionResponse(BaseModel):
@@ -327,6 +328,8 @@ class RegionResponse(BaseModel):
     coastal_type: str | None
     season: str
     search_share_pct: float | None
+    search_rank: int | None = None    # 2026-12-22: 읍면동 중 검색 비중 순위 (검색된 읍면동만)
+    region_count: int | None = None   # 순위를 매긴 읍면동 수
     spots: list[RegionSpot]
     kind_share: dict[str, float]
     weather: dict[str, float | None]
@@ -410,6 +413,12 @@ def region(
     rec_all, rec_reg = total(False), total(True)
     share = lambda part, whole: round(100 * sum(part.values()) / sum(whole.values()), 1) if sum(whole.values()) else None  # noqa: E731
     spots = sorted(rec_reg.items(), key=lambda x: -x[1])
+    rank_all = {n: i + 1 for i, (n, _) in enumerate(sorted(rec_all.items(), key=lambda x: -x[1]))}
+    by_reg: dict[str, float] = defaultdict(float)
+    for n, v in rec_all.items():
+        if region_of[n] != "-":
+            by_reg[region_of[n]] += v
+    reg_order = [r for r, v in sorted(by_reg.items(), key=lambda x: -x[1]) if v > 0]
     ks: dict[str, float] = defaultdict(float)
     for n, v in spots:
         ks[kind_of(n)] += v
@@ -423,7 +432,8 @@ def region(
     return {
         "region_name": region_name, "sigungu": info["sigungu"], "coastal_type": info["coastal_type"], "season": season,
         "search_share_pct": share(rec_reg, rec_all),
-        "spots": [{"name": n, "kind": kind_of(n), "search": round(v), "rank_in_region": i + 1} for i, (n, v) in enumerate(spots[:8])],
+        "search_rank": reg_order.index(region_name) + 1 if region_name in reg_order else None, "region_count": len(reg_order),
+        "spots": [{"name": n, "kind": kind_of(n), "search": round(v), "rank_in_region": i + 1, "rank_all": rank_all.get(n)} for i, (n, v) in enumerate(spots[:8])],
         "kind_share": {k: round(100 * v / tot, 1) for k, v in ks.items()} if tot else {},
         "weather": {"avg_temp_c": round(float(w["t"]), 1) if w["t"] is not None else None, "rain_mm": round(float(w["rn"])) if w["rn"] is not None else None},
         "monthly": region_monthly(conn, region_name, months, p),
