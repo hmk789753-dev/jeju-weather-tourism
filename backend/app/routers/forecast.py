@@ -7,19 +7,25 @@
   모델 · 세션   : 테이블 = 클래스         → models/visitor.py, database.py
   스키마        : 응답 모양(Pydantic)     → schemas/forecast.py
 
-DB 마지막 달 뒤 1~3개월을 예측합니다. 부를 때마다 최신 자료로 다시 계산하므로
-매달 새 자료가 적재되면 예측도 자동으로 한 달 앞으로 넘어갑니다 (API 키·외부 호출 없음).
+오늘 기준 다음 달부터 3개월을 예측합니다 (DB 마지막 달 ~ 이번 달은 통계 발표 전이라 pending 예측값). 부를 때마다 최신 자료로 다시 계산하므로
+매달 새 자료가 적재되면 예측도 자동으로 한 달 앞으로 넘어갑니다.
+날씨(2026-12-22): 평년(DB) · 이미 시작된 달의 실제 날씨(기상청 ASOS API, 키 DATA_GO_KR_KEY) · 기상청 3개월 전망(kma_outlook.json) ·
+날씨 시나리오 → services/forecast_weather.py. 날씨 쪽이 실패해도 예측은 그대로 나옵니다.
 """
+import logging
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
+from app import kma_client
 from app.database import db_unavailable, get_db
-from app.repositories import visitor_repository
+from app.repositories import visitor_repository, weather_repository
 from app.schemas.forecast import VisitorsForecast
-from app.services import forecast_service
+from app.services import forecast_service, forecast_weather
+
+log = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/forecast", tags=["예측"])
 
@@ -31,19 +37,26 @@ Db = Annotated[Session, Depends(get_db)]
     response_model=VisitorsForecast,
     summary="다음 3개월 입도객 예측 (전체·내국인·외국인, 달별 · 정확도 %)",
     description=(
-        "DB의 마지막 달(`base_month`) 뒤 1~`ahead`개월(`target_months`) 입도객을 달별로 예측합니다. "
-        "전체는 Holt-Winters, 내국인·외국인은 '작년 같은 달 × 최근 3개월 증가율'. "
+        "**오늘 기준 다음 달부터** `ahead`개월(`target_months`) 입도객을 달별로 예측합니다. "
+        "입도객 통계가 늦게 나와 DB 마지막 달(`base_month`)과 이번 달 사이는 `pending_months`(통계 발표 전, 예측값). "
+        "전체는 Holt-Winters와 '작년 같은 달 × 지난달 증가율'의 평균, 내국인은 '작년 같은 달 × 지난달 증가율', 외국인은 세 방법 중 가운데 값. "
         "달마다 `accuracy_pct`(정확도 %) = 100 − 최근 12개월을 같은 거리(1·2·3개월 앞)에서 예측해 본 평균 오차. "
         "`low`~`high`: 그 시험 오차의 80%가 들어가는 범위. `yoy_pct`: 작년 같은 달 대비. "
-        "`backtest`: 시험 결과(실제와 비교)."
+        "`backtest`: 시험 결과(실제와 비교). "
+        "`weather`: 달별 평년 날씨 · 이미 시작된 달의 실제 날씨(기상청 ASOS) · 기상청 3개월 전망 · 날씨 시나리오(참고)."
     ),
 )
-def visitors_forecast(db: Db, ahead: Annotated[int, Query(ge=1, le=3, description="몇 개월 뒤까지 (1~3)")] = 3):
+def visitors_forecast(db: Db, ahead: Annotated[int, Query(ge=1, le=3, description="오늘 기준 몇 개월 뒤까지 (1~3)")] = 3):
     try:
         rows = visitor_repository.list_monthly(db)
     except OperationalError as e:
         raise db_unavailable(e) from e
     try:
-        return forecast_service.visitors_forecast(rows, ahead)
+        result = forecast_service.visitors_forecast(rows, ahead)
     except forecast_service.NotEnoughData as e:
         raise HTTPException(status_code=503, detail=str(e)) from e
+    try:
+        return forecast_weather.attach(result, rows, weather_repository.list_monthly(db), observe=kma_client.month_weather)
+    except Exception as e:   # 날씨는 덤 — 실패해도 예측은 보여 줌
+        log.warning("예측 날씨 붙이기 실패: %s", e)
+        return result

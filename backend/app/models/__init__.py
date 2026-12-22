@@ -10,9 +10,10 @@ from app.models.visitor_segment import (
     VisitorGenderAgeMonthly,
     VisitorOriginSigunguMonthly,
 )
+from app.models.weather import WeatherStationMonthly
 
 __all__ = [
     "CardRegionIndustrySales", "DimMonth", "DomesticVisitorPurposeMonthly", "DomesticVisitorTypeMonthly",
     "ForeignVisitorCountryMonthly", "MarineRegionCoastalType", "RegionWeatherStation", "VisitorGenderAgeMonthly",
-    "VisitorIslandMonthly", "VisitorOriginSigunguMonthly",
+    "VisitorIslandMonthly", "VisitorOriginSigunguMonthly", "WeatherStationMonthly",
 ]
