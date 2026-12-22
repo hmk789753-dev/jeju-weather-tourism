@@ -320,3 +320,15 @@ def test_insight_basis_with_fake_ai(monkeypatch):
     monkeypatch.setattr(ai_client, "generate", lambda prompt: '{"basis": [1, 3, 99], "summary": "가을은 4계절 중 3위입니다.", "actions": ["11월 비수기 할인", "외국인 대상 홍보"]}')
     d = get("/api/season/insight/when", season="가을", start="2023-03", end="2025-02")
     assert d["result"]["basis"] == [1, 3] and d["result"]["actions"] == ["11월 비수기 할인", "외국인 대상 홍보"]
+
+
+def test_monthly_visitors_with_weather_and_corr():
+    # 2026-12-22: 월별(하루 평균 아님) · 달마다 날씨 · 지역 창 관심 × 날씨 · AI 근거에 상관 r
+    m = get("/api/season/when", season="전체", start="2024-01", end="2024-12")["monthly"]
+    assert len(m) == 12 and all(set(["temp", "rain", "rain_days"]) <= set(r) for r in m)
+    rg = get("/api/season/region", region_name="애월읍", season="여름", start="2023-03", end="2025-02")["monthly"]
+    assert rg and all(r["ym"][5:] in ("06", "07", "08") and "share" in r and "temp" in r for r in rg)
+    d = get("/api/season/insight", tab="when", season="여름", start="2022-01", end="2025-12", preview="true")
+    fx = " ".join(d["facts"])
+    assert "하루" not in fx and "월평균" in fx
+    assert any(f.startswith("날씨 대응 · 달마다 입도객 × 날씨 상관 r") for f in d["facts"])

@@ -1,7 +1,7 @@
 # 김경철 진행 상황
 
 - **담당:** 소비 관련 데이터 모음 관리
-- **브랜치 / 코드 폴더:** `kkc` / `spending/`, API는 `backend/app/routers/spending.py`, `analysis_spending.py`, `season.py`, 화면은 `frontend/jeju-dashboard/` '누게 오맨'·'뭐에 쓰젠' 스크롤 구역(`assets/js/pages/who.js`·`spend.js`, `assets/js/charts.js`), 초안은 `frontend/who_what/`
+- **브랜치 / 코드 폴더:** `kkc` / `spending/`, API는 `backend/app/routers/spending.py`, `analysis_spending.py`, `season.py`, 화면은 `frontend/jeju-dashboard/` '누게 오맨'·'뭐에 쓰젠' 스크롤 구역(`assets/js/pages/who.js`·`spend.js`, `assets/js/charts.js`) (초안 `frontend/who_what/`은 2019 비교 기준이라 2026-12-22 삭제, git 149ded1에 남음)
 - **DB 테이블:**
   - 카드 매출: `card_region_industry_sales`, `bccard_industry_spending_monthly`
   - 관광소비: `datalab_tour_spending_monthly`, `datalab_tour_spending_industry_monthly`, `datalab_tour_spending_industry_share`, `datalab_tour_spending_sigungu_share`

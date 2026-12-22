@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 
 from app.db import connect
 from app.main import app
-from app.routers.season import season_range, season_year
+from app.services.season_calc import season_range, season_year
 
 try:
     connect().close()
@@ -76,6 +76,13 @@ def test_season_any_months():
     assert client.get("/api/spending/season", params={"start": "2024-07", "end": "2024-09"}).status_code == 200
 
 
+def test_season_period_any_month():
+    """기간 달력이 월 단위라 아무 달이나 받음 (예: '전체' 2020-01 ~ 2026-10)."""
+    for url in ["/api/visitors/season/segments", "/api/spending/season", "/api/spending/season/consumer",
+                "/api/spending/season/per-visitor"]:
+        assert client.get(url, params={"start": "2020-01", "end": "2026-10"}).status_code == 200, url
+
+
 def test_visitor_trend():
     pts = client.get("/api/visitors/season/trend").json()
     assert pts[0]["season_year"] == 2019 and pts[0]["season"] == "겨울" and not pts[0]["is_complete"]  # 자료 2020.1~2만
@@ -85,7 +92,7 @@ def test_visitor_trend():
     # 기간을 자르면 그 안에서만 계산 → 기간 첫 계절은 전년이 기간 밖이라 전년 대비 없음, 코로나 전 비교 없음
     cut = client.get("/api/visitors/season/trend", params={"start": "2025-03", "end": "2026-10"}).json()
     assert cut[0]["season_year"] == 2025 and cut[0]["season"] == "봄" and cut[0]["start_month"] >= "2025-03"
-    assert cut[0]["total_yoy_pct"] is None and all(p["vs_2019_pct"] is None for p in cut)
+    assert cut[0]["total_yoy_pct"] is None and all("vs_2019_pct" not in p for p in cut)   # 2019 비교 필드 삭제 (2026-12-21 팀 결정)
 
 
 def test_spending_season_large_and_mid():
@@ -245,6 +252,8 @@ def test_season_insight_compares_first_to_last():
     assert "여름 2020→2022" in t
     t = q("who", "2024-03", "2026-02")      # 2024 → 2025: 코로나 밖이면 문구 없음
     assert "코로나 기간 포함" not in t
+    t = q("who", "2020-03", "2021-02")      # 여름 하나뿐인데 전년(2019)은 자료 밖 → 비교 없음 (2019 비교 없음)
+    assert "2019" not in t
 
 
 def test_season_ai_prompt_is_short():
