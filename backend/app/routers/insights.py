@@ -40,7 +40,6 @@ Preview = Annotated[bool, Query(description="true 면 AI를 부르지 않고 집
 @router.get("/ai-health", summary="AI 서버 연결·토큰 설정 확인")
 def ai_health() -> dict:
     return {
-        "ai_server": ai_client.AI_BASE_URL,
         "reachable": ai_client.health(),
         "token_set": bool(os.getenv("AI_TEAM_TOKEN", "").strip()),
     }
@@ -57,6 +56,7 @@ def weather_visitors(conn: Conn, start: StartMonth = DEFAULT_START, end: EndMont
     check_month_range(start, end)
     corrs = [corr(conn, w, "visitors", start, end, None) for w in svc.CORR_METRICS]
     data, prompt = svc.weather_visitors(start, end, corrs)
+    conn.close()   # AI를 기다리는 동안 DB 연결을 잡고 있지 않게 먼저 닫음
     return svc.answer("weather-visitors", {"start": start, "end": end}, data, prompt, preview)
 
 
@@ -77,6 +77,8 @@ def month(conn: Conn, db: Db, year_month: YearMonth, preview: Preview = False):
     if out is None:
         raise HTTPException(status_code=404, detail=f"{year_month} 의 입도객·날씨 데이터가 없습니다.")
     data, prompt = out
+    conn.close()   # AI를 부르기 전에 DB 연결 먼저 돌려줌
+    db.close()
     return svc.answer("month", {"year_month": year_month}, data, prompt, preview)
 
 
@@ -101,6 +103,8 @@ def region(
         raise HTTPException(status_code=404, detail=f"읍면동 '{region_name}' 을(를) 찾을 수 없습니다.")
     corrs = [corr(conn, w, "card_sales", start, end, region_name) for w in svc.REGION_CORR_METRICS]
     data, prompt = svc.region(region_name, start, end, rows, info, corrs)
+    conn.close()   # AI를 부르기 전에 DB 연결 먼저 돌려줌
+    db.close()
     return svc.answer("region", {"region_name": region_name, "start": start, "end": end}, data, prompt, preview)
 
 

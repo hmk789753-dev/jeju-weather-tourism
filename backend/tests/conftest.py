@@ -7,7 +7,14 @@ DB가 필요 없는 계산 테스트는 DB가 없어도 항상 돕니다.
 """
 import pytest
 
+from app import ai_client
 from app.db import connect
+
+
+@pytest.fixture(autouse=True)
+def ai_test_setup(monkeypatch):
+    # 테스트는 진짜 AI 서버를 부르지 않음: 가짜 주소
+    monkeypatch.setattr(ai_client, "AI_BASE_URL", "http://ai.test")
 
 
 @pytest.fixture(scope="session")

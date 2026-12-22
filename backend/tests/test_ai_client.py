@@ -51,6 +51,7 @@ def test_parse_mock_answer_falls_back():
 
 def test_generate_sends_token(monkeypatch):
     sent = {}
+    monkeypatch.setattr(ai_client, "health", lambda: True)
 
     def fake_post(url, headers, json, timeout):
         sent.update(url=url, headers=headers, json=json)
@@ -65,6 +66,7 @@ def test_generate_sends_token(monkeypatch):
 
 
 def test_generate_errors(monkeypatch):
+    monkeypatch.setattr(ai_client, "health", lambda: True)
     monkeypatch.setenv("AI_TEAM_TOKEN", "")
     with pytest.raises(HTTPException) as e:
         ai_client.generate("x")
@@ -74,7 +76,7 @@ def test_generate_errors(monkeypatch):
     monkeypatch.setattr(ai_client.httpx, "post", lambda *a, **k: FakeResponse(401, {"detail": "x"}))
     with pytest.raises(HTTPException) as e:
         ai_client.generate("x")
-    assert e.value.status_code == 502 and "401" in e.value.detail
+    assert e.value.status_code == 502 and e.value.detail == ai_client.AI_OFF   # 이유(401)는 로그에만
 
     def down(*a, **k):
         raise httpx.ConnectError("refused")
@@ -83,3 +85,42 @@ def test_generate_errors(monkeypatch):
     with pytest.raises(HTTPException) as e:
         ai_client.generate("x")
     assert e.value.status_code == 502
+
+
+def test_generate_checks_health_first(monkeypatch):
+    # 꺼진 서버에는 질문을 보내지 않고 바로 안내
+    def boom(*a, **k):
+        raise AssertionError("꺼진 서버에 질문을 보내면 안 됨")
+
+    monkeypatch.setenv("AI_TEAM_TOKEN", "team9")
+    monkeypatch.setattr(ai_client, "health", lambda: False)
+    monkeypatch.setattr(ai_client.httpx, "post", boom)
+    with pytest.raises(HTTPException) as e:
+        ai_client.generate("x")
+    assert e.value.status_code == 503 and e.value.detail == ai_client.AI_OFF
+
+
+def test_generate_empty_answer_is_error(monkeypatch):
+    # 답이 비었는데 로딩만 끝나는 경우 → 빈 칸 대신 안내
+    monkeypatch.setenv("AI_TEAM_TOKEN", "team9")
+    monkeypatch.setattr(ai_client, "health", lambda: True)
+    monkeypatch.setattr(ai_client.httpx, "post", lambda *a, **k: FakeResponse(200, {"result": "  "}))
+    with pytest.raises(HTTPException) as e:
+        ai_client.generate("x")
+    assert e.value.status_code == 502
+
+
+def test_parse_empty_summary_is_error():
+    with pytest.raises(HTTPException) as e:
+        ai_client.parse_ai_result('{"summary": "", "risks": [], "actions": []}')
+    assert e.value.status_code == 502 and e.value.detail == ai_client.AI_OFF
+
+
+def test_no_address_means_off(monkeypatch):
+    # .env 에 AI_BASE_URL 이 없으면 어디에도 요청하지 않고 안내만
+    monkeypatch.setenv("AI_TEAM_TOKEN", "team9")
+    monkeypatch.setattr(ai_client, "AI_BASE_URL", "")
+    assert ai_client.health() is False
+    with pytest.raises(HTTPException) as e:
+        ai_client.generate("x")
+    assert e.value.status_code == 503 and e.value.detail == ai_client.AI_OFF
