@@ -66,7 +66,7 @@
     }, function (err) {
       loading = null;
       body.innerHTML = '<h3 id="fcTitle">다음 3개월 입도객 예측</h3><p class="fc-msg"><b>예측을 불러오지 못했습니다.</b> ' +
-        esc(err && err.detail ? err.detail : '백엔드 서버(127.0.0.1:8000)를 켜면 예측이 나옵니다.') + '</p><code class="fc-code">/api/forecast/visitors</code>';
+        esc(err && err.detail ? err.detail : '잠시 뒤 다시 시도해 주세요.') + '</p>';
     });
   }
 

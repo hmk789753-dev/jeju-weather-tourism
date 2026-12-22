@@ -29,11 +29,24 @@ window.JejuAPI = (function () {
     }
     return exampleP;
   }
+  // 기간(start·end·start_year·end_year)을 뺀 주소 — 달력에서 다른 기간을 골라도 같은 API 의 저장본(기본 기간)을 쓰려고
+  function noPeriod(k) {
+    var i = k.indexOf('?');
+    if (i < 0) return k;
+    var q = new URLSearchParams(k.slice(i + 1));
+    ['start', 'end', 'start_year', 'end_year'].forEach(function (p) { q.delete(p); });
+    var s = q.toString();
+    return k.slice(0, i) + (s ? '?' + s : '');
+  }
   function useExample(u, err) {
     // 404 처럼 '자료 없음'을 뜻하는 4xx 는 그대로 실패 (예시값으로 덮지 않음)
     if (err && err.status && err.status < 500) throw err;
     return example().then(function (ex) {
-      var v = ex[u.slice(BASE.length)];
+      var k = u.slice(BASE.length), v = ex[k];
+      if (v === undefined) {   // 같은 주소가 없으면 기간만 다른 저장본
+        var want = noPeriod(k);
+        for (var key in ex) { if (noPeriod(key) === want) { v = ex[key]; break; } }
+      }
       if (v === undefined) throw err;
       demo = true;
       document.documentElement.classList.add('api-demo');
