@@ -330,6 +330,7 @@ class RegionResponse(BaseModel):
     spots: list[RegionSpot]
     kind_share: dict[str, float]
     weather: dict[str, float | None]
+    monthly: list[dict[str, Any]] = []   # 2026-12-22: 달마다 이 지역 검색 비중 · 기온 · 강수량 (관심 × 날씨 그래프)
 
 
 # ---------------------------------------------------------------------------
@@ -345,18 +346,25 @@ def summary(conn: Conn, season: SeasonParam = "전체", start: StartParam = None
     "/when",
     response_model=WhenResponse,
     summary="'언제 오나' 화면 데이터",
-    description="기간(start~end, 기본 최근 3년) 안의 월별 입도객, 계절 요약, 계절 평균 날씨. 응답에는 기간 안의 달만 들어감 (2026-12-21).",
+    description="기간(start~end, 기본 최근 3년) 안의 월별 입도객, 계절 요약, 계절 평균 날씨. 응답에는 기간 안의 달만 들어감 (2026-12-21). "
+                "monthly 에 그달 날씨(관측소 4곳 평균: temp 평균기온 ℃ · rain 강수량 mm · rain_days 비 온 날)도 같이 (2026-12-22, 입도객 × 날씨 그래프).",
 )
 def when(conn: Conn, season: SeasonParam = "전체", start: StartParam = None, end: EndParam = None):
     p = period(start, end)
     rows = monthly_rows(conn, p)
     ss = pick(season)
     wea = season_weather(conn, p)
+    mw = {r["ym"]: r for r in conn.execute(
+        """SELECT year_month ym, avg(avg_temp_c) t, avg(rain_mm) rn, avg(rain_days) rd FROM weather_station_monthly
+           WHERE year_month BETWEEN %(s)s AND %(e)s GROUP BY 1""", {"s": p[0], "e": p[1]})}
+    num = lambda v, k=1: round(float(v), k) if v is not None else None  # noqa: E731
     return {
         "season": season,
         "period": list(p),
         "summary": [r for r in season_summary(rows) if r["season"] in ss],
-        "monthly": [{"ym": r["year_month"], "dom": r["domestic_visitors"], "fgn": r["foreign_visitors"], "days": r["days_in_month"]} for r in rows],
+        "monthly": [{"ym": r["year_month"], "dom": r["domestic_visitors"], "fgn": r["foreign_visitors"], "days": r["days_in_month"],
+                     "temp": num((mw.get(r["year_month"]) or {}).get("t")), "rain": num((mw.get(r["year_month"]) or {}).get("rn"), 0),
+                     "rain_days": num((mw.get(r["year_month"]) or {}).get("rd"))} for r in rows],
         "weather": {s: wea[s] for s in ss if s in wea},
         "recent": recent_label(p),
     }
@@ -418,7 +426,32 @@ def region(
         "spots": [{"name": n, "kind": kind_of(n), "search": round(v), "rank_in_region": i + 1} for i, (n, v) in enumerate(spots[:8])],
         "kind_share": {k: round(100 * v / tot, 1) for k, v in ks.items()} if tot else {},
         "weather": {"avg_temp_c": round(float(w["t"]), 1) if w["t"] is not None else None, "rain_mm": round(float(w["rn"])) if w["rn"] is not None else None},
+        "monthly": region_monthly(conn, region_name, months, p),
     }
+
+
+def region_monthly(conn, region_name: str, months: list[int], p: Period) -> list[dict]:
+    """달마다 이 읍면동 검색 비중(제주 전체 검색 중 몫, 전 연령) + 그달 이 지역 기온·강수량 — 2026-12-22 관심 × 날씨 그래프용"""
+    srch = conn.execute(
+        """SELECT p.year_month ym, sum(p.search_count) tot,
+                  sum(CASE WHEN s.region_name = %(r)s THEN p.search_count ELSE 0 END) reg
+           FROM popular_spot_monthly p LEFT JOIN popular_spot s USING (spot_name)
+           WHERE p.age_group = '전체' AND p.year_month BETWEEN %(s)s AND %(e)s GROUP BY 1""",
+        {"r": region_name, "s": p[0], "e": p[1]},
+    ).fetchall()
+    wx = {r["ym"]: r for r in conn.execute(
+        """SELECT year_month ym, avg(avg_temp_c) t, avg(rain_mm) rn FROM weather_region_monthly
+           WHERE region_name = %(r)s AND year_month BETWEEN %(s)s AND %(e)s GROUP BY 1""",
+        {"r": region_name, "s": p[0], "e": p[1]})}
+    out = []
+    for r in sorted(srch, key=lambda x: x["ym"]):
+        if int(r["ym"][5:]) not in months or not r["tot"]:
+            continue
+        w = wx.get(r["ym"]) or {}
+        out.append({"ym": r["ym"], "share": round(100 * float(r["reg"]) / float(r["tot"]), 2),
+                    "temp": round(float(w["t"]), 1) if w.get("t") is not None else None,
+                    "rain": round(float(w["rn"])) if w.get("rn") is not None else None})
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -845,16 +878,16 @@ SEASON_OUTPUT_RULE = (
 SEASON_KEYS = {"spring": "봄", "summer": "여름", "autumn": "가을", "winter": "겨울", "all": "전체"}
 SEASON_ROLE_TASK = {
     "when": ("{s} 관광 수요를 기관 질문 순서대로 짚어 줘: ① 비수기가 깊어지나(4계절 중 이 계절의 몫·순위, 가장 붐비는 달 ÷ 가장 한산한 달) "
-             "② 고른 기간 처음 → 끝 얼마나 달라졌나(하루 평균·외국인 비중) ③ 날씨가 나쁜 달 얼마나 빠지나. "
+             "② 고른 기간 처음 → 끝 얼마나 달라졌나(월평균 입도객·외국인 비중) ③ 날씨가 나쁜 달 얼마나 빠지나. "
              "그리고 수요를 고르게 하거나 날씨 피해를 줄이려면 언제·누구에게 무엇을 할지 2개 제안해."),
     "where": ("{s}에 관광객 관심과 동선이 어디로 가는지 기관 질문 순서대로 짚어 줘: ① 관심이 늘고 준 지역과 상위 지역 쏠림 "
               "② 이 계절에만 뜨는 곳·검색 상위(홍보 소재) ③ 실제 동선 중심·돈 쓴 지역과 관심의 차이 ④ 날씨에 따라 찾는 유형. "
               "그리고 관광객 분산·계절 홍보를 위해 어느 지역·관광지를 무엇으로 알릴지 2개 제안해."),
 }
 # 근거 카드의 '그래프 보기' → 화면에서 이 글자가 제목에 들어간 칸으로 스크롤 (charts.js EV_FIND 대신 제목 글자를 그대로 씀)
-EV_WHEN = {"kpi": ("kpi", "숫자 카드"), "share": ("1년 중 계절 몫", "1년 중 계절 몫"), "month": ("달별 하루 평균", "달별 하루 평균"),
+EV_WHEN = {"kpi": ("kpi", "숫자 카드"), "share": ("1년 중 계절 몫", "1년 중 계절 몫"), "month": ("달별 월평균", "달별 월평균"),
            "weather": ("날씨가 나쁜 달 입도객", "날씨가 나쁜 달"), "peak": ("1년 달력", "1년 달력"), "four": ("언제 많이 오나", "4계절 비교"),
-           "info": ("날씨", "날씨")}
+           "info": ("날씨", "날씨"), "wxcorr": ("입도객과 날씨", "입도객 × 날씨")}
 EV_WHERE = {"top": ("검색 Top", "검색 순위"), "lift": ("에만 뜨는 곳", "이 계절에만 뜨는 곳"), "kind": ("유형을 찾나", "찾는 유형"),
             "age": ("연령대마다", "연령대별"), "region": ("읍면동별 관심 변화", "지역 관심 변화"), "center": ("동선 중심", "동선 중심"),
             "card": ("돈 쓴 지역", "돈 쓴 지역"), "gap": ("관심(검색) 순위 vs", "관심 vs 소비"), "wkind": ("날씨에 따라 찾는 유형", "날씨별 유형")}
@@ -871,6 +904,31 @@ def _basis(text: str) -> list[int]:
     return [int(x) for x in re.findall(r"\d+", m.group(1))][:6] if m else []
 
 
+def _wx_corr(conn, rows: list[dict], p: Period) -> dict | None:
+    """달마다 입도객 × 날씨(관측소 4곳 평균) 상관 r — 그대로 / 같은 달(다른 해) 평균을 뺀 뒤 (2026-12-22, 화면 '입도객과 날씨' 칸과 같은 계산)"""
+    wx = {r["ym"]: r for r in conn.execute(
+        """SELECT year_month ym, avg(avg_temp_c) temp, avg(rain_mm) rain, avg(rain_days) rain_days FROM weather_station_monthly
+           WHERE year_month BETWEEN %(s)s AND %(e)s GROUP BY 1""", {"s": p[0], "e": p[1]})}
+    out: dict[str, Any] = {}
+    for k in ("temp", "rain", "rain_days"):
+        q = [(r["year_month"], r["domestic_visitors"] + r["foreign_visitors"], float(wx[r["year_month"]][k]))
+             for r in rows if r["year_month"] in wx and wx[r["year_month"]][k] is not None]
+        if len(q) < 4:
+            continue
+        raw = pearson([v for _, v, _ in q], [w for _, _, w in q])
+        by: dict[str, list] = defaultdict(list)
+        for ym, v, w in q:
+            by[ym[5:]].append((v, w))
+        dv, dw = [], []
+        for xs in by.values():
+            if len(xs) > 1:
+                mv, mw = sum(v for v, _ in xs) / len(xs), sum(w for _, w in xs) / len(xs)
+                dv += [v - mv for v, _ in xs]; dw += [w - mw for _, w in xs]
+        out[k] = (raw, pearson(dv, dw) if len(dv) >= 6 else None)
+        out["n"] = len(q)
+    return out if any(v[0] is not None for k, v in out.items() if k != "n") else None
+
+
 def _when_facts(conn, s: str, start: str | None, end: str | None) -> tuple[list[tuple[str, str]], dict]:
     """언제 왐서 한 계절 → [(근거 문장, 그래프 키)] · 화면 숫자 카드와 같은 기준(기간 평균 + 기간 처음 → 끝)"""
     p = period(start, end)
@@ -881,21 +939,22 @@ def _when_facts(conn, s: str, start: str | None, end: str | None) -> tuple[list[
     if not rec:
         return [(f"{s}: 고른 기간 안에 {s} 자료가 없음 (다른 계절을 고르거나 기간을 넓혀야 함)", "kpi")], {}
     agg = _season_agg(rows)
-    def pavg(ss):   # 기간 안 이 계절 하루 평균 (날수 가중)
+    def pavg(ss):   # 기간 안 이 계절 월평균 입도객 (2026-12-22: 월별 자료라 하루 평균 대신 월평균)
         os_ = [o for (sy, x), o in agg.items() if x == ss]
-        return (sum(o["v"] for o in os_) / sum(o["d"] for o in os_), 100 * sum(o["f"] for o in os_) / sum(o["v"] for o in os_)) if os_ else (None, None)
+        return (sum(o["v"] for o in os_) / sum(o["n"] for o in os_), 100 * sum(o["f"] for o in os_) / sum(o["v"] for o in os_)) if os_ else (None, None)
     avg, fp = pavg(s)
     rank = sorted([(pavg(x)[0] or 0, x) for x in SEASONS if pavg(x)[0]], reverse=True)
     rk = [x for _, x in rank].index(s) + 1
     a, b = rec[0], rec[-1]
+    mavg = lambda r: round(agg[(r["season_year"], s)]["v"] / agg[(r["season_year"], s)]["n"])  # noqa: E731  그 계절연도 월평균
     lab = lambda r: f"{r['season_year']}{' (기간 안 일부 달만)' if r['is_partial'] else ''}"  # noqa: E731
     covid = [str(r["season_year"]) for r in rec if r["is_covid"]]
     f: list[tuple[str, str]] = []
-    f.append((f"기간 변화 · {s} 하루 평균 입도객(기간 평균, {len(rec)}번의 {s}): {round(avg):,}명 · 외국인 비중 {fp:.1f}% · 기간 안 4계절 중 {rk}위", "kpi"))
+    f.append((f"기간 변화 · {s} 월평균 입도객(기간 평균, {len(rec)}번의 {s}): {round(avg):,}명 · 외국인 비중 {fp:.1f}% · 기간 안 4계절 중 {rk}위", "kpi"))
     if a is b:
         f.append((f"기간 변화 · 기간 처음 → 끝: 기간 안에 {s}이 {lab(b)} 한 번뿐이라 비교 없음", "kpi"))
     else:
-        f.append((f"기간 변화 · 기간 처음 → 끝 {s}: {lab(a)} {a['per_day']:,}명 → {lab(b)} {b['per_day']:,}명 ({pct(b['per_day'], a['per_day']):+.1f}%), "
+        f.append((f"기간 변화 · 기간 처음 → 끝 {s}(월평균): {lab(a)} {mavg(a):,}명 → {lab(b)} {mavg(b):,}명 ({pct(mavg(b), mavg(a)):+.1f}%), "
                   f"외국인 비중 {a['foreign_pct']}% → {b['foreign_pct']}%" + (f" · 코로나 기간 포함({', '.join(covid)})" if covid else ""), "kpi"))
     sh = [r for r in rec if r["share_pct"] is not None]
     if len(sh) > 1:
@@ -903,7 +962,7 @@ def _when_facts(conn, s: str, start: str | None, end: str | None) -> tuple[list[
     elif sh:
         f.append((f"비수기 · 1년(계절연도) 중 {s} 몫: {sh[0]['season_year']} {sh[0]['share_pct']}% (4계절이 고르면 25%)", "share"))
     if len(rank) > 1:
-        f.append(("비수기 · 기간 평균 하루 입도객 4계절 순위: " + ", ".join(f"{x} {round(v):,}명" for v, x in rank), "four"))
+        f.append(("비수기 · 기간 평균 월평균 입도객 4계절 순위: " + ", ".join(f"{x} {round(v):,}명" for v, x in rank), "four"))
     cy = [y for y in range(2020, 2027) if p[0] <= f"{y}-01" and f"{y}-12" <= p[1]]   # 1~12월이 다 기간 안인 해만
     if cy:
         op = offpeak(conn, visitor_type="전체", start_year=cy[0], end_year=cy[-1])
@@ -916,9 +975,9 @@ def _when_facts(conn, s: str, start: str | None, end: str | None) -> tuple[list[
     for r in rows:
         y, m = int(r["year_month"][:4]), int(r["year_month"][5:])
         if season_of(m) == s:
-            ms[m][0] += r["domestic_visitors"] + r["foreign_visitors"]; ms[m][1] += r["days_in_month"]
+            ms[m][0] += r["domestic_visitors"] + r["foreign_visitors"]; ms[m][1] += 1   # 달 수 → 월평균
     if ms:
-        f.append((f"홍보 시기 참고 · {s} 달별 하루 평균(기간 평균): " + ", ".join(f"{m}월 {round(v / d):,}명" for m, (v, d) in ms.items()), "month"))
+        f.append((f"홍보 시기 참고 · {s} 달별 월평균 입도객(기간 평균): " + ", ".join(f"{m}월 {round(v / d):,}명" for m, (v, d) in ms.items()), "month"))
     try:
         wi = weather_impact(conn, season=s, visitor_type="전체", start=start, end=end)
         cs = [c for c in wi["conditions"] if c["months"] >= 3]
@@ -926,6 +985,11 @@ def _when_facts(conn, s: str, start: str | None, end: str | None) -> tuple[list[
         cs = []
     if cs:
         f.append((f"날씨 대응 · {s} 날씨가 나쁜 달 입도객(같은 달 다른 해 평균 대비, 코로나 달 제외): " + ", ".join(f"{c['label']} {c['months']}달 {c['vs_expected_pct']:+.1f}%" for c in cs), "weather"))
+    wc = _wx_corr(conn, rows, p)
+    if wc:
+        f.append(("날씨 대응 · 달마다 입도객 × 날씨 상관 r(기간 안 " + str(wc["n"]) + "달, 그대로 / 같은 달끼리 비교해 계절 효과 뺀 값): "
+                  + ", ".join(f"{lab_} {wc[k][0]:+.2f} / " + (f"{wc[k][1]:+.2f}" if wc[k][1] is not None else "계산 불가")
+                              for k, lab_ in [("temp", "평균기온"), ("rain", "강수량"), ("rain_days", "비 온 날")] if wc.get(k) and wc[k][0] is not None), "wxcorr"))
     w = season_weather(conn, p).get(s)
     if w:
         f.append((f"{s} 날씨(기간 평균): 평균기온 {w['temp']}℃, 월 강수량 {w['rain']}mm, 비 온 날 월 {w['rain_days']}일", "info"))
@@ -999,15 +1063,17 @@ def season_insight(conn, tab: str, season: str, question: str | None, start: str
     if s0 != "전체":   # 한 계절: 화면과 같은 집계값
         pairs, data = (_when_facts if tab == "when" else _where_facts)(conn, s0, start, end)
     elif tab == "when":   # 4계절 한눈에: 계절마다 한 줄 (기간 평균 + 처음 → 끝)
-        summ = season_summary(monthly_rows(conn, p))
+        mrows = monthly_rows(conn, p)
+        summ, agg = season_summary(mrows), _season_agg(mrows)
+        mv = lambda r: agg[(r["season_year"], r["season"])]["v"] / agg[(r["season_year"], r["season"])]["n"]  # noqa: E731  월평균
         pairs = []
         for s in SEASONS:
             rs = [r for r in summ if r["season"] == s and r["season_year"] in recent_years(s, p)]
             if not rs:
                 pairs.append((f"{s}: 고른 기간 안에 자료 없음", "four")); continue
             a, b = rs[0], rs[-1]
-            pairs.append((f"{s}: 기간 평균 하루 {round(st.mean(r['per_day'] for r in rs)):,}명"
-                          + (f", {a['season_year']} → {b['season_year']} {pct(b['per_day'], a['per_day']):+.1f}%" if a is not b else ", 기간 안에 한 번뿐")
+            pairs.append((f"{s}: 기간 평균 월 {round(st.mean(mv(r) for r in rs)):,}명"
+                          + (f", {a['season_year']} → {b['season_year']} {pct(mv(b), mv(a)):+.1f}%" if a is not b else ", 기간 안에 한 번뿐")
                           + f", 외국인 비중 {b['foreign_pct']}%", "four"))
             data[s] = {"first": a, "last": b}
     else:
