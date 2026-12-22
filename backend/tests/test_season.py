@@ -230,6 +230,19 @@ def test_what_insight_matches_screen():
     assert "① 얼마나 쓰나" in d["prompt"] and "처음 계절 → 마지막 계절" in d["prompt"]
 
 
+def test_what_insight_standout_industries():
+    """이 계절에 평소보다 많이·적게 쓰는 업종: 화면 API(/api/spending/season?by=mid)의 지수와 같은 값, 외국인은 집계 변화(2026-03) 뒤가 들면 뺌."""
+    ask = lambda **k: client.get("/api/insights/season", params={"tab": "what", "season": "겨울", "preview": "true", **k}).json()
+    d = ask()
+    ev = [e for e in d["evidence"] if "업종 계절 차이" in e["text"]]
+    assert [e["opt"] for e in ev] == [{"vt": "dom"}, {"vt": "fo"}] and all(e["unit"] == "chg" and e["chart"] == "ind" for e in ev)
+    for e, vt in zip(ev, ("내국인", "외국인")):
+        idx = {i["industry_mid"]: i for i in client.get("/api/spending/season", params={"visitor_type": vt, "by": "mid"}).json()["items"]}
+        assert e["bars"] and all(idx[b["name"]]["reliable"] and abs(idx[b["name"]]["index"]["겨울"] - 100 - b["v"]) < 0.11 for b in e["bars"])
+    text = "\n".join(ask(start="2024-03", end="2026-10")["facts"])
+    assert "내국인 업종 계절 차이" in text and "외국인 업종 계절 차이" not in text
+
+
 def test_season_insight_needs_token(monkeypatch):
     monkeypatch.setenv("AI_TEAM_TOKEN", "")
     r = client.get("/api/insights/season", params={"tab": "what", "season": "봄"})

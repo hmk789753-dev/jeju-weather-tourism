@@ -9,6 +9,7 @@ from app.services.season_calc import SEASONS, add_yoy, clip, group_by_season_yea
 
 TOTAL = "관광총소비"
 MIN_DAILY_KRW = 10_000_000  # 1일 평균 1천만 원 미만 업종은 지수가 크게 흔들림 → reliable=false
+STANDOUT_GAP = 5.0  # 평소(네 계절 평균)와 5% 넘게 차이 나는 업종만 "많다·적다"고 말함
 PRICE_NOTE = "제주 외식 메뉴 8개 평균 가격 기준 (전체 물가 근사치)"
 
 
@@ -20,6 +21,17 @@ def industry_item(large: str, mid: str | None, st: dict) -> IndustrySeasonItem:
         spread=r1(st["spread"]), peak_season=st["peak"], low_season=st["low"],
         reliable=base >= MIN_DAILY_KRW,
     )
+
+
+def season_standouts(items: list[IndustrySeasonItem], season: str, top: int = 3) -> tuple[list[tuple[str, float]], list[tuple[str, float]]]:
+    """이 계절에 평소(그 업종의 네 계절 하루 평균)보다 많이 쓰는 업종·적게 쓰는 업종 (이름, 증감 %). 차이 큰 순으로 top개씩.
+
+    뺌: 금액이 작아 흔들리는 업종(reliable=false), 네 계절이 다 없는 업종(spread=None, '평소'를 말할 수 없음).
+    """
+    gaps = [(i.industry_mid or i.industry_large, r1(getattr(i.index, season) - 100)) for i in items if i.reliable and i.spread is not None]
+    more = sorted((g for g in gaps if g[1] >= STANDOUT_GAP), key=lambda g: -g[1])[:top]
+    less = sorted((g for g in gaps if g[1] <= -STANDOUT_GAP), key=lambda g: g[1])[:top]
+    return more, less
 
 
 def industry_season(

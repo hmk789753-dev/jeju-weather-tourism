@@ -103,6 +103,22 @@
     xs.forEach(function (x) { x.share = x.v / tot * 100; });
     return xs.sort(function (a, b) { return b.v - a.v; });
   }
+  // 툴팁 한 줄: 이 계절 소비가 평소(그 업종의 네 계절 하루 평균)보다 몇 % 많은지·적은지 (2026-12-22, AI 근거와 같은 계산)
+  // 말할 수 없으면 '' = 네 계절이 다 없는 기간, 하루 평균 1천만 원 미만 업종, 외국인 집계 기준이 바뀐 달이 든 기간
+  function usual(d, vt, ko, large, mid) {
+    if (vt !== 'dom' && JejuCharts.span.range().end >= JUMP) return '';
+    var now = 0, sum = 0, full = true;
+    (vt === 'all' ? ['dom', 'fo'] : [vt]).forEach(function (k) {
+      var x = (mid ? d.mid : d.ind)[k]; if (!x) return;
+      x.items.forEach(function (i) {
+        if (i.industry_large !== large || (mid && i.industry_mid !== mid)) return;
+        now += i.daily_avg_krw[ko] || 0;
+        JejuCharts.SEASONS.forEach(function (s) { if (i.daily_avg_krw[s] == null) full = false; else sum += i.daily_avg_krw[s]; });
+      });
+    });
+    var avg = sum / 4;
+    return full && avg >= 1e7 ? '\n평소(네 계절 평균)보다 ' + pct((now / avg - 1) * 100) : '';
+  }
   // 외국인 카드 소비(국가별): 비중 1% 이상 나라 + 나머지는 '그 외 나라'로 합침 · a = 전년, b = 최근 계절
   var ALWAYS = ['태국', '말레이시아'];   // 비중이 작아도 '그 외 나라'에 넣지 않고 따로 보여 줄 나라
   function countryRows(c, ko) {
@@ -206,8 +222,8 @@
           var groups = xs.map(function (x) {
             var ms = mids(d, vt, ko, x.name);
             ms.forEach(function (m) { tbl.push([x.name, m.name, P.f1(m.share) + '%', P.f1(m.share * x.share / 100) + '%', eok(m.v) + '억 원']); });
-            return { name: x.name, v: Math.round(x.share * 10) / 10, tip: x.name + ' · ' + ko + '\n' + VTS[vt] + ' 관광 소비 중 ' + P.f1(x.share) + '%\n하루 평균 ' + eok(x.v) + '억 원\n(누르면 아래에 세부 업종)',
-              kids: ms.map(function (m) { return { name: m.name, v: m.share, tip: x.name + ' › ' + m.name + '\n' + x.name + ' 안 ' + P.f1(m.share) + '% · 전체의 ' + P.f1(m.share * x.share / 100) + '%\n하루 평균 ' + eok(m.v) + '억 원' }; }) };
+            return { name: x.name, v: Math.round(x.share * 10) / 10, tip: x.name + ' · ' + ko + '\n' + VTS[vt] + ' 관광 소비 중 ' + P.f1(x.share) + '%\n하루 평균 ' + eok(x.v) + '억 원' + usual(d, vt, ko, x.name) + '\n(누르면 아래에 세부 업종)',
+              kids: ms.map(function (m) { return { name: m.name, v: m.share, tip: x.name + ' › ' + m.name + '\n' + x.name + ' 안 ' + P.f1(m.share) + '% · 전체의 ' + P.f1(m.share * x.share / 100) + '%\n하루 평균 ' + eok(m.v) + '억 원' + usual(d, vt, ko, x.name, m.name) }; }) };
           });
           var sk = groups.filter(function (g) { return g.name === sel.name; })[0].kids.slice().sort(function (a, b) { return b.v - a.v; });
           return head + C.how('큰 네모 = 업종, 안의 작은 네모 = 세부 업종. 넓을수록 돈을 많이 씁니다. 작아서 글자가 안 보이는 네모는 누르면 아래에 자세히 나옵니다.') +

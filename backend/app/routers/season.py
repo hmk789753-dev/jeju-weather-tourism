@@ -451,7 +451,8 @@ INSIGHT_CAUTION = (
 # 누게 오맨 화면과 같은 기준으로만 말하게 (화면과 AI 설명의 숫자가 어긋나지 않게)
 FOREIGN_JUMP = "2026-03"  # 데이터랩 외국인 소비가 이 달부터 약 1.6~1.9배로 계단식 상승 (집계 기준 변화 의심)
 WHAT_BASIS = (
-    " 화면과 같은 기준으로만 말해: 증감은 고른 기간의 처음 계절 → 마지막 계절(근거에 적힌 비교 기준) 대비, 업종은 소비 비중 %. "
+    " 화면과 같은 기준으로만 말해: 증감은 고른 기간의 처음 계절 → 마지막 계절(근거에 적힌 비교 기준) 대비, 업종은 소비 비중 %와 평소(그 업종의 네 계절 평균) 대비 %. "
+    "평소 대비 %는 계절끼리의 차이이니 해가 지나며 늘거나 줄었다고 말하지 마. "
     "근거에 없는 연도와의 비교는 만들지 마. 근거에 '코로나 기간 포함'이 있으면 증감이 코로나 영향으로 크게 튄 것일 수 있다고 꼭 밝혀."
 )
 WHO_BASIS = (
@@ -497,6 +498,8 @@ _EV_RULES = {
     ],
     "what": [
         ("하루 평균 관광 소비", "kpi", "숫자 카드", None, None),
+        ("내국인 업종 계절 차이", "ind", "어디에 쓰나 · 트리맵", {"vt": "dom"}, ("standouts.내국인", "industry")),
+        ("외국인 업종 계절 차이", "ind", "어디에 쓰나 · 트리맵", {"vt": "fo"}, ("standouts.외국인", "industry")),
         ("내국인 업종 중분류", "ind", "어디에 쓰나 · 트리맵", {"vt": "dom"}, None),
         ("외국인 업종 중분류", "ind", "어디에 쓰나 · 트리맵", {"vt": "fo"}, None),
         ("내국인 업종별", "ind", "어디에 쓰나 · 트리맵", {"vt": "dom"}, ("industries.내국인", "industry")),
@@ -519,7 +522,7 @@ def _evidence(tab: str, facts: list[str], data: dict) -> list[dict]:
             for k in bars[0].split("."):
                 src = (src or {}).get(k) if isinstance(src, dict) else None
             rows = [{"name": r[bars[1]], "v": r["share"]} for r in (src or []) if r.get("share") is not None][:6] or None
-        unit = "share"
+        unit = "chg" if bars and bars[0].startswith("standouts") else "share"   # 평소 대비 % 는 +/− 막대
         if chart == "wf":   # 소비 변화 분해: 입도객·1인당·결제액·물가 뺀 증감률 (+/− 막대)
             vt = "외국인" if "외국인" in f[:8] else "내국인"
             d = next((i for i in data.get("decompose") or [] if i["visitor_type"] == vt), None)
@@ -686,7 +689,7 @@ def _what_facts(db: Session, s: str, start: str = DEFAULT_START, end: str = DEFA
     lp, prev, mode = _pair(tr, s, start, end)   # 화면과 같은 비교 짝: 기간 처음 → 끝 (하나뿐이면 비교 없음)
     cl = _cmp_lab(prev, mode, s, lp)
     facts = [f"선택 계절: {s} (계절연도, 겨울 = 12월 + 다음 해 1·2월), 금액은 카드 결제 명목값"]
-    data: dict = {"latest": lp, "industries": {}, "compare": _cmp_meta(lp, prev, cl)}
+    data: dict = {"latest": lp, "industries": {}, "standouts": {}, "compare": _cmp_meta(lp, prev, cl)}
     # ① 얼마나 쓰나: 비교 기준 계절(기간 처음) 대비 + 월별 추이
     if lp:
         n = lp["season_year"] - prev["season_year"] if prev else 0
@@ -703,10 +706,19 @@ def _what_facts(db: Session, s: str, start: str = DEFAULT_START, end: str = DEFA
         facts.append(f"② {vt} 업종별 {s} 소비 비중({_plab(start, end)}, 큰 순): " + ", ".join(f"{n} {v:.1f}%" for n, v in rows))
         data["industries"][vt] = [{"industry": n, "share": round(v, 1)} for n, v in rows]
         # 중분류 상위 5개 (면세점·골프장·렌터카 등) — 업종 전체 소비 중 비중
-        mids = _plain(spending_season(db, vt, "mid", None, start, end))["items"]
+        season_mid = spending_season(db, vt, "mid", None, start, end)
+        mids = _plain(season_mid)["items"]
         mt = sum(i["daily_avg_krw"].get(s) or 0 for i in mids) or 1
         mr = sorted(mids, key=lambda i: -(i["daily_avg_krw"].get(s) or 0))[:5]
         facts.append(f"② {vt} 업종 중분류 {s} 상위 5개(관광 소비 중 비중): " + ", ".join(f"{i['industry_mid']} {100 * (i['daily_avg_krw'][s] or 0) / mt:.1f}%" for i in mr))
+        # 이 계절에 평소보다 많이·적게 쓰는 업종 (2026-12-22). 외국인은 집계 기준이 바뀐 달이 들어가면 계절 차이로 볼 수 없어 뺌
+        if vt == "외국인" and end >= FOREIGN_JUMP:
+            continue
+        more, less = spend_svc.season_standouts(season_mid.items, s)
+        if more or less:
+            say = lambda xs: ", ".join(f"{n} {v:+.1f}%" for n, v in xs) or "없음"  # noqa: E731
+            facts.append(f"② {vt} 업종 계절 차이({_plab(start, end)} {s}, 평소 = 그 업종의 네 계절 하루 평균): 평소보다 많이 쓰는 업종 {say(more)} / 적게 쓰는 업종 {say(less)}")
+            data["standouts"][vt] = [{"industry": n, "share": v} for n, v in more + less]
     # ② 외국인 카드 소비: 카드 발급 국가별 비중·결제 1건 평균 — 화면과 같게 고른 기간의 이 계절 평균(기간 합계 기준)
     try:
         cn = _plain(spending_season_country(db, start, end))["items"]
@@ -766,7 +778,7 @@ def season_insight(
         f"{season}에 제주를 찾는 사람을 화면 순서대로 ① 어디서 오나(외국인 국적·내국인 출발 권역) ② 얼마나 오나(기간 처음 계절 → 마지막 계절 대비·월별 추이) "
         f"③ 누가 오나(방문 목적·여행 형태·연령 비중) 짚고, 지자체·관광공사가 할 일 1~2개를 제안해."
         if tab == "who"
-        else f"{season} 관광 소비를 화면 순서대로 ① 얼마나 쓰나(기간 처음 → 마지막 계절 대비·월별 추이) ② 어디에 쓰나(업종 비중) "
+        else f"{season} 관광 소비를 화면 순서대로 ① 얼마나 쓰나(기간 처음 → 마지막 계절 대비·월별 추이) ② 어디에 쓰나(업종 비중, 이 계절에 평소보다 많이·적게 쓰는 업종) "
         f"③ 실제로 늘었나(사람 수·1인당·물가로 나눈 기간 처음 → 마지막 변화) 짚고, 지자체·관광공사가 할 일 1~2개를 제안해."
     )
     caution = INSIGHT_CAUTION + (WHO_BASIS if tab == "who" else WHAT_BASIS)

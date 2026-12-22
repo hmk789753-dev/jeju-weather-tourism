@@ -100,3 +100,18 @@ def test_age_spending_one_season_only():
     rows = [{"season": "여름", "age_group": a, "sw": 12.5, "w": 1.0, "months": 2} for a in svc.AGE_BANDS]
     out = svc.age_spending("2024-07", "2024-08", rows)
     assert out.items[0].share_pct.봄 is None and out.items[0].diff_pp.여름 == 0.0
+
+
+def test_season_standouts():
+    """평소(네 계절 평균)보다 많이·적게 쓰는 업종: 차이 큰 순, 5% 안쪽·금액이 작은 업종·네 계절이 안 찬 업종은 뺌."""
+    def rows(name, spring, others, n=12):
+        rs = month_rows(2024, 3, n, l="여가서비스업", mid=name)
+        for r in rs:
+            r["v"] = r["days_in_month"] * (spring if r["month"] in (3, 4, 5) else others)
+        return rs
+    data = (rows("골프장", 6e7, 2e7) + rows("콘도", 2e7, 6e7) + rows("쇼핑", 2.02e7, 2e7) + rows("작은업종", 6e5, 2e5)
+            + rows("봄여름만", 6e7, 2e7, n=6) + [dict(r, l="전체", mid=svc.TOTAL) for r in month_rows(2024, 3, 12, v=1e9)])
+    items = svc.industry_season("내국인", "mid", None, "2024-03", "2025-02", data, {}).items
+    more, less = svc.season_standouts(items, "봄")
+    assert more == [("골프장", 100.0)] and less == [("콘도", -60.0)]
+    assert svc.season_standouts(items, "여름", top=1)[0] == [("콘도", 20.0)]
