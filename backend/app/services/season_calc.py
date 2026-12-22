@@ -10,7 +10,7 @@ from collections import defaultdict
 from app.schemas.season import SeasonValues
 
 SEASONS = ["봄", "여름", "가을", "겨울"]
-DATA_START, DATA_END = "2020-01", "2026-10"   # 쓰는 자료 범위 (2026-12-21 팀 결정: 2020-01 ~ 2026-10 월별만)
+from app.data_range import DATA_END, DATA_START, check_month_range   # 자료 범위 2020-01 ~ 2026-10 (팀 공통, 최글라라)
 COVID = ("2020-01", "2023-12")                # 코로나 기간 (2026-12-21 팀 결정, 화면 표시·비교 문구 모두 같은 기준)
 
 
@@ -79,19 +79,29 @@ def season_shares(stats: dict[str, dict]) -> dict[str, dict[str, float | None]]:
     return {k: {s: (100 * (st["daily"][s] or 0) / tot[s] if tot[s] else None) for s in SEASONS} for k, st in stats.items()}
 
 
+def in_months(rows: list[dict], start: str | None, end: str | None) -> list[dict]:
+    """월별 행을 고른 기간(비우면 자료 전체 2020-01 ~ 2026-10) 안으로만 자름 — 기간 밖 달로 계산하지 않게 (2026-12-21 팀 규칙)."""
+    lo, hi = start or DATA_START, end or DATA_END
+    if start or end:
+        check_month_range(lo, hi)
+    return [r for r in rows if lo <= r["year_month"] <= hi]
+
+
 def group_by_season_year(rows: list[dict], fields: list[str]) -> list[dict]:
     """rows: {year, month, days_in_month, year_month, <fields>} → 계절연도·계절별 합계와 1일 평균."""
     acc: dict[tuple[int, str], dict] = {}
     for r in rows:
         key = (season_year(r["year"], r["month"]), season_of(r["month"]))
-        a = acc.setdefault(key, {"months": 0, "days": 0, **{f: 0.0 for f in fields}})
+        a = acc.setdefault(key, {"months": 0, "days": 0, "lo": r["year_month"], "hi": r["year_month"], **{f: 0.0 for f in fields}})
+        a["lo"], a["hi"] = min(a["lo"], r["year_month"]), max(a["hi"], r["year_month"])
         a["months"] += 1
         a["days"] += r["days_in_month"]
         for f in fields:
             a[f] += float(r[f] or 0)
     out = []
     for (sy, s), a in sorted(acc.items(), key=lambda kv: (kv[0][0], SEASONS.index(kv[0][1]))):
-        sm, em = season_range(sy, s)
+        # 기간에 걸쳐 잘린 계절은 실제 들어간 달로 (예: 2024-07 ~ 2024-08 여름) — 기간 밖 달을 가리키지 않게
+        sm, em = (season_range(sy, s) if a["months"] == 3 else (a["lo"], a["hi"]))
         out.append({"season_year": sy, "season": s, "start_month": sm, "end_month": em,
                     "months": a["months"], "is_complete": a["months"] == 3, "days": a["days"],
                     **{f: a[f] for f in fields}})
@@ -99,7 +109,7 @@ def group_by_season_year(rows: list[dict], fields: list[str]) -> list[dict]:
 
 
 def clip(points: list[dict], start: str | None, end: str | None) -> list[dict]:
-    """전년 대비는 자료 범위 전체로 계산한 뒤, 기간에 걸친 계절만 돌려줌."""
+    """기간에 걸친 계절만 돌려줌 (값은 in_months 로 고른 기간 안 달로만 계산한 것)."""
     return [p for p in points if (not start or p["end_month"] >= start) and (not end or p["start_month"] <= end)]
 
 

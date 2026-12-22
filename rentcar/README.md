@@ -1,5 +1,7 @@
 # rentcar — 렌트카 관련 데이터 (강경식)
 
+> **2026-12-21 사용 안 함.** 렌터카 데이터는 화면에서 쓰지 않기로 해서 DB 표 `rentcar_operation_monthly`와 API `/api/rentcar`를 지웠습니다 (마이그레이션 `db/migrations/versions/0002_drop_rentcar.py`). 지우기 전 데이터는 홍미경 PC `data/backup/`에 CSV로 있습니다.
+
 렌트카 관련 데이터를 수집·정리해서 팀 DB(`jeju_db`)에 올리는 코드를 둡니다.
 
 - **담당:** 강경식

@@ -18,7 +18,7 @@
 - 실제 수치는 팀 백엔드 API(`backend/`, 기본 `http://127.0.0.1:8000`)에서 받음. API 호출은 `api.js`의 `JejuAPI.get(path, params)`로만 (fetch 직접 쓰지 않기).
 - 예시값·서버가 꺼졌을 때 쓰는 값은 `assets/js/data.js`의 `window.JEJU`에. 다른 파일에 숫자 하드코딩하지 않기.
 - 계절은 **오늘 날짜의 계절이 기본**이고, 사용자가 계절 버튼을 눌렀을 때만 바뀜. 시간이 지나면 자동으로 계절이 넘어가는 기능은 넣지 않음.
-- 분석 기간은 상단 기간 달력(`period.js`, `JejuPeriod.range` = null이면 기본 최근 3년). 메인은 연도 달력, 메뉴 4개 페이지는 일 단위 달력(고른 날짜 `JejuPeriod.picked`, 계산은 계절 단위). 주소 `?from=&to=`로 유지, 적용 시 새로고침. 기간을 받는 API에는 `api.js`가 `start`·`end`를 자동으로 붙이므로 페이지에서 직접 붙이지 않기. 계절 단위·최소 1년 규칙 유지.
+- 분석 기간은 상단 기간 달력(`period.js`, `JejuPeriod.range` = null이면 기본 최근 3년). 자료 기간은 **2020.01.01 ~ 2026.10.31로 통일**(2026-12-21, 데이터 관리 최글라라). 메인은 연도 달력, 메뉴 4개 페이지는 **월 달력만**(일 선택 없음, 2026-12-21 강사 피드백). 고른 달은 `JejuPeriod.picked`({a,b} 'YYYY-MM'), 메뉴 페이지의 `range`는 **고른 달 그대로**(계절·1년으로 늘리지 않음), 메인(연도 달력)만 계절 단위. 기간 밖 자료로 비교하지 않음(기간 처음 → 끝). 코로나 = 2020~2023. 주소 `?from=&to=`로 유지, 적용 시 새로고침. 기간을 받는 API에는 `api.js`가 `start`·`end`를 자동으로 붙이므로 페이지에서 직접 붙이지 않기.
 - 계절 변경은 `common.js`의 `JejuApp.onSeason(fn)`으로 받음. 메인은 `main.js` 마지막에 `JejuApp.start()`, 하위 페이지는 `JejuSub.page()`가 대신 호출.
 - 하위 페이지 내용은 `assets/js/pages/페이지.js`에서 `JejuSub.page('페이지', { load(key), tiles(s, data) })`로 등록. `data`가 null이면(서버 꺼짐) data.js 예시값으로 그릴 것.
 - 타일 = `{ col, row, cls, html(s) }`. 12칸 그리드, 3행(KPI 1행 + 2행). 부품은 `sub.js`의 `JejuSub.parts`.

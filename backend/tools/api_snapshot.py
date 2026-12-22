@@ -3,12 +3,12 @@
 서버를 켜지 않아도 됩니다 (앱을 직접 불러서 요청). 팀 DB는 읽기만 합니다.
 
     # 1) 바꾸기 전: 내 라우터의 GET API 결과 저장
-    python tools/api_snapshot.py save api/rentcar --out before_rentcar.json
+    python tools/api_snapshot.py save api/forecast --out before_forecast.json
 
     # 2) 코드를 ORM · 층 구조로 바꾼 뒤: 같은 요청을 다시 보내 비교
-    python tools/api_snapshot.py compare before_rentcar.json
+    python tools/api_snapshot.py compare before_forecast.json
 
-- 첫 인자 = URL 앞부분(prefix). 앞의 / 는 빼고 써도 됩니다 (api/rentcar). 그 아래 GET API 중 필수 값이 없는 것을 모두 부릅니다.
+- 첫 인자 = URL 앞부분(prefix). 앞의 / 는 빼고 써도 됩니다 (api/forecast). 그 아래 GET API 중 필수 값이 없는 것을 모두 부릅니다.
 - 필수 값이 있거나 특정 값으로 보고 싶은 요청은 --url 로 더합니다 (여러 번 가능):
     --url "api/season/region?region_name=애월읍&season=여름"
 - 결과 파일은 snapshots/ 폴더에 두세요 (.gitignore 로 커밋되지 않음).
@@ -26,7 +26,7 @@ from app.main import app  # noqa: E402
 
 
 def norm(u: str) -> str:
-    """'api/rentcar' 처럼 앞의 / 를 빼고 써도 되게 (Git Bash 는 /api/... 를 파일 경로로 바꿔 버림)."""
+    """'api/forecast' 처럼 앞의 / 를 빼고 써도 되게 (Git Bash 는 /api/... 를 파일 경로로 바꿔 버림)."""
     return "/" + u.lstrip("/")
 
 
@@ -83,7 +83,7 @@ def main():
     ap = argparse.ArgumentParser(description="ORM 전환 전후 API 결과 비교")
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("save", help="지금 결과 저장 (바꾸기 전)")
-    s.add_argument("prefix", help="예: /api/rentcar")
+    s.add_argument("prefix", help="예: /api/forecast")
     s.add_argument("--url", action="append", default=[], help="직접 넣을 요청 (필수 값 있는 API)")
     s.add_argument("--out", required=True, help="저장할 파일 이름")
     c = sub.add_parser("compare", help="저장한 결과와 지금 결과 비교 (바꾼 뒤)")

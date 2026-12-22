@@ -1,7 +1,7 @@
 """누게 오맨(계절 방문객) 서비스 (2026-12-21 김경철). DB를 모릅니다 — 리포지토리가 읽어 온 행으로 계산만."""
 from app.schemas.season import SegmentItem, SegmentsResponse
 from app.services.season_calc import (
-    SEASONS, add_shares, add_yoy, clip, group_by_season_year, r1, season_shares, seasonal_index, sv,
+    SEASONS, add_shares, add_yoy, clip, group_by_season_year, in_months, r1, season_shares, seasonal_index, sv,
 )
 
 SEGMENT_DESC = {
@@ -39,8 +39,9 @@ def segments(dim: str, start: str, end: str, rows: list[dict], months: dict[str,
 
 
 def trend(rows: list[dict], start: str | None, end: str | None) -> list[dict]:
-    """rows: 월별 {year, month, days_in_month, d 내국인, f 외국인} 전체 → 계절연도별 1일 평균·외국인 비율·전년 대비·계절 몫."""
-    pts = group_by_season_year(rows, ["d", "f"])
+    """rows: 월별 {year_month, year, month, days_in_month, d 내국인, f 외국인} 전체 → 계절연도별 1일 평균·외국인 비율·전년 대비·계절 몫.
+    고른 기간 안 달로만 계산 (전년 대비도 기간 안끼리, 2026-12-21 팀 규칙)."""
+    pts = group_by_season_year(in_months(rows, start, end), ["d", "f"])
     for p in pts:
         p["domestic_daily"] = round(p["d"] / p["days"])
         p["foreign_daily"] = round(p["f"] / p["days"])
