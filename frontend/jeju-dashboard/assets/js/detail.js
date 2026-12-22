@@ -63,7 +63,7 @@
       '<small>' + esc(card.querySelector('small').textContent) + (d.kind ? ' · ' + esc(d.kind) : '') + '</small>' +
       '<h3>' + esc(card.querySelector('strong').textContent) + '</h3>';
     if (!d.name) {
-      JejuMain.ready.then(function (B) { if (my === seq) JejuDom.set(box, head + '<p class="sd-msg">' + esc(B.live ? '자료를 불러오지 못했습니다. 잠시 후 다시 이용해 주세요.' : B.msg) + '</p>'); });
+      JejuDom.set(box, head + '<p class="sd-msg">서버에 연결되지 않아 예시값을 보여 주는 중이라 자세한 내용이 없습니다. 잠시 후 다시 이용해 주세요.</p>');
       return;
     }
     JejuDom.set(box, head + '<p class="sd-msg"><span class="sd-spin"></span>' + esc(d.name) + ' 자료를 불러오는 중…</p>');
@@ -79,7 +79,7 @@
       '<h3>' + s.ko + ' 자세히 보기</h3>';
     JejuDom.set(box, head + '<p class="sd-msg"><span class="sd-spin"></span>' + s.ko + ' 자료를 불러오는 중…</p>');
     JejuMain.ready.then(function (B) {
-      if (!B.live) { var off = new Error('off'); off.detail = B.msg; throw off; }
+      if (!B.live) throw new Error('demo');
       return Promise.all([
         B,
         JejuAPI.get('/api/season/weather-impact', { season: s.ko }).then(null, function () { return null; }),
@@ -90,7 +90,9 @@
       if (my === seq) JejuDom.set(box, head + weatherPart(s, r[1]) + monthPart(s, r[0]) + yearPart(key, s, r[0], r[2]));
     }, function (e) {
       if (my !== seq) return;
-      JejuDom.set(box, head + '<p class="sd-msg">' + esc(e && e.detail ? e.detail : '자료를 불러오지 못했습니다. 잠시 뒤 다시 눌러 주세요.') + '</p>');
+      JejuDom.set(box, head + '<p class="sd-msg">' + (e && e.message === 'demo'
+        ? '서버에 연결되지 않아 예시값을 보여 주는 중이라 자세한 내용이 없습니다. 잠시 후 다시 이용해 주세요.'
+        : '자료를 불러오지 못했습니다. 잠시 뒤 다시 눌러 주세요.') + '</p>');
     });
   }
 

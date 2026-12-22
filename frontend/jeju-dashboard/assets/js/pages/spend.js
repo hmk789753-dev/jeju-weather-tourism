@@ -304,7 +304,7 @@
 
   /* ── 서버가 꺼져 있을 때: 새 화면과 같은 자리 구성 ── */
   function fallback(s, why) {
-    var off = function (what, api) { return '<div class="empty"><b>' + (why || what) + '</b><code>' + api + '</code></div>'; };
+    var off = function (what, api) { return '<div class="empty"><b>' + (why || what) + '</b></div>'; };
     return [
       P.kpi('wallet', s.ko + ' 하루 평균 관광 소비', '--', '억 원', '카드 결제 기준', true),
       P.kpi('chart', s.ko + ' 내국인 소비, 물가 빼면', '--', '', '고른 기간 처음 → 끝', true),

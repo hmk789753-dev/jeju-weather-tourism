@@ -2,8 +2,7 @@
    메뉴 4개 페이지 공통 — 타일 부품 + 그리기
    · 페이지 내용은 assets/js/pages/페이지.js 에서 JejuSub.page('페이지', { load, tiles }) 로 등록
        load(key)      : (선택) API를 불러 Promise로 돌려줌. 없으면 data.js 값만 사용
-       tiles(s, data) : 타일 배열을 돌려줌. data = load 결과
-   · load 가 실패하면(서버 꺼짐 등) 예시값을 그리지 않고 안내 문구만 보여 줌 (2026-12-22 강사 피드백 2-2, 모든 페이지 같은 방식)
+       tiles(s, data) : 타일 배열을 돌려줌. data = load 결과, 서버가 꺼져 있으면 null → data.js 예시값으로 그림
    · 타일 = { col: 가로 칸 수(12칸 중), row: 'grid-row 값', cls, html: 함수 }
    · 큰 유리 박스(.panel) 1개 안에 타일을 배치 — 타일은 배경 없이 구분선으로만 나눔
    · 데이터가 없는 타일은 P.empty('안내 문구') 로 자리만 잡아 둠
@@ -88,22 +87,20 @@ window.JejuSub = (function () {
     var seq = 0; // 계절 버튼을 빠르게 여러 번 눌렀을 때, 마지막으로 누른 계절의 응답만 그림
     if (def.long) { box.classList.add('long'); box.parentElement.classList.add('scroll'); }
 
-    // 안내 문구만 있는 화면
-    function drawMsg(s, msg) { JejuDom.set(box, layout([{ col: 12, row: '1 / 4', html: function () { return empty(msg); } }], s)); }
-    function draw(s, data, err) {
-      var msg = err ? JejuAPI.why(err) : '';
-      if (msg) drawMsg(s, msg);
-      else try {
+    function draw(s, data) {
+      try {
         JejuDom.set(box, layout(def.tiles(s, data), s));
-      } catch (e) {
-        if (data == null) throw e;
-        console.error('[' + name + '] API 응답으로 그리다 오류', e);
-        msg = '화면을 그리지 못했습니다. 잠시 후 다시 이용해 주세요.';
-        drawMsg(s, msg);
+      } catch (err) {
+        if (data == null) throw err;
+        console.error('[' + name + '] API 응답으로 그리다 오류 → 예시값으로 그림', err);
+        JejuDom.set(box, layout(def.tiles(s, null), s));
+        data = null;
       }
       placePins();
       if (def.load && foot) {
-        foot.textContent = msg || (data ? '실제 데이터 · 팀 DB' : JejuAPI.OFF);
+        foot.textContent = data
+          ? '실제 데이터 · 팀 DB'
+          : '서버에 연결되지 않아 예시값을 보여 줍니다';
       }
     }
 
@@ -118,8 +115,8 @@ window.JejuSub = (function () {
       def.load(key).then(function (data) {
         if (my === seq) draw(s, data);
       }, function (err) {
-        console.warn('[' + name + '] API 연결 실패', err);
-        if (my === seq) draw(s, null, err);
+        console.warn('[' + name + '] API 연결 실패 → data.js 예시값으로 그림', err);
+        if (my === seq) draw(s, null);
       });
     });
     JejuApp.start();
