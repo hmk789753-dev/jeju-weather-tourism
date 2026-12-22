@@ -796,11 +796,12 @@
 ### 다음 3개월 입도객 예측 (달별 · 정확도 %)
 | 항목 | 내용 |
 |---|---|
-| 담당 | 홍미경 (`backend/app/routers/forecast.py` → `services/forecast_service.py` · `forecast_methods.py`, 테스트 `backend/tests/test_forecast.py`) |
+| 담당 | 홍미경 (`backend/app/routers/forecast.py` → `services/forecast_service.py` · `forecast_methods.py` · 날씨 `forecast_weather.py` · `app/kma_client.py`, 테스트 `backend/tests/test_forecast.py`) |
 | Method / URL | `GET /api/forecast/visitors` |
 | 설명 | DB 마지막 달(`base_month`) 뒤 **1~3개월**(`target_months`) 입도객을 전체·내국인·외국인으로 **달별** 예측. 달마다 정확도(%)와 80% 범위. 부를 때마다 DB 최신 자료로 다시 계산 → 새 달이 적재되면 예측도 자동으로 한 달 앞으로 |
 | 요청 파라미터 | `ahead` (1~3, 기본 3): 몇 개월 뒤까지. 기간 달력(`start`·`end`)과는 상관없음 |
-| 사용 테이블 | `visitor_island_monthly` |
+| 사용 테이블 | `visitor_island_monthly`, `weather_station_monthly`(읽기만) |
+| 외부 API | 기상청 ASOS 일자료 (공공데이터포털, 키 `.env`의 `DATA_GO_KR_KEY`) — 이미 시작된 달의 실제 날씨. 키가 없거나 실패하면 `observed`만 비고 예측은 그대로 |
 | 화면 | 메인 히어로의 **[다음 3개월 예측]** 버튼 → 예측 상자 (`frontend/jeju-dashboard/assets/js/forecast.js`) |
 
 ```json
@@ -812,7 +813,16 @@
                            "accuracy_pct": 95.9, "backtest_mape_pct": 4.1,
                            "last_year_actual": 1203790, "yoy_pct": -6.3,
                            "backtest": [{ "year_month": "2026-10", "actual": 1260000, "predicted": 1252000, "error_pct": -0.7 }] }] }],
-  "note": "통계로 계산한 예측값입니다. 실제 자료가 아닙니다. ..." }
+  "note": "통계로 계산한 예측값입니다. 실제 자료가 아닙니다. ...",
+  "weather": { "months": [{ "year_month": "2026-11",
+      "normal":   { "temp_c": 14.2, "rain_mm": 72, "rain_days": 8.3, "max_gust_ms": 28.8, "heatwave_days": 0.0, "years": "2016–2025" },
+      "observed": { "temp_c": 14.1, "rain_mm": 174.0, "rain_days": 16.8, "max_gust_ms": 40.7, "heatwave_days": 0.0,
+                    "days": 30, "days_in_month": 30, "complete": true, "until": "2026-11-30" },
+      "outlook": null,
+      "scenarios": [{ "condition": "rainy", "label": "비 온 날이 많은 달 (같은 달 평균보다 3일 이상 많음)", "short": "비 온 날 많음",
+                      "effect_pct": -1.8, "effect_months": 7, "chance": "10년 중 1번", "chance_pct": 10, "predicted": 1107144 }],
+      "happened": ["rainy", "strong_wind"], "adjusted": 1107144 }],
+    "effect_basis": "2024-01 ~ 2026-10 (34개월, 코로나 뒤)", "outlook_issued": null, "note": "..." } }
 ```
 - **정확도(`accuracy_pct`) = 100 − 평균 오차.** k개월 뒤 정확도는 최근 12개월의 각 달을 **k개월 전 시점까지의 자료만** 보고 예측해 본 평균 오차로 잽니다 → 멀리 볼수록 낮아짐
   (2026-12-22: 전체 95.9 → 94.1 → 93.8%, 내국인 94.8 → 91.3 → 89.6%, 외국인 93.3 → 92.2 → 92.5%)
@@ -834,6 +844,16 @@
 - 2월 일수 차이를 없애려고 하루 평균으로 계산한 뒤 그 달 일수를 곱함. Holt-Winters는 코로나 기간을 빼려고 2023-01부터 학습
 - 외부 라이브러리 없이 Python 기본 기능만 사용. 자료가 부족하면 `503`
 - 화면에는 반드시 **'예측'** 표시와 함께 실제 값과 구분해서 보여 줄 것
+- **날씨 (`weather`, 2026-12-22)** — 예측값은 바꾸지 않고 옆에 참고로 붙임 (`services/forecast_weather.py`)
+  - `normal` 평년 = `weather_station_monthly` 최근 10년 같은 달 평균 (관측소 4곳 평균, 순간풍속은 4곳 중 최대 — Q11과 같은 묶음)
+  - `observed` 이미 시작된 달의 실제 날씨 = 기상청 ASOS API (어제까지, `complete`=그 달이 끝났는지). 6시간 캐시.
+    DB와 2025-01 · 2026-08 · 2026-10 × 관측소 4곳을 비교해 평균기온·강수량·강수일·순간풍속·폭염일 **모두 같음** 확인
+  - `outlook` 기상청 3개월 전망 — API가 없어(PDF만) `backend/app/kma_outlook.json`에 손으로 적음. 비어 있으면 화면에 '입력 전'
+  - `scenarios` 그 날씨가 오면 전체 예측 × (1 + `effect_pct`/100). 판정 기준은 Q11 `/api/season/weather-impact`와 같음.
+    `effect_pct` = 2024-01 이후 그 날씨였던 달 − 아닌 달 (같은 달 평균 대비 1일 입도객 %). 비 많은 달 −1.8%(7달), 강풍 −1.4%(16달), 폭염 +0.4%(8달)
+    그 날씨였던 달이 3달 미만이거나, 최근 10년 같은 달 중 한 번도 없거나 **절반 넘게** 그랬으면(겨울 강풍처럼 그 달의 보통) 뺌
+  - `happened`·`adjusted` 다 끝난 달: 실제로 일어난 날씨와, 그중 시나리오에 있는 효과를 곱한 전체 예측
+  - 효과가 1~2%라 80% 범위 안 → 화면에는 '참고' 시나리오로만 보여 줌
 
 ## 양식
 

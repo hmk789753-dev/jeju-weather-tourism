@@ -2,5 +2,7 @@
 from app.models.card import CardRegionIndustrySales
 from app.models.region import MarineRegionCoastalType, RegionWeatherStation
 from app.models.visitor import VisitorIslandMonthly
+from app.models.weather import WeatherStationMonthly
 
-__all__ = ["CardRegionIndustrySales", "MarineRegionCoastalType", "RegionWeatherStation", "VisitorIslandMonthly"]
+__all__ = ["CardRegionIndustrySales", "MarineRegionCoastalType", "RegionWeatherStation", "VisitorIslandMonthly",
+           "WeatherStationMonthly"]

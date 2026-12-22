@@ -4,6 +4,7 @@
    · 아래 차트: 최근 12개월 실제(선) + 지난 예측(점) + 앞으로 3개월 예측(점선 · 범위 띠). 전체/내국인/외국인 바꾸기
    · 데이터: /api/forecast/visitors (백엔드 routers/forecast.py — 층 구조 · ORM 본보기)
        정확도 = 100 − 최근 12개월을 같은 거리(1·2·3개월 앞)에서 예측해 본 평균 오차(%)
+   · 날씨(2026-12-22): 카드 아래 평년 날씨 · 이미 시작된 달의 실제 날씨(기상청 ASOS) · 기상청 3개월 전망 · 날씨 시나리오(d.weather)
    · 서버가 꺼져 있으면 예측을 지어내지 않고 안내만 보여 줌 (예측값은 data.js 예시로 대신할 수 없는 값) */
 (function () {
   var hero = document.querySelector('.hero');
@@ -76,6 +77,37 @@
     return '<span class="fc-yoy ' + (m.yoy_pct >= 0 ? 'up' : 'down') + '">작년 ' + mon(m.year_month) + '보다 ' + pct(m.yoy_pct) + '</span>';
   }
 
+  /* 날씨 칸 — 평년 · 실제(이미 시작된 달) · 기상청 전망 · 시나리오 */
+  function wxLine(w) {
+    return (w.temp_c == null ? '' : w.temp_c.toFixed(1) + '℃ · ') + '비 ' + w.rain_days.toFixed(1) + '일 · ' + Math.round(w.rain_mm) + 'mm';
+  }
+  function wx(ym, total) {
+    var W = data.weather && data.weather.months.filter(function (w) { return w.year_month === ym; })[0];
+    if (!W) return '';
+    var NAME = { rainy: '비 온 날 많았음', strong_wind: '강풍', heat: '폭염' };
+    var h = '<div class="fc-wx"><div class="fc-wxr"><span>평년</span><b>' + wxLine(W.normal) + '</b></div>';
+    var o = W.observed;
+    if (o) {
+      var hap = (W.happened || []).filter(function (n) { return W.scenarios.some(function (s) { return s.condition === n; }); });
+      h += '<div class="fc-wxr obs"><span>' + (o.complete ? '실제' : '실제 1~' + o.days + '일') + '</span><b>' + wxLine(o) + '</b>' +
+        (o.complete ? (hap.length ? hap.map(function (n) { return '<em class="down">' + NAME[n] + '</em>'; }).join('') : '<em>평소 날씨</em>') : '') + '</div>';
+    }
+    var ol = W.outlook;
+    h += '<div class="fc-wxr"><span>기상청 전망</span>' + (ol ? '<b>' +
+      (ol.temp ? '기온 ' + esc(ol.temp) + ' ' + ol.temp_prob[ol.temp] + '%' : '') + (ol.temp && ol.rain ? ' · ' : '') +
+      (ol.rain ? '강수 ' + esc(ol.rain) + ' ' + ol.rain_prob[ol.rain] + '%' : '') + '</b>' : '<i>입력 전</i>') + '</div>';
+    if (W.scenarios.length) {
+      h += '<ul class="fc-scn">' + W.scenarios.map(function (s) {
+        return '<li title="' + esc(s.label) + ' — 2024년 이후 그런 달 ' + s.effect_months + '번의 평균 효과"><span>' + esc(s.short) + '이면</span><b>' + man(s.predicted) + '</b><em class="' +
+          (s.effect_pct >= 0 ? 'up' : 'down') + '">' + pct(s.effect_pct) + '</em><small>' + esc(s.chance) + '</small></li>';
+      }).join('') + '</ul>';
+    }
+    if (W.adjusted != null && W.adjusted !== total.predicted) {
+      h += '<div class="fc-wxr adj"><span>실제 날씨 반영</span><b>' + man(W.adjusted) + '</b></div>';
+    }
+    return h + '</div>';
+  }
+
   function card(i) {
     var t = data.items[0].months[i], dom = data.items[1].months[i], fo = data.items[2].months[i];
     var sub = function (name, m) {
@@ -88,7 +120,7 @@
       '<div class="fc-big">' + man(t.predicted) + '<small>명</small></div>' +
       yoy(t) + accBar(t.accuracy_pct) +
       '<div class="fc-range">80% 확률로 <b>' + man(t.low) + ' ~ ' + man(t.high) + '</b></div>' +
-      '<ul class="fc-sub">' + sub('내국인', dom) + sub('외국인', fo) + '</ul></article>';
+      '<ul class="fc-sub">' + sub('내국인', dom) + sub('외국인', fo) + '</ul>' + wx(t.year_month, t) + '</article>';
   }
 
   // 최근 12개월 실제 + 지난 1개월 앞 예측 + 앞으로 3개월 예측(범위)
@@ -149,6 +181,9 @@
       '<p class="fc-note"><b>읽는 법</b> · 정확도 = 100 − 최근 12개월을 같은 방법·같은 거리(1·2·3개월 앞)로 예측해 본 평균 오차. 멀리 볼수록 낮아집니다. ' +
       '· 80% 범위 = 실제 값이 10번 중 8번 들어간 폭. ' +
       '· 방법: ' + d.items.map(function (it) { return it.visitor_type + ' ' + esc(it.method); }).join(', ') + ' (따로 예측해서 내국인 + 외국인이 전체와 조금 다를 수 있음). ' +
-      '· 실제 자료가 아니라 통계로 계산한 값이며, 새 달 자료가 들어오면 자동으로 다시 계산됩니다.</p>';
+      '· 실제 자료가 아니라 통계로 계산한 값이며, 새 달 자료가 들어오면 자동으로 다시 계산됩니다.' +
+      (d.weather ? ' <b>날씨</b> · 평년 = 최근 10년 같은 달 평균(관측소 4곳), 실제 = 기상청 관측(ASOS). ' +
+        '시나리오 = 그런 날씨였던 달에 전체 입도객이 평소보다 달랐던 만큼(' + esc(d.weather.effect_basis || '') + ')을 예측에 곱한 참고값 — 효과가 1~2%로 작아 80% 범위 안입니다. ' +
+        '10년 중 절반 넘게 그랬던 날씨(겨울 강풍 등)는 그 달의 보통이라 뺐습니다.' : '') + '</p>';
   }
 })();
