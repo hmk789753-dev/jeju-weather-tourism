@@ -128,12 +128,13 @@
       var yr = JejuPeriod.range ? JejuPeriod.text() : B.recent[0] + '–' + B.recent[1];
       fhead.textContent = '위: 월평균기온 · 아래: ' + yr + ' 월평균 입도객';
       var gap = (B.filled || []).map(function (ym) { return +ym.slice(5) + '월'; }).join('·');
+      foot.hidden = false;
       foot.textContent = '실제 데이터 · 팀 DB (API ' + JejuAPI.base + ') · ' + (JejuPeriod.range ? '기간 ' : '최근 3년 ') + yr + ' 평균' +
         (gap ? ' · ' + gap + '은 기간 안에 자료가 없어 ' + B.filled.map(function (ym) { return ym.replace('-', '.'); }).join('·') + ' 값' : '') +
         ' · 관광지는 검색 수 기준(방문객 수 아님)';
     } else {
       fhead.textContent = FHEAD_DEMO;
-      foot.innerHTML = FOOT_DEMO + ' · 서버에 연결되지 않아 예시값을 보여 줍니다';
+      foot.hidden = true;   // 2026-12-22 팀 결정: 오류 때는 예시값만, 아래 출처 줄은 숨김
     }
   }
 

@@ -226,3 +226,6 @@ svg.ic{width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:1.7;strok
   .header .tools{margin-left:0}
 }
 @media (max-width:420px){:root{--u:calc(100vw / 430)}}
+
+/* 서버 오류로 예시값(api_example.js)을 보여 줄 때는 아래 출처 줄을 숨김 (2026-12-22 팀 결정, api.js) */
+.api-demo .foot,.api-demo .sub-foot{display:none}

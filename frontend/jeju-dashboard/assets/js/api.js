@@ -4,12 +4,43 @@
      다른 주소를 쓰려면 페이지 주소 뒤에 ?api=http://주소:포트 를 붙임
    · 사용법:  JejuAPI.get('/api/season/when', { season: JejuAPI.ko('spring') }).then(function (data) { ... })
    · 같은 주소는 한 번만 부르고 결과를 기억함(계절 버튼을 다시 눌러도 바로 그려짐)
-   · 서버가 꺼져 있거나 8초 안에 답이 없으면 실패(catch) → 페이지는 data.js 예시값으로 그림
+   · 서버가 꺼져 있거나 8초 안에 답이 없거나 5xx 오류면 → api_example.js(저장해 둔 API 응답)에서 같은 주소의 값을 대신 돌려줌
+     (2026-12-22 팀 결정: 오류가 나면 모든 페이지에 예시값). 이때 <html class="api-demo"> 가 붙어 아래 출처 줄은 숨김 (base.css)
+     저장본에 없는 주소면 실패(catch) → 페이지는 data.js 예시값으로 그림. 저장본 다시 만들기: frontend/tools/make_api_example.py
    ───────────────────────────────────────────────────────────── */
 window.JejuAPI = (function () {
   var BASE = (new URLSearchParams(location.search).get('api') || 'http://127.0.0.1:8000').replace(/\/$/, '');
   var TIMEOUT_MS = 8000;
   var cache = {};
+  var demo = false;   // 예시값(api_example.js)을 한 번이라도 썼는지
+
+  /* 예시값 파일은 처음 실패했을 때 한 번만 불러옴 (서버가 정상이면 내려받지 않음) */
+  var exampleP = null;
+  function example() {
+    if (!exampleP) {
+      exampleP = new Promise(function (ok) {
+        if (window.JEJU_API_EXAMPLE) return ok(window.JEJU_API_EXAMPLE);
+        var me = document.querySelector('script[src*="assets/js/api.js"]');
+        var s = document.createElement('script');
+        s.src = (me ? me.src.replace(/api\.js.*$/, '') : 'assets/js/') + 'api_example.js?v=20261222a';
+        s.onload = s.onerror = function () { ok(window.JEJU_API_EXAMPLE || {}); };
+        document.head.appendChild(s);
+      });
+    }
+    return exampleP;
+  }
+  function useExample(u, err) {
+    // 404 처럼 '자료 없음'을 뜻하는 4xx 는 그대로 실패 (예시값으로 덮지 않음)
+    if (err && err.status && err.status < 500) throw err;
+    return example().then(function (ex) {
+      var v = ex[u.slice(BASE.length)];
+      if (v === undefined) throw err;
+      demo = true;
+      document.documentElement.classList.add('api-demo');
+      console.warn('[api] 서버 오류 → 예시값(api_example.js) 사용:', u);
+      return v;
+    });
+  }
 
   /* 상단 기간 달력(period.js)에서 기간을 골랐으면, 기간을 받는 API에 자동으로 붙임
      · 이미 start·end 를 직접 준 호출(예: 2019 비교용)은 그대로 둠
@@ -55,7 +86,7 @@ window.JejuAPI = (function () {
         .finally(function () { clearTimeout(timer); })
         .catch(function (err) {
           delete cache[u]; // 실패한 요청은 기억하지 않음 → 다음에 다시 시도
-          throw err;
+          return useExample(u, err);
         });
     }
     return cache[u];
@@ -64,6 +95,7 @@ window.JejuAPI = (function () {
   return {
     base: BASE,
     get: get,
+    isDemo: function () { return demo; },   // 예시값으로 그리는 중인지 (예측 상자의 '예시값' 표시 등)
     // 대시보드 계절 키 → API 계절 이름 (spring → 봄)
     ko: function (key) { return JEJU.seasons[key].ko; }
   };
