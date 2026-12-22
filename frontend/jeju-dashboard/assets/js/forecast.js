@@ -6,7 +6,8 @@
    · 데이터: /api/forecast/visitors (백엔드 routers/forecast.py — 층 구조 · ORM 본보기)
        정확도 = 100 − 최근 12개월을 같은 거리(1·2·3개월 앞)에서 예측해 본 평균 오차(%)
    · 날씨(2026-12-22): 카드 아래 평년 날씨 · 이미 시작된 달의 실제 날씨(기상청 ASOS) · 기상청 3개월 전망 · 날씨 시나리오(d.weather)
-   · 서버가 꺼져 있으면 예측을 지어내지 않고 안내만 보여 줌 (예측값은 data.js 예시로 대신할 수 없는 값) */
+   · 서버가 꺼져 있거나 오류가 나면 api.js 가 api_example.js 의 예시값(저장해 둔 실제 응답)을 돌려줌 → 위에 '예시값' 표시 (2026-12-22 팀 결정)
+     예시값에도 없으면 안내만 보여 줌 */
 (function () {
   var hero = document.querySelector('.hero');
   if (!hero) return;
@@ -35,7 +36,7 @@
   wrap.innerHTML = '<section class="fc-box" role="dialog" aria-modal="true" aria-labelledby="fcTitle"><button type="button" class="fc-x" aria-label="닫기">×</button><div class="fc-body"></div></section>';
   document.body.appendChild(wrap);
   var body = wrap.querySelector('.fc-body');
-  var data = null, loading = null, kind = 0;   // kind: 차트에 그릴 구분 (0 전체 · 1 내국인 · 2 외국인)
+  var data = null, loading = null, kind = 0, demo = false;   // demo: 예시값으로 그리는 중   // kind: 차트에 그릴 구분 (0 전체 · 1 내국인 · 2 외국인)
 
   function open() {
     wrap.hidden = false; btn.setAttribute('aria-expanded', 'true');
@@ -61,7 +62,7 @@
     body.innerHTML = '<h3 id="fcTitle">다음 3개월 입도객 예측</h3><p class="fc-msg"><span class="sd-spin"></span>최근 자료로 예측을 계산하는 중…</p>';
     if (loading) return;
     loading = JejuAPI.get('/api/forecast/visitors', { ahead: 3 }).then(function (d) {
-      data = d; loading = null; if (!wrap.hidden) draw();
+      data = d; demo = !!(JejuAPI.isDemo && JejuAPI.isDemo()); loading = null; if (!wrap.hidden) draw();
     }, function (err) {
       loading = null;
       body.innerHTML = '<h3 id="fcTitle">다음 3개월 입도객 예측</h3><p class="fc-msg"><b>예측을 불러오지 못했습니다.</b> ' +
@@ -187,7 +188,8 @@
       return '<button type="button" data-kind="' + i + '"' + (i === kind ? ' class="on" aria-pressed="true"' : ' aria-pressed="false"') + '>' + esc(it.visitor_type) + '</button>';
     }).join('');
     body.innerHTML =
-      '<small class="fc-kicker">오늘(' + td + ') 기준 · ' + d.base_month.replace('-', '.') + '까지 자료로 계산 · 통계 예측</small>' +
+      (demo ? '<p class="fc-demo"><b>예시값</b>서버에 연결되지 않아 ' + d.today.replace(/-/g, '.') + '에 저장해 둔 예측을 보여 줍니다 · backend 서버를 켜고 새로고침하면 오늘 기준으로 다시 계산돼요</p>' : '') +
+      '<small class="fc-kicker">' + (demo ? '예시값 · ' : '') + '오늘(' + td + ') 기준 · ' + d.base_month.replace('-', '.') + '까지 자료로 계산 · 통계 예측</small>' +
       '<h3 id="fcTitle">다음 3개월 입도객 예측 <span>' + m1.replace('-', '.') + ' – ' + m3.replace('-', '.') + '</span></h3>' +
       pendingLine() +
       '<div class="fc-cards">' + cardIdx().map(card).join('') + '</div>' +
