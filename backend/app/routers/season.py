@@ -10,16 +10,16 @@
   계절마다 날수가 89~92일로 달라서 합계가 아니라 1일 평균으로 비교합니다.
 쏠림 지수(spread): 가장 강한 계절 지수 − 가장 약한 계절 지수.
 
-층 구조 (2026-12-21 김경철 ORM 전환 1단계: 방문객 API, 본보기 routers/forecast.py)
+층 구조 (김경철 ORM 전환 — 1단계 2026-12-21 방문객 API, 2단계 2026-12-22 소비 API, 본보기 routers/forecast.py)
   라우터(여기)  : URL · 입력 검사 · 404/503만          → routers/season.py
-  서비스        : 계절 지수 · 추이 계산                → services/visitor_season_service.py, services/season_calc.py(공통)
-  리포지토리    : DB 읽기 (ORM select)                 → repositories/visitor_season_repository.py
-  모델          : 테이블 = 클래스                       → models/visitor_segment.py, models/month.py, models/visitor.py
+  서비스        : 계절 지수 · 추이 계산                → services/visitor_season_service.py, services/spending_season_service.py,
+                                                          services/season_calc.py(공통)
+  리포지토리    : DB 읽기 (ORM select)                 → repositories/visitor_season_repository.py, repositories/spending_season_repository.py
+  모델          : 테이블 = 클래스                       → models/visitor_segment.py, models/spending.py, models/month.py, models/visitor.py
   스키마        : 응답 모양(Pydantic)                   → schemas/season.py
-- 소비(무엇에 쓰나)·크루즈 API는 아직 psycopg(conn) — 2단계·3단계에서 옮깁니다.
+- 크루즈 API는 아직 psycopg(conn) — 3단계에서 옮깁니다.
 """
 import re
-from collections import defaultdict
 from typing import Annotated, Literal
 
 import psycopg
@@ -32,11 +32,18 @@ from app.common import YEAR_MONTH_PATTERN
 from app.data_range import check_month_range
 from app.database import db_unavailable, get_db
 from app.db import get_conn
+from app.models import BccardIndustrySpendingMonthly as Bccard
+from app.models import DatalabTourSpendingIndustryMonthly as Datalab
+from app.models import IjtoForeignSpendingCountryMonthly as ForeignCard
+from app.repositories import spending_season_repository as spend_repo
 from app.repositories import visitor_season_repository as visitor_repo
-from app.schemas.season import SeasonPoint, SeasonValues, SegmentsResponse, VisitorSeasonPoint
+from app.schemas.season import (
+    AgeSpendResponse, ConsumerResponse, CountrySpendResponse, DecomposeResponse, IndustrySeasonResponse, PerVisitorResponse, SeasonPoint,
+    SegmentsResponse, SpendingSeasonPoint, VisitorSeasonPoint,
+)
+from app.services import spending_season_service as spend_svc
 from app.services import visitor_season_service as visitor_svc
-from app.services.season_calc import COVID, DATA_END, DATA_START, SEASONS, add_yoy, clip, group_by_season_year, in_months, r1, seasonal_index, sv
-from app.services.season_calc import season_of as _season
+from app.services.season_calc import COVID, DATA_END, DATA_START, SEASONS, group_by_season_year, r1
 
 router = APIRouter(tags=["계절 (누가 오나 · 무엇에 쓰나)"])
 
@@ -46,9 +53,6 @@ Db = Annotated[Session, Depends(get_db)]
 # 기본 분석 기간: 코로나 이후 최근 3년 (2023 봄 ~ 2025 겨울)
 DEFAULT_START = "2023-03"
 DEFAULT_END = "2026-02"
-
-TOTAL = "관광총소비"
-MIN_DAILY_KRW = 10_000_000  # 1일 평균 1천만 원 미만 업종은 지수가 크게 흔들림 → reliable=false
 
 SeasonStart = Annotated[
     str,
@@ -69,18 +73,6 @@ def check_season_period(start: str, end: str) -> None:
     """2026-12-21 (최글라라, 팀 규칙): 고른 달 그대로 — 아무 달이나 받되 자료 기간(2020-01 ~ 2026-10) 안만.
     기간에 걸친 계절은 그 안의 달로만 계산 (예: 2024-07 ~ 2024-09 → 여름은 7·8월, 가을은 9월)."""
     check_month_range(start, end)
-
-
-def months_per_season(conn: psycopg.Connection, table: str, start: str, end: str) -> dict[str, int]:
-    """소비 API용 (아직 psycopg). 방문객 API는 visitor_season_repository.months_per_season."""
-    rows = conn.execute(
-        f"""SELECT m.season, count(DISTINCT t.year_month) n
-            FROM {table} t JOIN dim_month m USING (year_month)
-            WHERE t.year_month BETWEEN %s AND %s GROUP BY 1""",
-        (start, end),
-    ).fetchall()
-    got = {r["season"]: r["n"] for r in rows}
-    return {s: got.get(s, 0) for s in SEASONS}
 
 
 # ---------------------------------------------------------------------------
@@ -134,41 +126,9 @@ def visitor_season_trend(db: Db, start: AnyStart = None, end: AnyEnd = None):
     return visitor_svc.trend(rows, start, end)
 
 # ---------------------------------------------------------------------------
-# 무엇에 쓰나: 업종별 계절 지수
+# 무엇에 쓰나: 업종별 계절 지수 (ORM, 2026-12-22 2단계)
 # ---------------------------------------------------------------------------
 VisitorType = Annotated[Literal["내국인", "외국인"], Query(description="내국인 / 외국인")]
-
-
-class IndustrySeasonItem(BaseModel):
-    industry_large: str
-    industry_mid: str | None
-    index: SeasonValues
-    daily_avg_krw: SeasonValues
-    avg_daily_krw: int
-    spread: float | None
-    peak_season: str | None
-    low_season: str | None
-    reliable: bool
-
-
-class IndustrySeasonResponse(BaseModel):
-    visitor_type: str
-    by: str
-    start: str
-    end: str
-    months_per_season: dict[str, int]
-    total: IndustrySeasonItem
-    items: list[IndustrySeasonItem]
-
-
-def industry_item(large: str, mid: str | None, st: dict) -> IndustrySeasonItem:
-    base = st["base"] or 0
-    return IndustrySeasonItem(
-        industry_large=large, industry_mid=mid,
-        index=sv(st["index"]), daily_avg_krw=sv(st["daily"]), avg_daily_krw=round(base),
-        spread=r1(st["spread"]), peak_season=st["peak"], low_season=st["low"],
-        reliable=base >= MIN_DAILY_KRW,
-    )
 
 
 @router.get(
@@ -181,7 +141,7 @@ def industry_item(large: str, mid: str | None, st: dict) -> IndustrySeasonItem:
     ),
 )
 def spending_season(
-    conn: Conn,
+    db: Db,
     visitor_type: VisitorType = "내국인",
     by: Annotated[Literal["large", "mid"], Query(description="large 대분류 7개 / mid 중분류 22개")] = "large",
     industry_large: Annotated[str | None, Query(description="by=mid 일 때 이 대분류만 (예: 여가서비스업)")] = None,
@@ -189,54 +149,16 @@ def spending_season(
     end: SeasonEnd = DEFAULT_END,
 ):
     check_season_period(start, end)
-    rows = conn.execute(
-        """SELECT industry_large AS l, industry_mid AS mid, t.year_month, m.month, m.days_in_month,
-                  spending_krw::float AS v
-           FROM datalab_tour_spending_industry_monthly t JOIN dim_month m USING (year_month)
-           WHERE t.year_month BETWEEN %s AND %s AND visitor_type = %s""",
-        (start, end, visitor_type),
-    ).fetchall()
-    if not rows:
-        raise HTTPException(404, f"{start}~{end} 기간에 데이터가 없습니다.")
-    if industry_large and industry_large not in {r["l"] for r in rows}:
-        raise HTTPException(404, f"대분류 '{industry_large}' 이(가) 없습니다.")
-    total_rows = [dict(r, k=TOTAL) for r in rows if r["l"] == "전체"]
-    body = [r for r in rows if r["l"] != "전체" and (not industry_large or r["l"] == industry_large)]
-    if by == "large":
-        agg: dict[tuple, dict] = {}
-        for r in body:
-            a = agg.setdefault((r["l"], r["year_month"]), dict(r, k=r["l"], v=0.0))
-            a["v"] += r["v"]
-        stats = seasonal_index(list(agg.values()))
-        items = [industry_item(k, None, st) for k, st in stats.items()]
-    else:
-        names = {r["mid"]: r["l"] for r in body}
-        stats = seasonal_index([dict(r, k=r["mid"]) for r in body])
-        items = [industry_item(names[k], k, st) for k, st in stats.items()]
-    items.sort(key=lambda i: (not i.reliable, -(i.spread or 0)))
-    return IndustrySeasonResponse(
-        visitor_type=visitor_type, by=by, start=start, end=end,
-        months_per_season=months_per_season(conn, "datalab_tour_spending_industry_monthly", start, end),
-        total=industry_item("전체", TOTAL, seasonal_index(total_rows)[TOTAL]),
-        items=items,
-    )
-
-
-class ConsumerItem(BaseModel):
-    consumer_type: str
-    index: SeasonValues
-    daily_avg_krw: SeasonValues
-    spread: float | None
-    peak_season: str | None
-    low_season: str | None
-
-
-class ConsumerResponse(BaseModel):
-    industry_name: str | None
-    start: str
-    end: str
-    months_per_season: dict[str, int]
-    items: list[ConsumerItem]
+    try:
+        rows = spend_repo.industry_rows(db, visitor_type, start, end)
+        if not rows:
+            raise HTTPException(404, f"{start}~{end} 기간에 데이터가 없습니다.")
+        if industry_large and industry_large not in {r["l"] for r in rows}:
+            raise HTTPException(404, f"대분류 '{industry_large}' 이(가) 없습니다.")
+        months = spend_repo.months_per_season(db, Datalab, start, end)
+    except OperationalError as e:
+        raise db_unavailable(e) from e
+    return spend_svc.industry_season(visitor_type, by, industry_large, start, end, rows, months)
 
 
 @router.get(
@@ -249,7 +171,7 @@ class ConsumerResponse(BaseModel):
     ),
 )
 def spending_season_consumer(
-    conn: Conn,
+    db: Db,
     industry_name: Annotated[
         str | None, Query(description="음식점업 / 소매업 / 숙박업 / 예술스포츠여가업 / 기타서비스업 (비우면 합계)")
     ] = None,
@@ -257,44 +179,14 @@ def spending_season_consumer(
     end: SeasonEnd = DEFAULT_END,
 ):
     check_season_period(start, end)
-    rows = conn.execute(
-        """SELECT consumer_type AS k, t.year_month, m.month, m.days_in_month, sum(spending_krw)::float AS v
-           FROM bccard_industry_spending_monthly t JOIN dim_month m USING (year_month)
-           WHERE t.year_month BETWEEN %(s)s AND %(e)s
-             AND (%(ind)s::text IS NULL OR industry_name = %(ind)s)
-           GROUP BY 1, 2, 3, 4""",
-        {"s": start, "e": end, "ind": industry_name},
-    ).fetchall()
-    if not rows:
-        raise HTTPException(404, f"{start}~{end} 기간에 데이터가 없습니다 (업종: {industry_name or '전체'}).")
-    stats = seasonal_index(rows)
-    items = [
-        ConsumerItem(consumer_type=k, index=sv(st["index"]), daily_avg_krw=sv(st["daily"]),
-                     spread=r1(st["spread"]), peak_season=st["peak"], low_season=st["low"])
-        for k, st in stats.items()
-    ]
-    items.sort(key=lambda i: -(i.spread or 0))
-    return ConsumerResponse(
-        industry_name=industry_name, start=start, end=end,
-        months_per_season=months_per_season(conn, "bccard_industry_spending_monthly", start, end), items=items,
-    )
-
-
-class CountrySpendItem(BaseModel):
-    country: str
-    spending_krw: SeasonValues
-    daily_avg_krw: SeasonValues
-    share_pct: SeasonValues
-    per_use_krw: SeasonValues
-    industry_share_pct: dict[str, SeasonValues]
-
-
-class CountrySpendResponse(BaseModel):
-    start: str
-    end: str
-    industries: list[str]
-    months_per_season: dict[str, int]
-    items: list[CountrySpendItem]
+    try:
+        rows = spend_repo.consumer_rows(db, industry_name, start, end)
+        if not rows:
+            raise HTTPException(404, f"{start}~{end} 기간에 데이터가 없습니다 (업종: {industry_name or '전체'}).")
+        months = spend_repo.months_per_season(db, Bccard, start, end)
+    except OperationalError as e:
+        raise db_unavailable(e) from e
+    return spend_svc.consumer(industry_name, start, end, rows, months)
 
 
 @router.get(
@@ -308,64 +200,38 @@ class CountrySpendResponse(BaseModel):
         "국가는 국적이 아니라 카드 발급 국가이고 간편결제(알리페이 등)는 빠져 있어, 입도객으로 나눈 1인당 소비로 쓰지 않습니다."
     ),
 )
-def spending_season_country(conn: Conn, start: SeasonStart = DEFAULT_START, end: SeasonEnd = DEFAULT_END):
+def spending_season_country(db: Db, start: SeasonStart = DEFAULT_START, end: SeasonEnd = DEFAULT_END):
     check_season_period(start, end)
-    rows = conn.execute(
-        """SELECT CASE WHEN country = '기타' THEN '그 외 나라' ELSE country END AS c, industry AS ind, m.season,
-                  sum(spending_krw)::float AS v, sum(use_count)::float AS n
-           FROM ijto_foreign_spending_country_monthly t JOIN dim_month m USING (year_month)
-           WHERE t.year_month BETWEEN %s AND %s
-           GROUP BY 1, 2, 3""",
-        (start, end),
-    ).fetchall()
+    try:
+        rows = spend_repo.country_rows(db, start, end)
+        if not rows:
+            raise HTTPException(404, f"{start}~{end} 기간에 외국인 카드 소비 데이터가 없습니다 (2020년부터).")
+        months = spend_repo.months_per_season(db, ForeignCard, start, end)
+        days = spend_repo.country_days(db, start, end)
+    except OperationalError as e:
+        raise db_unavailable(e) from e
+    return spend_svc.country(start, end, rows, months, days)
+
+
+@router.get(
+    "/api/spending/season/age",
+    response_model=AgeSpendResponse,
+    summary="연령별 관광 소비 비중 (계절별, 데이터랩 읍면동 구성비)",
+    description=(
+        "계절마다 관광 소비 중 연령대(20대 이하·30대·40대·50대·60대 이상) 몫(%)과 자료 있는 계절 평균보다 몇 %p 많고 적은지. "
+        "읍면동마다 받은 비율을 그 달 내국인 관광객 카드 매출로 가중해 제주 전체로 합칩니다. "
+        "내국인 카드 결제 기준(외국인은 연령 정보 없음)이고 현지인(도민) 관광소비가 약 5% 섞여 있습니다. 금액이 아닌 비율입니다."
+    ),
+)
+def spending_season_age(db: Db, start: SeasonStart = DEFAULT_START, end: SeasonEnd = DEFAULT_END):
+    check_season_period(start, end)
+    try:
+        rows = spend_repo.age_spending_rows(db, start, end)
+    except OperationalError as e:
+        raise db_unavailable(e) from e
     if not rows:
-        raise HTTPException(404, f"{start}~{end} 기간에 외국인 카드 소비 데이터가 없습니다 (2020년부터).")
-    mps = months_per_season(conn, "ijto_foreign_spending_country_monthly", start, end)
-    days = {r["season"]: r["d"] for r in conn.execute(
-        """SELECT m.season, sum(m.days_in_month) d FROM dim_month m
-           WHERE m.year_month BETWEEN %s AND %s
-             AND m.year_month IN (SELECT DISTINCT year_month FROM ijto_foreign_spending_country_monthly)
-           GROUP BY 1""",
-        (start, end),
-    ).fetchall()}
-    inds = sorted({r["ind"] for r in rows})
-    agg: dict[str, dict] = defaultdict(lambda: {"v": defaultdict(float), "n": defaultdict(float), "i": defaultdict(lambda: defaultdict(float))})
-    tot: dict[str, float] = defaultdict(float)
-    for r in rows:
-        a = agg[r["c"]]
-        a["v"][r["season"]] += r["v"]; a["n"][r["season"]] += r["n"]; a["i"][r["season"]][r["ind"]] += r["v"]  # noqa: E702
-        tot[r["season"]] += r["v"]
-    items = []
-    for c, a in agg.items():
-        v = a["v"]
-        items.append(CountrySpendItem(
-            country=c,
-            spending_krw=SeasonValues(**{s: round(v[s]) if s in v else None for s in SEASONS}),
-            daily_avg_krw=SeasonValues(**{s: round(v[s] / days[s]) if s in v and days.get(s) else None for s in SEASONS}),
-            share_pct=sv({s: 100 * v[s] / tot[s] if s in v and tot[s] else None for s in SEASONS}),
-            per_use_krw=SeasonValues(**{s: round(v[s] / a["n"][s]) if a["n"].get(s) else None for s in SEASONS}),
-            industry_share_pct={i: sv({s: 100 * a["i"][s][i] / v[s] if v.get(s) else None for s in SEASONS}) for i in inds},
-        ))
-    items.sort(key=lambda i: -sum(getattr(i.spending_krw, s) or 0 for s in SEASONS))
-    return CountrySpendResponse(start=start, end=end, industries=inds, months_per_season=mps, items=items)
-
-
-class PerVisitorSeason(BaseModel):
-    season: str
-    domestic_krw: int
-    foreign_krw: int
-
-
-class PerVisitorPoint(SeasonPoint):
-    domestic_krw: int | None
-    foreign_krw: int | None
-
-
-class PerVisitorResponse(BaseModel):
-    start: str
-    end: str
-    seasons: list[PerVisitorSeason]
-    trend: list[PerVisitorPoint]
+        raise HTTPException(404, f"{start}~{end} 기간에 연령별 관광 소비 데이터가 없습니다.")
+    return spend_svc.age_spending(start, end, rows)
 
 
 @router.get(
@@ -377,47 +243,15 @@ class PerVisitorResponse(BaseModel):
         "현금·해외 카드 일부는 빠진 카드 소비 기준이라 실제 1인당 지출보다 작습니다 (계절 간 비교용)."
     ),
 )
-def spending_per_visitor(conn: Conn, start: SeasonStart = DEFAULT_START, end: SeasonEnd = DEFAULT_END):
+def spending_per_visitor(db: Db, start: SeasonStart = DEFAULT_START, end: SeasonEnd = DEFAULT_END):
     check_season_period(start, end)
-    rows = conn.execute(
-        """SELECT v.year_month, m.year, m.month, m.days_in_month,
-                  v.domestic_visitors::float AS dv, v.foreign_visitors::float AS fv,
-                  sum(s.spending_krw) FILTER (WHERE s.visitor_type = '내국인')::float AS ds,
-                  sum(s.spending_krw) FILTER (WHERE s.visitor_type = '외국인')::float AS fs
-           FROM visitor_island_monthly v
-           JOIN dim_month m USING (year_month)
-           JOIN datalab_tour_spending_industry_monthly s
-             ON s.year_month = v.year_month AND s.industry_large = '전체'
-           WHERE v.year_month BETWEEN %s AND %s
-           GROUP BY 1, 2, 3, 4, 5, 6 ORDER BY 1""",
-        (start, end),
-    ).fetchall()
+    try:
+        rows = spend_repo.visitor_spending_monthly(db, start, end)
+    except OperationalError as e:
+        raise db_unavailable(e) from e
     if not rows:
         raise HTTPException(404, f"{start}~{end} 기간에 데이터가 없습니다.")
-    pooled = {s: [0.0, 0.0, 0.0, 0.0] for s in SEASONS}
-    for r in rows:
-        p = pooled[_season(r["month"])]
-        p[0] += r["ds"] or 0; p[1] += r["dv"] or 0; p[2] += r["fs"] or 0; p[3] += r["fv"] or 0  # noqa: E702
-    seasons = [
-        PerVisitorSeason(season=s, domestic_krw=round(p[0] / p[1]) if p[1] else 0,
-                         foreign_krw=round(p[2] / p[3]) if p[3] else 0)
-        for s, p in pooled.items()
-    ]
-    trend = []
-    for p in group_by_season_year(rows, ["ds", "dv", "fs", "fv"]):
-        trend.append(PerVisitorPoint(
-            **{k: p[k] for k in ("season_year", "season", "start_month", "end_month", "months", "is_complete")},
-            domestic_krw=round(p["ds"] / p["dv"]) if p["dv"] else None,
-            foreign_krw=round(p["fs"] / p["fv"]) if p["fv"] else None,
-        ))
-    return PerVisitorResponse(start=start, end=end, seasons=seasons, trend=trend)
-
-
-class SpendingSeasonPoint(SeasonPoint):
-    spending_krw: int
-    daily_avg_krw: int
-    share_pct: float | None
-    yoy_pct: float | None
+    return spend_svc.per_visitor(start, end, rows)
 
 
 @router.get(
@@ -431,95 +265,25 @@ class SpendingSeasonPoint(SeasonPoint):
     ),
 )
 def spending_season_trend(
-    conn: Conn,
+    db: Db,
     visitor_type: Annotated[Literal["내국인", "외국인", "전체"], Query(description="내국인 / 외국인 / 전체(합)")] = "전체",
     industry_large: Annotated[str | None, Query(description="대분류 (비우면 관광총소비)")] = None,
     industry_mid: Annotated[str | None, Query(description="중분류 (예: 골프장). 주면 대분류보다 우선")] = None,
     start: AnyStart = None,
     end: AnyEnd = None,
 ):
-    if industry_mid:
-        cond, arg = "industry_mid = %(x)s", industry_mid
-    elif industry_large:
-        cond, arg = "industry_large = %(x)s", industry_large
-    else:
-        cond, arg = "industry_large = '전체'", None
-    rows = conn.execute(
-        f"""SELECT t.year_month, m.year, m.month, m.days_in_month, sum(spending_krw)::float AS v
-            FROM datalab_tour_spending_industry_monthly t JOIN dim_month m USING (year_month)
-            WHERE {cond}
-              AND (%(vt)s = '전체' OR visitor_type = %(vt)s)
-              AND t.year_month BETWEEN %(a)s AND %(b)s
-            GROUP BY 1, 2, 3, 4 ORDER BY 1""",
-        {"x": arg, "vt": visitor_type, "a": DATA_START, "b": DATA_END},
-    ).fetchall()
+    try:
+        rows = spend_repo.industry_monthly(db, visitor_type, industry_large, industry_mid)
+    except OperationalError as e:
+        raise db_unavailable(e) from e
     if not rows:
         raise HTTPException(404, f"업종 '{industry_mid or industry_large}' 데이터가 없습니다.")
-    pts = group_by_season_year(in_months(rows, start, end), ["v"])   # 고른 기간 안 달만
-    by_year: dict[int, list[dict]] = defaultdict(list)
-    for p in pts:
-        p["spending_krw"] = round(p["v"])
-        p["daily_avg_krw"] = round(p["v"] / p["days"])
-        by_year[p["season_year"]].append(p)
-    for ps in by_year.values():
-        full = len(ps) == 4 and all(p["is_complete"] for p in ps)
-        tot = sum(p["v"] for p in ps)
-        for p in ps:
-            p["share_pct"] = r1(100 * p["v"] / tot) if full and tot else None
-    add_yoy(pts, "daily_avg_krw", "yoy_pct")
-    return clip(pts, start, end)
+    return spend_svc.trend(rows, start, end)
 
 
 # ---------------------------------------------------------------------------
 # 데이터를 엮은 분석: 소비 변화 분해, 크루즈
 # ---------------------------------------------------------------------------
-class DecomposeItem(BaseModel):
-    season: str
-    visitor_type: str
-    base_range: str
-    target_range: str
-    spending_change_pct: float
-    visitors_change_pct: float
-    per_capita_change_pct: float
-    price_change_pct: float | None
-    real_per_capita_change_pct: float | None
-    real_spending_change_pct: float | None
-    base_per_capita_krw: int
-    target_per_capita_krw: int
-
-
-class DecomposeResponse(BaseModel):
-    base_year: int
-    target_year: int
-    price_note: str
-    items: list[DecomposeItem]
-
-
-def _season_year_totals(conn: psycopg.Connection) -> dict[tuple[int, str], dict]:
-    rows = conn.execute(
-        """SELECT v.year_month, m.year, m.month, m.days_in_month,
-                  v.domestic_visitors::float AS dv, v.foreign_visitors::float AS fv,
-                  sum(s.spending_krw) FILTER (WHERE s.visitor_type = '내국인')::float AS ds,
-                  sum(s.spending_krw) FILTER (WHERE s.visitor_type = '외국인')::float AS fs,
-                  (SELECT avg(price_krw) FROM ijto_dining_price_monthly d WHERE d.year_month = v.year_month)::float AS price,
-                  (SELECT count(*) FROM ijto_dining_price_monthly d WHERE d.year_month = v.year_month) AS price_n
-           FROM visitor_island_monthly v
-           JOIN dim_month m USING (year_month)
-           JOIN datalab_tour_spending_industry_monthly s ON s.year_month = v.year_month AND s.industry_large = '전체'
-           WHERE v.year_month BETWEEN %s AND %s
-           GROUP BY 1, 2, 3, 4, 5, 6 ORDER BY 1""",
-        (DATA_START, DATA_END),
-    ).fetchall()
-    for r in rows:
-        r["price_months"] = 1 if r["price_n"] else 0
-        r["price"] = r["price"] or 0.0
-    return {(p["season_year"], p["season"]): p for p in group_by_season_year(rows, ["dv", "fv", "ds", "fs", "price", "price_months"])}
-
-
-def pct(a: float, b: float) -> float:
-    return round(100 * (b / a - 1), 1)
-
-
 @router.get(
     "/api/spending/season/decompose",
     response_model=DecomposeResponse,
@@ -532,36 +296,20 @@ def pct(a: float, b: float) -> float:
     ),
 )
 def spending_decompose(
-    conn: Conn,
+    db: Db,
     base_year: Annotated[int, Query(ge=2020, le=2026, description="기준 계절연도 (기간 안 처음 해, 자료 2020~)")] = 2023,
     target_year: Annotated[int, Query(ge=2020, le=2026, description="비교 계절연도 (기본 2025 = 2025.03~2026.02)")] = 2025,
 ):
     if base_year >= target_year:
         raise HTTPException(422, "base_year 는 target_year 보다 앞서야 합니다.")
-    t = _season_year_totals(conn)
-    items = []
-    for s in SEASONS:
-        a, b = t.get((base_year, s)), t.get((target_year, s))
-        if not a or not b or not a["is_complete"] or not b["is_complete"]:
-            continue
-        price_ok = a["price_months"] == 3 and b["price_months"] == 3
-        price_chg = pct(a["price"], b["price"]) if price_ok else None
-        for vt, v, sp in (("내국인", "dv", "ds"), ("외국인", "fv", "fs")):
-            pa, pb = a[sp] / a[v], b[sp] / b[v]
-            items.append(DecomposeItem(
-                season=s, visitor_type=vt,
-                base_range=f"{a['start_month']}~{a['end_month']}", target_range=f"{b['start_month']}~{b['end_month']}",
-                spending_change_pct=pct(a[sp], b[sp]), visitors_change_pct=pct(a[v], b[v]),
-                per_capita_change_pct=pct(pa, pb), price_change_pct=price_chg,
-                real_per_capita_change_pct=pct(pa, pb / (b["price"] / a["price"])) if price_ok else None,
-                real_spending_change_pct=pct(a[sp], b[sp] / (b["price"] / a["price"])) if price_ok else None,
-                base_per_capita_krw=round(pa), target_per_capita_krw=round(pb),
-            ))
-    if not items:
+    try:
+        rows = spend_repo.visitor_spending_monthly(db, DATA_START, DATA_END, with_price=True)
+    except OperationalError as e:
+        raise db_unavailable(e) from e
+    out = spend_svc.decompose(base_year, target_year, rows)
+    if not out.items:
         raise HTTPException(404, f"{base_year}·{target_year} 계절연도에 네 계절이 다 찬 데이터가 없습니다.")
-    return DecomposeResponse(base_year=base_year, target_year=target_year,
-                             price_note="제주 외식 메뉴 8개 평균 가격 기준 (전체 물가 근사치)", items=items)
-
+    return out
 
 CRUISE_START = "2024-01"  # 크루즈 국가별 승객은 2024-01 부터 값이 있음 (그 전은 0으로 적재돼 있어 제외)
 
@@ -874,24 +622,31 @@ def _month_facts(db: Session, start: str = DEFAULT_START, end: str = DEFAULT_END
 
 
 def _who_facts(db: Session, s: str, start: str = DEFAULT_START, end: str = DEFAULT_END) -> tuple[list[str], dict]:
-    """누게 오맨 화면과 같은 기준의 숫자: 기간 처음 → 끝 대비 · 월별 추이 · 집단 비중 % · 국적 처음 → 끝 · 출발 권역 비중."""
+    """누게 오맨 화면과 같은 기준의 숫자: 기간 처음 → 끝 대비 · 월별 추이 · 집단 비중 % · 국적 비중(기간 평균, 괄호 = 처음 → 끝) · 출발 권역 비중."""
     # 화면과 같게 고른 기간(start~end, 기본 최근 3년) 안에서 가장 최근 완료 계절
     trend = [p for p in _plain(visitor_season_trend(db, start, end)) if p["is_complete"]]
     lp, prev, mode = _pair(trend, s, start, end)   # 화면과 같은 비교 짝: 기간 처음 → 끝 (하나뿐이면 비교 없음)
     cl = _cmp_lab(prev, mode, s, lp)
     facts = [f"선택 계절: {s} (계절연도, 겨울 = 12월 + 다음 해 1·2월)"]
     data: dict = {"latest": lp, "segments": {}, "compare": _cmp_meta(lp, prev, cl)}
-    # ① 어디서 오나: 외국인 국적 — 화면과 같게 기간 마지막 계절 vs 비교 기준 계절
-    cy = lp["season_year"] if lp else None
-    c0 = {i["name"]: i for i in _plain(visitor_segments(db, "country", prev["start_month"], prev["end_month"]))["items"]} if prev else {}
-    c1 = sorted(_plain(visitor_segments(db, "country", lp["start_month"], lp["end_month"]))["items"], key=lambda i: -(i["share_pct"][s] or 0)) if lp else []
+    # ① 어디서 오나: 외국인 국적 — 화면 지도와 같게 고른 기간 전체의 이 계절 비중 + 괄호 = 기간 처음 → 끝 계절 변화 (2026-12-22)
+    seg = lambda a, b: {i["name"]: i for i in _plain(visitor_segments(db, "country", a, b))["items"] if i["share_pct"][s] is not None}
+    try:
+        cp = seg(start, end)
+    except HTTPException:
+        cp = {}
+    c0 = seg(prev["start_month"], prev["end_month"]) if prev and lp else {}
+    c1 = seg(lp["start_month"], lp["end_month"]) if prev and lp else {}
+    real = sorted((i for n, i in cp.items() if not n.startswith("기타")), key=lambda i: -i["share_pct"][s])   # 실제 나라만 (기타는 '그 외 나라')
     cf = []
-    for i in [i for i in c1 if not i["name"].startswith("기타")][:5]:  # 화면처럼 실제 나라만 (기타는 '그 외 나라')
-        b = c0.get(i["name"])
-        chg = f"({prev['season_year']} {b['share_pct'][s]}%, {i['share_pct'][s] - b['share_pct'][s]:+.1f}%p)" if b and b["share_pct"][s] is not None else ""
+    for i in real[:5]:
+        a, b = c0.get(i["name"]), c1.get(i["name"])
+        chg = f"({prev['season_year']} {a['share_pct'][s]}% → {lp['season_year']} {b['share_pct'][s]}%, {b['share_pct'][s] - a['share_pct'][s]:+.1f}%p)" if a and b else ""
         cf.append(f"{i['name']} {i['share_pct'][s]}%{chg}")
-    facts.append(f"① {s} 외국인 국적 비중({cy} {s}, 큰 순" + (f", 괄호 = 비교 기준 {cl}" if prev else "") + "): " + ", ".join(cf))
-    data["country"] = [{"name": i["name"], "share": i["share_pct"][s]} for i in c1]
+    head = f"① {s} 외국인 국적 비중({_plab(start, end)} {s} 평균, 큰 순" + (f", 괄호 = {prev['season_year']} {s} → {lp['season_year']} {s} 변화" if c0 and c1 else "") + "): "
+    facts.append(head + (", ".join(cf) or "해당 기간의 데이터는 없습니다"))
+    rest = sum(i["share_pct"][s] for n, i in cp.items() if n.startswith("기타")) + sum(i["share_pct"][s] for i in real[7:])
+    data["country"] = [{"name": i["name"], "share": i["share_pct"][s]} for i in real[:7]] + ([{"name": "그 외 나라", "share": round(rest, 1)}] if cp else [])
     # ① 내국인 출발 권역: 통신 기반 방문 건수라 비중만
     org = sorted(_plain(visitor_segments(db, "origin", start, end))["items"], key=lambda i: -(i["share_pct"][s] or 0))
     facts.append(
@@ -927,17 +682,9 @@ def _who_facts(db: Session, s: str, start: str = DEFAULT_START, end: str = DEFAU
     return facts, data
 
 
-def _spend_month_facts(conn: psycopg.Connection, start: str = DEFAULT_START, end: str = DEFAULT_END) -> list[str]:
+def _spend_month_facts(db: Session, start: str = DEFAULT_START, end: str = DEFAULT_END) -> list[str]:
     """화면 선그래프(고른 기간의 월별 내국인·외국인 관광 소비)를 말로 옮긴 사실 문장. 기본 = 최근 3년."""
-    rows = conn.execute(
-        """SELECT year_month,
-                  sum(spending_krw) FILTER (WHERE visitor_type = '내국인')::float AS dom,
-                  sum(spending_krw) FILTER (WHERE visitor_type = '외국인')::float AS fo
-           FROM datalab_tour_spending_industry_monthly
-           WHERE industry_large = '전체' AND year_month BETWEEN %(s)s AND %(e)s
-           GROUP BY 1 ORDER BY 1""",
-        {"s": start, "e": end},
-    ).fetchall()
+    rows = spend_repo.total_monthly_between(db, start, end)
     if not rows:
         return []
     eok = lambda v: f"{v / 1e8:,.0f}억"  # noqa: E731
@@ -959,10 +706,10 @@ def _spend_month_facts(conn: psycopg.Connection, start: str = DEFAULT_START, end
     return out
 
 
-def _what_facts(conn: psycopg.Connection, s: str, start: str = DEFAULT_START, end: str = DEFAULT_END) -> tuple[list[str], dict]:
+def _what_facts(db: Session, s: str, start: str = DEFAULT_START, end: str = DEFAULT_END) -> tuple[list[str], dict]:
     """뭐에 쓰젠 화면과 같은 기준의 숫자: 전년 같은 계절 대비 · 월별 추이 · 업종 비중 % · 나라별 외국인 소비 · 소비 변화 분해."""
     # 화면과 같게 고른 기간(start~end, 기본 최근 3년) 안에서 가장 최근 완료 계절
-    tr = [p for p in _plain(spending_season_trend(conn, "전체", None, None, start, end)) if p["is_complete"]]
+    tr = [p for p in _plain(spending_season_trend(db, "전체", None, None, start, end)) if p["is_complete"]]
     lp, prev, mode = _pair(tr, s, start, end)   # 화면과 같은 비교 짝: 기간 처음 → 끝 (하나뿐이면 비교 없음)
     cl = _cmp_lab(prev, mode, s, lp)
     facts = [f"선택 계절: {s} (계절연도, 겨울 = 12월 + 다음 해 1·2월), 금액은 카드 결제 명목값"]
@@ -974,22 +721,22 @@ def _what_facts(conn: psycopg.Connection, s: str, start: str = DEFAULT_START, en
             f"① 기간 마지막 {s}({lp['start_month']}~{lp['end_month']}) 하루 평균 관광 소비 {lp['daily_avg_krw'] / 1e8:.1f}억 원"
             + (f", {cl} 대비 {100 * (lp['daily_avg_krw'] / prev['daily_avg_krw'] - 1):+.1f}%{_cagr(prev['daily_avg_krw'], lp['daily_avg_krw'], n)}" if prev and prev["daily_avg_krw"] else "")
         )
-    facts += ["① " + f for f in _spend_month_facts(conn, start, end)]
+    facts += ["① " + f for f in _spend_month_facts(db, start, end)]
     # ② 어디에 쓰나: 업종별 비중 % (기간 합계, 내국인·외국인)
     for vt in ["내국인", "외국인"]:
-        items = _plain(spending_season(conn, vt, "large", None, start, end))["items"]
+        items = _plain(spending_season(db, vt, "large", None, start, end))["items"]
         tot = sum(i["daily_avg_krw"].get(s) or 0 for i in items) or 1
         rows = sorted(((i["industry_large"], 100 * (i["daily_avg_krw"].get(s) or 0) / tot) for i in items), key=lambda x: -x[1])
         facts.append(f"② {vt} 업종별 {s} 소비 비중({_plab(start, end)}, 큰 순): " + ", ".join(f"{n} {v:.1f}%" for n, v in rows))
         data["industries"][vt] = [{"industry": n, "share": round(v, 1)} for n, v in rows]
         # 중분류 상위 5개 (면세점·골프장·렌터카 등) — 업종 전체 소비 중 비중
-        mids = _plain(spending_season(conn, vt, "mid", None, start, end))["items"]
+        mids = _plain(spending_season(db, vt, "mid", None, start, end))["items"]
         mt = sum(i["daily_avg_krw"].get(s) or 0 for i in mids) or 1
         mr = sorted(mids, key=lambda i: -(i["daily_avg_krw"].get(s) or 0))[:5]
         facts.append(f"② {vt} 업종 중분류 {s} 상위 5개(관광 소비 중 비중): " + ", ".join(f"{i['industry_mid']} {100 * (i['daily_avg_krw'][s] or 0) / mt:.1f}%" for i in mr))
     # ② 외국인 카드 소비: 카드 발급 국가별 비중·결제 1건 평균 — 화면과 같게 고른 기간의 이 계절 평균(기간 합계 기준)
     try:
-        cn = _plain(spending_season_country(conn, start, end))["items"]
+        cn = _plain(spending_season_country(db, start, end))["items"]
     except HTTPException:
         cn = []
     top = sorted((i for i in cn if i["share_pct"][s] is not None and i["country"] != "그 외 나라"), key=lambda i: -i["share_pct"][s])[:6]
@@ -1003,7 +750,7 @@ def _what_facts(conn: psycopg.Connection, s: str, start: str = DEFAULT_START, en
     ds = []
     if lp and prev:
         try:
-            ds = [i for i in _plain(spending_decompose(conn, prev["season_year"], lp["season_year"]))["items"] if i["season"] == s]
+            ds = [i for i in _plain(spending_decompose(db, prev["season_year"], lp["season_year"]))["items"] if i["season"] == s]
         except HTTPException:
             ds = []
     for i in ds:
@@ -1026,7 +773,6 @@ def _what_facts(conn: psycopg.Connection, s: str, start: str = DEFAULT_START, en
     ),
 )
 def season_insight(
-    conn: Conn,
     db: Db,
     tab: Annotated[Literal["who", "what"], Query(description="who 누가 오나 / what 무엇에 쓰나")] = "who",
     season: Annotated[Literal["봄", "여름", "가을", "겨울"], Query(description="계절")] = "겨울",
@@ -1039,7 +785,7 @@ def season_insight(
     from app.routers.insights import answer
 
     check_season_period(start, end)
-    facts, data = _who_facts(db, season, start, end) if tab == "who" else _what_facts(conn, season, start, end)
+    facts, data = _who_facts(db, season, start, end) if tab == "who" else _what_facts(db, season, start, end)
     if not data.get("latest"):
         raise HTTPException(404, "해당 기간의 데이터는 없습니다.")
     q = (question or "").strip()

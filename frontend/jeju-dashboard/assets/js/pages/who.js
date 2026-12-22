@@ -42,13 +42,15 @@
       kos.forEach(function (x) {
         countryCalls.push(seg('country', [x.sp.base.start_month, x.sp.base.end_month]), seg('country', [x.sp.now.start_month, x.sp.now.end_month]));
       });
+      // 2026-12-22: 지도 국적 비중 = 고른 기간 전체(출발 권역과 같은 기준) · 처음 → 끝 계절 짝은 변화(작은 숫자)·'가장 늘어난 국적'용
+      var countryAll = seg('country', [R.start, R.end]).catch(function () { return null; });
       return Promise.all([
         seg('purpose'), seg('travel_type'), seg('age'), seg('origin'),
         JejuAPI.get('/api/visitors/monthly', { start: firstMonth, end: lastMonth })
-      ].concat(countryCalls)).then(function (r) {
+      ].concat(countryCalls, [countryAll])).then(function (r) {
         var country = {};
         kos.forEach(function (x, k) { country[x.ko] = { year: x.sp.now.season_year, y0: x.sp.base.season_year, base: r[5 + k * 2], now: r[6 + k * 2] }; });
-        return { trend: trend, seg: { purpose: r[0], travel_type: r[1], age: r[2] }, origin: r[3], monthly: r[4], country: country };
+        return { trend: trend, seg: { purpose: r[0], travel_type: r[1], age: r[2] }, origin: r[3], monthly: r[4], country: country, countryAll: r[r.length - 1] };
       });
     });
   }
@@ -59,16 +61,20 @@
 
   var pp = function (n) { return (n > 0 ? '+' : '') + P.f1(n) + '%p'; };
 
-  // 국적: 기타(아시아)·기타(서구등)는 '그 외 나라'로 합침 · a = 비교 기준 계절(기간 처음), b = 마지막 계절
+  // 국적: 기타(아시아)·기타(서구등)는 '그 외 나라'로 합침
+  //   p = 고른 기간 전체의 이 계절 비중 (지도·표) · a = 비교 기준 계절(기간 처음), b = 마지막 계절 (짝이 있을 때만, 변화 표시용)
   function countries(d, ko) {
-    var by = {}, c = d.country[ko]; if (!c) return [];
-    [['a', c.base], ['b', c.now]].forEach(function (x) {
+    var by = {}, c = d.country[ko], src = [];
+    if (d.countryAll) src.push(['p', d.countryAll]);
+    if (c) src.push(['a', c.base], ['b', c.now]);
+    src.forEach(function (x) {
       x[1].items.forEach(function (i) {
-        var n = i.name.indexOf('기타') === 0 ? '그 외 나라' : i.name, r = by[n] = by[n] || { name: n, a: 0, b: 0, da: 0, db: 0 };
+        var n = i.name.indexOf('기타') === 0 ? '그 외 나라' : i.name, r = by[n] = by[n] || { name: n, p: 0, a: 0, b: 0, dp: 0, da: 0, db: 0, raw: [] };
         r[x[0]] += i.share_pct[ko] || 0; r['d' + x[0]] += i.daily_avg[ko] || 0;
+        if (x[0] === 'p' && n !== i.name) r.raw.push({ name: i.name, p: i.share_pct[ko] || 0 });   // 원천 '기타(서구등)'·'기타(아시아)'
       });
     });
-    return Object.keys(by).map(function (k) { return by[k]; });
+    return Object.keys(by).map(function (k) { return by[k]; }).filter(function (r) { return r.p || r.a || r.b; });
   }
   // 출발 권역: rel = 그 계절 비중 ÷ 그 권역 계절 평균 비중 × 100 (평소보다 많이 오나)
   // 고른 기간에 그 계절 출발 권역 값이 없으면 빼고 그림
@@ -82,15 +88,34 @@
 
   // 지도에 그릴 국적: 비중 큰 7개 + 그 외 나라
   function foreignRows(d, ko) {
-    var cs = countries(d, ko); if (!cs.length) return [];   // 비교할 계절이 없으면(기간 밖 전년도 없음) 국기 없이
-    var top = cs.filter(function (c) { return c.name !== '그 외 나라'; }).sort(function (a, b) { return Math.max(b.a, b.b) - Math.max(a.a, a.b); }).slice(0, 7);
-    var rest = cs.filter(function (c) { return top.indexOf(c) < 0; }).reduce(function (r, c) { r.a += c.a; r.b += c.b; r.da += c.da; r.db += c.db; return r; }, { name: '그 외 나라', a: 0, b: 0, da: 0, db: 0 });
-    return top.sort(function (a, b) { return b.b - a.b; }).concat([rest]);
+    var cs = countries(d, ko); if (!cs.length) return [];   // 고른 기간에 국적 자료가 없으면 국기 없이
+    var top = cs.filter(function (c) { return c.name !== '그 외 나라'; }).sort(function (a, b) { return b.p - a.p; }).slice(0, 7);
+    var rest = cs.filter(function (c) { return top.indexOf(c) < 0; }).reduce(function (r, c) {
+      r.p += c.p; r.a += c.a; r.b += c.b; r.dp += c.dp; r.da += c.da; r.db += c.db;
+      if (c.name === '그 외 나라') r.raw = c.raw; else r.small.push(c);   // 툴팁에 안에 든 나라를 보여 주려고 기억
+      return r;
+    }, { name: '그 외 나라', p: 0, a: 0, b: 0, dp: 0, da: 0, db: 0, raw: [], small: [] });
+    return top.concat([rest]);
+  }
+
+  // '그 외 나라' 안에 든 것: 원천 자료가 나라를 나누지 않은 '기타' + 비중이 작아 지도 7개에 못 든 나라 (2026-12-22)
+  function restList(c) {
+    return c.raw.concat(c.small).filter(function (x) { return x.p > 0; }).sort(function (a, b) { return b.p - a.p; })
+      .map(function (x) { return x.name + ' ' + P.f1(x.p) + '%'; }).join(', ');
+  }
+  function restTip(c) {
+    if (!c.small) return '';
+    var raw = c.raw.filter(function (x) { return x.p > 0; }).sort(function (a, b) { return b.p - a.p; });
+    var small = c.small.filter(function (x) { return x.p > 0; }).sort(function (a, b) { return b.p - a.p; });
+    return '\n\n이 안에 든 것' +
+      (raw.length ? '\n· 원천 자료의 ' + raw.map(function (x) { return x.name + ' ' + P.f1(x.p) + '%'; }).join(', ') + ' (나라 구분 없음)' : '') +
+      (small.length ? '\n· 작아서 합친 나라: ' + small.map(function (x) { return x.name + ' ' + P.f1(x.p) + '%'; }).join(', ') : '');
   }
 
   /* ── 지도: 어디서 제주로 오나 (숫자 카드 바로 아래) ── */
   function mapTile(ko, d, org, sp) {
     var C = JejuCharts, crow = foreignRows(d, ko), cy = sp.now.season_year, by = sp.by;   // by = 비교 기준 해 (기간 첫해)
+    var pair = !!(d.country[ko] && sp.base);   // 처음 → 끝 비교 짝이 있나 (기간에 이 계절이 하나뿐이면 없음)
     return { col: 12, row: '2', cls: 'more', html: function () {
         if (!window.JEJU_MAP) return P.head('어디서 제주로 오나? — ' + ko, '') + P.empty('지도 파일(korea_map.js)을 불러오지 못했습니다', 'assets/js/korea_map.js');
         var dom = org.map(function (o) {
@@ -100,16 +125,17 @@
         }).filter(function (r) { return r.lon != null; });
         var fr = crow.map(function (c) {
           var dd = c.b - c.a;
-          return { name: c.name, share: c.b, sub: pp(dd), up: dd >= 0,
-            tip: c.name + ' → 제주 · ' + ko + '\n외국인 입도객 중 ' + P.f1(c.b) + '% (' + cy + ' ' + ko + ')\n' + by + ' ' + P.f1(c.a) + '% → ' + pp(dd) + '\n하루 평균 ' + C.n0(c.da) + '명 → ' + C.n0(c.db) + '명' };
+          return { name: c.name, share: c.p, sub: pair ? pp(dd) : '', up: dd >= 0,
+            tip: c.name + ' → 제주 · ' + ko + '\n외국인 입도객 중 ' + P.f1(c.p) + '% (' + PT() + ' ' + ko + ' 평균)' +
+              (pair ? '\n' + by + ' ' + ko + ' ' + P.f1(c.a) + '% → ' + cy + ' ' + ko + ' ' + P.f1(c.b) + '% (' + pp(dd) + ')' : '') + restTip(c) };
         });
         return P.head('어디서 제주로 오나? — ' + ko, '화살표 굵기 = 비중 · 계절은 위 계절 버튼으로') +
-          C.legend([['sw', '내국인 출발 권역 · 내국인 관광객 중 비중 (' + (org.length ? PT() : NODATA) + ')', '#fff'], ['sw', '외국인 국적 · 외국인 입도객 중 비중 (' + cy + ' ' + ko + ')', 'var(--accent)']]) +
+          C.legend([['sw', '내국인 출발 권역 · 내국인 관광객 중 비중 (' + (org.length ? PT() : NODATA) + ')', '#fff'], ['sw', '외국인 국적 · 외국인 입도객 중 비중 (' + (crow.length ? PT() : NODATA) + ')', 'var(--accent)']]) +
           C.flowMap(window.JEJU_MAP, dom, fr) +
-          '<div class="jc-how">국기 옆 작은 숫자 = ' + by + ' ' + ko + ' 대비 비중 변화(고른 기간의 처음 → 끝)' + (sp.warn ? ' · <b>' + sp.warn + '</b>' : '') + '. 내국인 출발 권역은 통신 기반 방문 건수라 사람 수가 아니라 비중으로만 봅니다. 화살표에 마우스를 올리면 자세한 수치.</div>' +
-          C.table(['구분', '출발', ko + ' 비중', '비교'],
+          '<div class="jc-how">' + (pair ? '국기 옆 작은 숫자 = 고른 기간의 처음 → 끝(' + by + ' → ' + cy + ' ' + ko + ') 비중 변화' : '기간 안에 ' + ko + '이 하나뿐이라 처음 → 끝 변화는 표시하지 않음') + (sp.warn ? ' · <b>' + sp.warn + '</b>' : '') + '. 내국인 출발 권역은 통신 기반 방문 건수라 사람 수가 아니라 비중으로만 봅니다. 화살표에 마우스를 올리면 자세한 수치.</div>' +
+          C.table(['구분', '출발', ko + ' 비중 (기간 평균)', '비교'],
             org.map(function (o) { return ['내국인', o.name, P.f1(o.share[ko]) + '%', '계절 평균 ' + P.f1(o.mean) + '%']; })
-              .concat(crow.map(function (c) { return ['외국인', c.name, P.f1(c.b) + '%', by + ' ' + P.f1(c.a) + '% (' + pp(c.b - c.a) + ')']; })));
+              .concat(crow.map(function (c) { return ['외국인', c.name + (c.small ? ' (' + restList(c) + ')' : ''), P.f1(c.p) + '%', pair ? by + ' ' + P.f1(c.a) + '% → ' + cy + ' ' + P.f1(c.b) + '% (' + pp(c.b - c.a) + ')' : '--']; })));
       } };
   }
 
@@ -121,7 +147,7 @@
     if (!sp) return noData(s, '고른 기간(' + PT() + ')에 석 달이 다 찬 ' + ko + '이 없습니다');   // 예: 2025.12~2026.11 의 가을은 자료가 10월까지라 미완료
     var lp = sp.now, b0 = sp.base;   // b0 = 비교 기준 계절
     var cs = countries(d, ko).filter(function (c) { return c.name !== '그 외 나라'; });
-    var grow = cs.slice().sort(function (x, y) { return (y.b - y.a) - (x.b - x.a); })[0];
+    var grow = d.country[ko] ? cs.slice().sort(function (x, y) { return (y.b - y.a) - (x.b - x.a); })[0] : null;
     var warn = sp.short ? ' · ' + sp.short : '';   // 숫자 카드는 짧게 (긴 설명은 지도·폭포 설명에)
     var org = origins(d, ko).sort(function (x, y) { return y.share[ko] - x.share[ko]; });
 
@@ -130,13 +156,18 @@
 
     var dimOf = function () { return st.dim && DIMS[st.dim] ? st.dim : 'purpose'; };
     var pTot = sp.avg('total_daily', null, sp.days) || lp.total_daily, pFo = sp.avg('foreign_daily', null, sp.days) || lp.foreign_daily;   // 기간 평균 (날수 가중)
+    // 숫자 카드 = 기간 평균 계절 합계 (2026-12-22): 고른 기간 안 이 계절 합계를 계절연도마다 더해 평균 · 석 달이 다 찬 계절만 (없으면 있는 달로, 아래 글에 표시)
+    var full = sp.pts.filter(function (p) { return p.is_complete; }), cu = full.length ? full : sp.pts;
+    var mean = function (f) { return cu.reduce(function (t, p) { return t + f(p); }, 0) / cu.length; };
+    var sTot = mean(function (p) { return p.total_visitors; }), sFo = mean(function (p) { return p.foreign_daily * sp.days(p); });
+    var part = full.length ? '' : ' · ' + cu[0].months + '개월치';
 
     var first = [
       // 2026-12-21: 숫자 = 고른 기간 안 이 계절 평균, 아래 글 = 기간 처음 → 끝 비교 (기간 밖 자료 없음)
-      P.kpi('users', ko + ' 하루 평균 입도객 · 기간 평균', P.fmt(Math.round(pTot)), '명',
-        sp.yyTxt(b0 && b0.total_daily, lp.total_daily, ko) + warn),
-      P.kpi('globe', ko + ' 외국인 하루 평균 · 기간 평균', P.fmt(Math.round(pFo)), '명',
-        sp.yyTxt(b0 && b0.foreign_daily, lp.foreign_daily, ko) + ' · 기간 전체의 ' + P.f1(pTot ? pFo / pTot * 100 : 0) + '%' + warn),
+      P.kpi('users', ko + ' 입도객 · 기간 평균', P.f1(sTot / 1e4), '만 명',
+        sp.yyTxt(b0 && b0.total_daily, lp.total_daily, ko) + part + warn),
+      P.kpi('globe', ko + ' 외국인 입도객 · 기간 평균', P.f1(sFo / 1e4), '만 명',
+        sp.yyTxt(b0 && b0.foreign_daily, lp.foreign_daily, ko) + ' · 기간 전체의 ' + P.f1(pTot ? pFo / pTot * 100 : 0) + '%' + part + warn),
       grow
         ? P.kpi('flag', ko + ' 가장 늘어난 국적', grow.name, '',
             '외국인 중 ' + P.f1(grow.a) + '% → ' + P.f1(grow.b) + '% (' + sp.yy + ')' + warn)
@@ -222,9 +253,9 @@
 
   /* ── 고른 기간에 이 계절 자료가 없을 때: 숫자 카드는 '--', 아래는 '해당 기간의 데이터는 없습니다' (예시값은 서버가 꺼졌을 때만) ── */
   function noData(s, why) {
-    var k = function (ic, t) { return P.kpi(ic, s.ko + ' ' + t, '--', '', NODATA, true); };
+    var k = function (ic, t, u) { return P.kpi(ic, s.ko + ' ' + t, '--', u || '', NODATA, true); };
     return [
-      k('users', '하루 평균 입도객'), k('globe', '외국인 하루 평균'), k('flag', '가장 늘어난 국적'), k('pin', '내국인 출발 권역'),
+      k('users', '입도객 · 기간 평균', '만 명'), k('globe', '외국인 입도객 · 기간 평균', '만 명'), k('flag', '가장 늘어난 국적'), k('pin', '내국인 출발 권역'),
       { col: 12, row: '2', html: function () { return P.head('누게 오맨? — ' + s.ko, PT()) + none(NODATA, why + ' · 기간이나 계절을 바꿔 보세요'); } }
     ];
   }

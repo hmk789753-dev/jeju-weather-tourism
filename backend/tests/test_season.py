@@ -65,7 +65,7 @@ def test_segments_origin():
 @pytest.mark.parametrize("params", [{"start": "2026-03", "end": "2023-02"}, {"start": "2019-03", "end": "2020-02"}, {"start": "2025-03", "end": "2026-11"}])
 def test_season_period_in_data_range(params):
     for url in ["/api/visitors/season/segments", "/api/spending/season", "/api/spending/season/consumer",
-                "/api/spending/season/per-visitor"]:
+                "/api/spending/season/per-visitor", "/api/spending/season/age"]:
         assert client.get(url, params=params).status_code == 422
 
 
@@ -79,8 +79,20 @@ def test_season_any_months():
 def test_season_period_any_month():
     """기간 달력이 월 단위라 아무 달이나 받음 (예: '전체' 2020-01 ~ 2026-10)."""
     for url in ["/api/visitors/season/segments", "/api/spending/season", "/api/spending/season/consumer",
-                "/api/spending/season/per-visitor"]:
+                "/api/spending/season/per-visitor", "/api/spending/season/age"]:
         assert client.get(url, params={"start": "2020-01", "end": "2026-10"}).status_code == 200, url
+
+
+def test_age_spending():
+    """연령별 관광 소비 비중 (2026-12-22): 다섯 칸 합 100, 여름엔 40대가 평균보다 큼."""
+    d = client.get("/api/spending/season/age").json()
+    assert [i["age_group"] for i in d["items"]] == ["20대 이하", "30대", "40대", "50대", "60대 이상"]
+    for s in ["봄", "여름", "가을", "겨울"]:
+        assert abs(sum(i["share_pct"][s] for i in d["items"]) - 100) < 0.3
+    forty = next(i for i in d["items"] if i["age_group"] == "40대")
+    assert forty["diff_pp"]["여름"] > 0
+    part = client.get("/api/spending/season/age", params={"start": "2024-07", "end": "2024-09"}).json()
+    assert part["months_per_season"] == {"봄": 0, "여름": 2, "가을": 1, "겨울": 0}
 
 
 def test_visitor_trend():
@@ -234,7 +246,7 @@ def test_season_insight_follows_period():
     """AI 근거도 화면처럼 고른 기간(start·end)을 따름 · 석 달이 다 찬 계절이 없으면 404 '해당 기간의 데이터는 없습니다'."""
     d = client.get("/api/insights/season", params={"tab": "who", "season": "여름", "preview": "true", "start": "2024-03", "end": "2025-02"}).json()
     text = "\n".join(d["facts"])
-    assert "2024 여름" in text and "2024.03~2025.02" in text and "최근 3년" not in text and "2023" not in text   # 기간 밖 해 없음
+    assert "2024-06~2024-08" in text and "2024.03~2025.02 여름 평균" in text and "최근 3년" not in text and "2023" not in text   # 기간 밖 해 없음 · 국적 = 기간 평균 (2026-12-22)
     w = client.get("/api/insights/season", params={"tab": "what", "season": "여름", "preview": "true", "start": "2020-03", "end": "2021-02"}).json()
     assert "2020-06~2020-08" in "\n".join(w["facts"])
     r = client.get("/api/insights/season", params={"tab": "what", "season": "가을", "preview": "true", "start": "2025-12", "end": "2026-08"})

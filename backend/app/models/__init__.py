@@ -2,6 +2,13 @@
 from app.models.card import CardRegionIndustrySales
 from app.models.month import DimMonth
 from app.models.region import MarineRegionCoastalType, RegionWeatherStation
+from app.models.spending import (
+    BccardIndustrySpendingMonthly,
+    DatalabRegionGenderAgeSpendingShare,
+    DatalabTourSpendingIndustryMonthly,
+    IjtoDiningPriceMonthly,
+    IjtoForeignSpendingCountryMonthly,
+)
 from app.models.visitor import VisitorIslandMonthly
 from app.models.visitor_segment import (
     DomesticVisitorPurposeMonthly,
@@ -12,7 +19,9 @@ from app.models.visitor_segment import (
 )
 
 __all__ = [
-    "CardRegionIndustrySales", "DimMonth", "DomesticVisitorPurposeMonthly", "DomesticVisitorTypeMonthly",
-    "ForeignVisitorCountryMonthly", "MarineRegionCoastalType", "RegionWeatherStation", "VisitorGenderAgeMonthly",
-    "VisitorIslandMonthly", "VisitorOriginSigunguMonthly",
+    "BccardIndustrySpendingMonthly", "CardRegionIndustrySales", "DatalabRegionGenderAgeSpendingShare",
+    "DatalabTourSpendingIndustryMonthly", "DimMonth",
+    "DomesticVisitorPurposeMonthly", "DomesticVisitorTypeMonthly", "ForeignVisitorCountryMonthly",
+    "IjtoDiningPriceMonthly", "IjtoForeignSpendingCountryMonthly", "MarineRegionCoastalType", "RegionWeatherStation",
+    "VisitorGenderAgeMonthly", "VisitorIslandMonthly", "VisitorOriginSigunguMonthly",
 ]
