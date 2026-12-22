@@ -751,7 +751,7 @@
 
 ## 계절별 관광 추이 (최글라라 · 대시보드 '언제 오나'·'어디 가나')
 
-> 코드: `backend/app/routers/season_trend.py`, 테스트 `backend/tests/test_season_trend.py` (김경철 님 `season.py`의 `/api/visitors/season/*`·`/api/spending/season/*`와 다른 파일·주소)
+> 코드: `backend/app/routers/season_trend.py` (계산은 `services/season_*_service.py`, 조회는 `repositories/season_trend_repository.py`), 테스트 `backend/tests/test_season_trend.py` · `test_season_trend_service.py` (김경철 님 `season.py`의 `/api/visitors/season/*`·`/api/spending/season/*`와 다른 파일·주소)
 > **공통 규칙:** 기간 2018-01 ~ 2026-10. 계절 = 3~5 / 6~8 / 9~11 / 12~2, **겨울은 12월이 속한 해**(`season_year`, 2024 겨울 = 2024.12~2025.02, 김경철 님 계절 API와 같은 기준). 계절 비교는 1일 평균(`per_day`). 최근 = 2023~2025, 코로나 = 2020-02 ~ 2022-12
 > **`season` 파라미터:** `전체`(기본) | `봄` | `여름` | `가을` | `겨울`. 그 밖의 값은 `422`
 > **흐름:** 대시보드 → FastAPI → 팀 DB 조회 → 계절 집계 → 화면. 백엔드가 꺼져 있으면 대시보드는 미리 뽑아 둔 파일로 그림

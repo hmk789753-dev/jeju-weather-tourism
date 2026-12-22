@@ -29,10 +29,15 @@ backend/
 │  ├─ common.py        # 공통 파라미터 규칙 (year_month, region_name, 기본 기간)
 │  ├─ logging_setup.py # 공통: 요청 로그, 오류 처리 (422·500)
 │  ├─ ai_client.py     # 교육용 AI 서버 호출, 응답 JSON 정리
-│  └─ routers/
+│  ├─ models/        # DB 표 하나 = 클래스 하나 (ORM)
+│  ├─ repositories/  # DB 읽기만
+│  ├─ services/      # 계산만 (DB를 모름)
+│  ├─ schemas/       # 응답 모양
+│  └─ routers/       # 주소 · 요청 검사만 (층 규칙: docs/09)
 │     ├─ spending.py   # 소비 (김경철)
 │     ├─ weather.py    # 날씨 (최글라라)
 │     ├─ analysis.py   # 날씨 × 관광 결합 분석 (최글라라)
+│     ├─ season_trend.py  # 언제 왐서 · 어디 감나 (최글라라)
 │     ├─ visitors.py   # 입도객 (데이터 홍미경)
 │     ├─ region.py     # 읍면동·해수욕장·장소·연안 (데이터 홍미경)
 │     └─ insights.py   # AI 인사이트 (최글라라)
