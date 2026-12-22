@@ -33,7 +33,7 @@ def test_month_helpers():
     assert days_in("2024-02") == 29 and days_in("2025-02") == 28
 
 
-@pytest.mark.parametrize("method", ["hw", "growth3"])
+@pytest.mark.parametrize("method", ["hw", "growth3", "growth1", "hw_g1", "median3"])
 def test_forecast_follows_seasonal_pattern(method):
     # 계절 모양이 매년 같고 10%씩 크는 자료 → 2026-01~03은 각각 2025년 같은 달의 약 1.1배
     months, vals = _series(grow=1.1)

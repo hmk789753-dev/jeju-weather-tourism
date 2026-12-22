@@ -59,10 +59,33 @@ def holt_winters(h: list[float], t: int, start: int, k: int = 1) -> float:
     return p if p is not None else growth3(h, t, k)
 
 
+def growth1(h: list[float], t: int, k: int = 1) -> float:
+    """작년 같은 달 × 지난달(전년 같은 달 대비) 증가율 — 가장 최근 흐름을 바로 반영."""
+    return h[t + k - 1 - 12] * h[t - 1] / h[t - 13]
+
+
+def method_fn(method: str, hw_start: int):
+    """방법 이름 → 예측 함수 f(h, t, k).
+    2026-12-22 정확도 높이기: 한 방법만 쓰면 어떤 해엔 잘 맞고 어떤 해엔 크게 틀림 → 여러 방법을 섞음
+      hw_g1   : Holt-Winters 와 '지난달 증가율' 의 평균 (전체)
+      growth1 : 작년 같은 달 × 지난달 증가율 (내국인)
+      median3 : Holt-Winters · 지난달 증가율 · 최근 3개월 증가율 세 예측 중 가운데 값 (외국인, 하나가 크게 틀려도 버팀)"""
+    hw = lambda h, t, k: holt_winters(h, t, hw_start, k)   # noqa: E731
+    if method == "hw":
+        return hw
+    if method == "growth1":
+        return growth1
+    if method == "hw_g1":
+        return lambda h, t, k: (hw(h, t, k) + growth1(h, t, k)) / 2
+    if method == "median3":
+        return lambda h, t, k: sorted([hw(h, t, k), growth1(h, t, k), growth3(h, t, k)])[1]
+    return growth3
+
+
 def forecast(months: list[str], values: list[float], method: str, hw_start: int, ahead: int = MAX_AHEAD) -> list[dict]:
     """months/values = 월별 실제 값(오래된 순). 1 ~ ahead 개월 뒤 예측 + 각각의 시험 결과."""
     daily = [v / days_in(m) for m, v in zip(months, values)]
-    f = (lambda h, t, k: holt_winters(h, t, hw_start, k)) if method == "hw" else growth3
+    f = method_fn(method, hw_start)
     n = len(months)
     out, target = [], months[-1]
     for k in range(1, ahead + 1):

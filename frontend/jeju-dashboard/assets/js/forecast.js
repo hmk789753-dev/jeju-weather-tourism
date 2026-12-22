@@ -148,7 +148,7 @@
       '<div class="fc-legend"><span><i class="l-act"></i>실제</span><span><i class="l-old"></i>그 달을 한 달 전에 예측했던 값</span><span><i class="l-pred"></i>예측</span><span><i class="l-band"></i>80% 범위</span></div>' +
       '<p class="fc-note"><b>읽는 법</b> · 정확도 = 100 − 최근 12개월을 같은 방법·같은 거리(1·2·3개월 앞)로 예측해 본 평균 오차. 멀리 볼수록 낮아집니다. ' +
       '· 80% 범위 = 실제 값이 10번 중 8번 들어간 폭. ' +
-      '· 방법: 전체 ' + esc(d.items[0].method) + ', 내국인 · 외국인 ' + esc(d.items[1].method) + ' (방법이 달라 내국인 + 외국인이 전체와 조금 다를 수 있음). ' +
+      '· 방법: ' + d.items.map(function (it) { return it.visitor_type + ' ' + esc(it.method); }).join(', ') + ' (따로 예측해서 내국인 + 외국인이 전체와 조금 다를 수 있음). ' +
       '· 실제 자료가 아니라 통계로 계산한 값이며, 새 달 자료가 들어오면 자동으로 다시 계산됩니다.</p>';
   }
 })();
