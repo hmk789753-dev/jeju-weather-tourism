@@ -63,7 +63,7 @@
     const MAPW = 660, MAPH = 408;
     const PX = lo => 30 + (lo - 126.14) * 694, PY = la => 26 + (33.575 - la) * 831;
     // 2026-12-22 최글라라: 아래 '동 지역 확대' 지도 2개는 없애고, 큰 지도를 확대·끌어서 보게 바꿈 (zoomMap)
-    let DPOLY = {};   // 동 이름 → { rs: 칸 경계(지도 좌표), cand: 칸 안 이름 자리 후보 [x, y, 경계까지 거리] }
+    let DPOLY = {}, EPOLY = {};   // EPOLY: 읍면 이름 → { rs: 칸 경계, cand: 칸 안 이름 자리 후보 } (이름이 기호를 비켜 칸 안에서 옮겨 감)   // 동 이름 → { rs: 칸 경계(지도 좌표), cand: 칸 안 이름 자리 후보 [x, y, 경계까지 거리] }
     const pip = (rs, x, y) => { let c = false; rs.forEach(r => { for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const [xi, yi] = r[i], [xj, yj] = r[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } }); return c; };
     const segD = (x, y, [ax, ay], [bx, by]) => { const dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy, t = L ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L)) : 0; return Math.hypot(x - ax - t * dx, y - ay - t * dy); };
     function jejuMap(S, rc) {
@@ -151,8 +151,15 @@
       if (!pins.some(p => p.name === '우도')) g += `<text class="sk-lb" data-p="1" data-fs="10" data-sw="2.4" data-rg="우도면" x="${PX(126.953)}" y="${PY(33.53)}" text-anchor="middle" style="cursor:pointer">우도</text>`;
       // 동 이름 (2026-12-22 최글라라): 이름은 반드시 자기 동 칸 안에만 → 칸 안 넓은 자리 후보를 미리 찾아 두고,
       //   zoomApply 가 화면 크기에서 글자 상자가 칸 안에 다 들어가고 다른 이름·기호와 안 겹치는 자리를 고름 (자리가 없으면 확대했을 때 나옴)
-      DPOLY = {};
+      DPOLY = {}; EPOLY = {};
       if (EMD) {
+        Object.entries(EMD).filter(([n]) => /[읍면]$/.test(n)).forEach(([n, rings]) => {
+          const rs = rings.map(r => r.map(([la, lo]) => [PX(lo), PY(la)]));
+          let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; rs.flat().forEach(([x, y]) => { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); });
+          const cand = [], G = 24;
+          for (let a = 0; a <= G; a++) for (let b = 0; b <= G; b++) { const x = x0 + (x1 - x0) * a / G, y = y0 + (y1 - y0) * b / G; if (pip(rs, x, y)) cand.push([x, y]); }
+          EPOLY[n] = { rs, cand };
+        });
         Object.entries(EMD).filter(([n]) => /동$/.test(n)).forEach(([n, rings]) => {
           const rs = rings.map(r => r.map(([la, lo]) => [PX(lo), PY(la)]));
           let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; rs.flat().forEach(([x, y]) => { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); });
@@ -169,12 +176,13 @@
           g += `<text class="sk-dn sk-lb" data-p="${2 + Math.round(1000 - (cand[0] ? cand[0][2] : 0))}" data-fs="9.5" data-sw="2.6" data-rg="${esc(n)}" x="${cx.toFixed(1)}" y="${cy.toFixed(1)}" text-anchor="middle" dominant-baseline="central">${esc(n)}</text>`;
         });
       }
-      pins.filter(p => p.kind === 'card').forEach(p => { g += `<circle class="sk-pz" data-x="${p.x}" data-y="${p.y}" cx="${p.x}" cy="${p.y}" r="${p.r.toFixed(1)}" fill="rgba(255,255,255,.18)" stroke="#fff" stroke-width="1.2" stroke-dasharray="3 2" pointer-events="none"/>`; });
+      pins.filter(p => p.kind === 'card').forEach(p => { g += `<circle class="sk-pz" data-cn="${esc(p.rg)}" data-x="${p.x}" data-y="${p.y}" cx="${p.x}" cy="${p.y}" r="${p.r.toFixed(1)}" fill="rgba(255,255,255,.18)" stroke="#fff" stroke-width="1.2" stroke-dasharray="3 2" pointer-events="none"/>`; });
       // 기호만: 검색 Top = 번호 원 · 이 계절에만 뜨는 곳 = ★ 원 · 소비 = 점선 원(크기 = 매출) · 동선 중심 = 번호 마름모 (이름·숫자는 마우스를 올리면)
+      g += `<g class="sk-ldr"></g>`;   // 겹친 기호를 떼어 놓을 때 원래 자리와 잇는 지시선 (zoomApply 가 채움)
       pins.forEach(p => {
         // 2026-12-22 최글라라: 관광지 기호를 누르면 그 관광지 정보 (소비 원만 읍면동 정보)
         const lift = p.kind === 'lift', sp = p.kind === 'card' ? null : (p.spot || p.name);
-        const at = `data-tip="${esc(p.tip + (sp ? '\n누르면 관광지 정보' : p.rg ? '\n누르면 ' + p.rg + ' 지역 정보' : ''))}"${sp ? ` data-spot="${esc(sp)}"` : p.rg ? ` data-rg="${esc(p.rg)}"` : ''} class="sk-pin sk-pz" data-x="${p.x}" data-y="${p.y}" style="cursor:pointer"`;
+        const at = `data-tip="${esc(p.tip + (sp ? '\n누르면 관광지 정보' : p.rg ? '\n누르면 ' + p.rg + ' 지역 정보' : ''))}"${sp ? ` data-spot="${esc(sp)}"` : p.rg ? ` data-rg="${esc(p.rg)}"` : ''} class="sk-pin sk-pz" data-k="${p.kind}" data-x="${p.x}" data-y="${p.y}" style="cursor:pointer"`;
         if (p.kind === 'card') { g += `<g ${at}><circle cx="${p.x}" cy="${p.y}" r="${Math.max(p.r, 9).toFixed(1)}" fill="transparent"/><circle cx="${p.x}" cy="${p.y}" r="3.5" fill="#fff"/></g>`; return; }
         if (p.kind === 'visit') { g += `<g ${at}><rect x="${p.x - 7}" y="${p.y - 7}" width="14" height="14" rx="2" transform="rotate(45 ${p.x} ${p.y})" fill="#fff" stroke="rgba(10,34,51,.7)" stroke-width="1.2"/><text x="${p.x}" y="${p.y + 3.3}" text-anchor="middle" style="fill:#0a2233;font-size:9px;font-weight:800">${p.no}</text></g>`; return; }
         g += `<g ${at}><circle cx="${p.x}" cy="${p.y}" r="9" fill="${lift ? 'rgba(10,34,51,.85)' : p.c}" stroke="${lift ? p.c : 'rgba(10,34,51,.7)'}" stroke-width="1.8"/>
@@ -384,6 +392,7 @@
       .sk-bar i{display:block;height:100%}
       .sk-emd{stroke:rgba(255,255,255,.5);stroke-width:.8;stroke-linejoin:round;cursor:pointer;transition:fill .2s,fill-opacity .2s}
       .sk-emd:hover{stroke:#fff;stroke-width:1.6}
+      .sk-ldr line{stroke:rgba(255,255,255,.85);stroke-width:1.1;vector-effect:non-scaling-stroke}.sk-ldr circle{fill:#fff;stroke:rgba(10,34,51,.6);stroke-width:.8;vector-effect:non-scaling-stroke}.sk-ldr{pointer-events:none}
       .sk-rk{display:flex;align-items:baseline;gap:calc(10*var(--u));padding:calc(10*var(--u)) calc(12*var(--u));border-radius:calc(14*var(--u));background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14)}
       .sk-rk b{font-size:calc(30*var(--u));font-weight:700;color:var(--accent);line-height:1}.sk-rk b small{font-size:calc(14*var(--u));margin-left:2px}
       .sk-rk2{display:flex;flex-direction:column;gap:calc(6*var(--u))}.sk-rk.sub{padding:calc(6*var(--u)) calc(12*var(--u))}.sk-rk.sub b{font-size:calc(18*var(--u));color:#fff}
@@ -458,8 +467,10 @@
       });
     }
     const reopen = () => { if (!openRg) return; openRg[0] === '@' ? showSpot(openRg.slice(1)) : showRegion(openRg); };
-    // 법정동 이름으로 찾는 사람을 위해 (지도 칸은 행정동): 서귀동 = 송산·정방·중앙·천지동 일대
-    const LEGAL = { 송산동: '서귀동·보목동·토평동', 정방동: '서귀동', 중앙동: '서귀동', 천지동: '서귀동·서홍동' };
+    // 법정동 이름으로 찾는 사람을 위해 (지도 칸은 행정동): 서귀동 = 송산·정방·중앙·천지동에 나뉨
+    //   출처: 제주특별자치도 '제주의 마을' 마을약사 (1981-07-01 서귀포시 승격 때 행정동 구성)
+    //   송산동 = 서귀동 일부 + 토평동 일부 + 동홍동 일부 + 보목동 · 정방동 = 옛 서귀1·2리 · 중앙동 = 서귀동 · 천지동 = 서귀리 일부 + 서홍동 일부
+    const LEGAL = { 송산동: '서귀동 일부·보목동·토평동 일부·동홍동 일부', 정방동: '서귀동 일부', 중앙동: '서귀동 일부', 천지동: '서귀동 일부·서홍동 일부' };
     let lastRg = null;
     function showRegion(name) {
       openRg = name; drawer.classList.add('open');
@@ -506,14 +517,63 @@
       sv.querySelectorAll('.sk-zbg').forEach(r => r.style.display = K > 1.01 ? '' : 'none');   // 확대 중엔 범례 뒤에 바탕
       const S2 = (x, y) => [x * K + mz.x, y * K + mz.y];
       const boxes = [{ x0: 0, x1: MAPW, y0: 0, y1: 26 }, { x0: MAPW - 200, x1: MAPW, y0: MAPH - 34, y1: MAPH }];   // 범례
-      sv.querySelectorAll('.sk-pz').forEach(p => {
+      // 기호: 확대해도 같은 크기. 화면에서 다른 기호와 겹치면 빈 자리로 떼어 놓고 지시선으로 원래 자리와 이음 (2026-12-22 최글라라)
+      //   기호는 실제 자리 그대로가 원칙, 기호끼리 겹칠 때만 옮김 (제자리 순서 = 검색 순위 → 이 계절에만 → 동선 중심). 소비 원은 늘 제자리
+      const placed = [], lines = [], ORD = { top: 0, lift: 1, visit: 2, card: 3 };
+      const pz = [...sv.querySelectorAll('.sk-pz')];
+      pz.filter(p => !p.classList.contains('sk-pin')).forEach(p => {   // 소비 점선 원 (자리는 아래에서 소비 기호와 함께)
         const x = +p.dataset.x, y = +p.dataset.y;
         p.setAttribute('transform', `translate(${x} ${y}) scale(${1 / K}) translate(${-x} ${-y})`);
-        if (p.classList.contains('sk-pin')) { const [a, b] = S2(x, y); boxes.push({ x0: a - 9, x1: a + 9, y0: b - 9, y1: b + 9 }); }
       });
+      const anchors = pz.filter(p => p.classList.contains('sk-pin')).map(p => {
+        const card = p.dataset.k === 'card', ring = card && sv.querySelector(`.sk-pz[data-cn="${CSS.escape(p.dataset.rg || '')}"]`);
+        return { p, ring, x: +p.dataset.x, y: +p.dataset.y, r: card ? Math.max(9, ring ? +ring.getAttribute('r') : 9) + 1 : 10 };
+      });
+      anchors.forEach(o => { [o.a, o.b] = S2(o.x, o.y); });
+      anchors.sort((u, v) => ORD[u.p.dataset.k] - ORD[v.p.dataset.k]).forEach(o => {
+        const R0 = o.r, hitP = (a, b) => placed.some(q => Math.hypot(q[0] - a, q[1] - b) < q[2] + R0 + 1);
+        const free = (a, b) => a > R0 && a < MAPW - R0 && b > 26 + R0 && b < MAPH - R0 && !hitP(a, b)
+          && anchors.every(q => q === o || Math.hypot(q.a - a, q.b - b) >= R0 + 3);   // 다른 기호의 원래 자리도 가리지 않게
+        let d = [0, 0];
+        if (o.p.dataset.k === 'card') {   // 소비 원은 읍면 범위 표시라 늘 제자리 (다른 기호가 원 안에 있어도 됨), 이름만 원을 비켜 감
+          const tf = `translate(${o.x} ${o.y}) scale(${1 / K}) translate(${-o.x} ${-o.y})`; o.p.setAttribute('transform', tf); if (o.ring) o.ring.setAttribute('transform', tf);
+          boxes.push({ x0: o.a - R0, x1: o.a + R0, y0: o.b - R0, y1: o.b + R0 }); return;
+        }
+        if (hitP(o.a, o.b)) {   // 기호끼리 겹칠 때만 옮김 (이름은 기호를 비켜 자기 칸 안으로 옮김)
+          const ang = Math.atan2(o.b - MAPH / 2, o.a - MAPW / 2);   // 섬 바깥쪽(바다)부터 찾음
+          d = null;
+          for (const r of [14, 24, 32, 42, 54, 68, 84].map(v => v + R0 - 10)) {
+            for (let i = 0; i < 16 && !d; i++) { const t = ang + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * Math.PI / 8; if (free(o.a + r * Math.cos(t), o.b + r * Math.sin(t))) d = [r * Math.cos(t), r * Math.sin(t)]; }
+            if (d) break;
+          }
+          d = d || [0, 0];
+        }
+        const a = o.a + d[0], b = o.b + d[1]; placed.push([a, b, R0]);
+        const nx = o.x + d[0] / K, ny = o.y + d[1] / K, tf = `translate(${nx.toFixed(2)} ${ny.toFixed(2)}) scale(${1 / K}) translate(${-o.x} ${-o.y})`;
+        o.p.setAttribute('transform', tf); if (o.ring) o.ring.setAttribute('transform', tf);
+        if (d[0] || d[1]) {
+          const L = Math.hypot(d[0], d[1]), ex = o.x + d[0] * (1 - R0 / L) / K, ey = o.y + d[1] * (1 - R0 / L) / K;
+          lines.push(`<line x1="${o.x}" y1="${o.y}" x2="${ex.toFixed(2)}" y2="${ey.toFixed(2)}"/><circle cx="${o.x}" cy="${o.y}" r="${(2.2 / K).toFixed(3)}"/>`);
+        }
+        boxes.push({ x0: a - R0, x1: a + R0, y0: b - R0, y1: b + R0 });
+      });
+      const ld = sv.querySelector('.sk-ldr'); if (ld) ld.innerHTML = lines.join('');
       [...sv.querySelectorAll('.sk-lb')].sort((a, b) => a.dataset.p - b.dataset.p).forEach(t => {
         const fs = +t.dataset.fs, x = +t.getAttribute('x'), y = +t.getAttribute('y'), [a, b] = S2(x, y);
         t.style.fontSize = (fs / K) + 'px'; t.style.strokeWidth = (+t.dataset.sw / K) + 'px';
+        const EP = t.dataset.p === '0' && t.dataset.rg && EPOLY[t.dataset.rg];
+        if (EP) {   // 읍면 이름: 제자리가 기호에 가리면 자기 읍면 칸 안에서 가장 가까운 빈 자리로 (칸 밖으로는 안 나감)
+          if (t.dataset.ox == null) { t.dataset.ox = t.getAttribute('x'); t.dataset.oy = t.getAttribute('y'); }
+          const hw = (t.textContent.length * fs + 4) / 2 / K, h0 = fs / K, h1 = 3 / K, o = [+t.dataset.ox, +t.dataset.oy];
+          const box = ([x, y]) => { const [sx, sy] = S2(x, y); return { x0: sx - hw * K, x1: sx + hw * K, y0: sy - fs, y1: sy + 3 }; };
+          const ok = ([x, y], inPoly) => { const bx = box([x, y]);
+            if (inPoly && ![[x - hw, y - h0], [x + hw, y - h0], [x - hw, y + h1], [x + hw, y + h1], [x, y - h0], [x, y + h1]].every(([u, v]) => pip(EP.rs, u, v))) return false;
+            return !(bx.x1 < 0 || bx.x0 > MAPW || bx.y1 < 0 || bx.y0 > MAPH) && !boxes.some(q => bx.x0 < q.x1 && bx.x1 > q.x0 && bx.y0 < q.y1 && bx.y1 > q.y0); };
+          const near = EP.cand.slice().sort((u, v) => Math.hypot(u[0] - o[0], u[1] - o[1]) - Math.hypot(v[0] - o[0], v[1] - o[1]));
+          const pick = (ok(o, false) && o) || near.find(c => ok(c, true)) || near.find(c => ok(c, false)) || o;   // 칸이 좁으면 글자 가운데만 칸 안
+          t.setAttribute('x', (+pick[0]).toFixed(2)); t.setAttribute('y', (+pick[1]).toFixed(2)); t.setAttribute('dx', 0); t.setAttribute('dy', 0); t.classList.remove('off');
+          boxes.push(box(pick)); return;
+        }
         const DP = t.classList.contains('sk-dn') && DPOLY[t.textContent];
         if (DP) {   // 동 이름: 글자 상자(화면 크기)가 자기 칸 안에 다 들어가는 후보 자리만
           const hw = (t.textContent.length * fs * 0.92 + 2) / 2 / K, hh = (fs * 0.62) / K;
