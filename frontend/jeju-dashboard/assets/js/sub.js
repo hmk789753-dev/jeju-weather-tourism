@@ -98,9 +98,9 @@ window.JejuSub = (function () {
       }
       placePins();
       if (def.load && foot) {
-        foot.textContent = data
-          ? '실제 데이터 · 팀 DB (API ' + JejuAPI.base + ')'
-          : '서버에 연결되지 않아 예시값을 보여 줍니다 · backend 서버를 켜고 새로고침하면 실제 데이터로 바뀜';
+        // 2026-12-22 팀 결정: 오류 때는 예시값만 보여 주고 아래 출처 줄은 숨김
+        foot.hidden = !data;
+        if (data) foot.textContent = '실제 데이터 · 팀 DB (API ' + JejuAPI.base + ')';
       }
     }
 
