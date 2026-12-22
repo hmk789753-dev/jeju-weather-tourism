@@ -266,14 +266,13 @@ def test_one_year_period_stays_inside_period():
     w = get("/api/season/when", **P)
     assert w["recent"] == [2025, 2026]
     facts = get("/api/season/insight/when", season="겨울", preview="true", **P)["facts"]
-    head = next(f for f in facts if f.startswith("겨울 하루 평균 입도객"))
-    assert "2025" in head and "2024" not in head and "한 해뿐" in head
+    head = next(f for f in facts if f.startswith("기간 변화 · 기간 처음 → 끝"))
+    assert "2025" in head and "2024" not in head and "한 번뿐" in head
     # 진행 중인 가을(2026 9~10월)은 '일부 달만'으로 표시하고 기간 밖 2025 가을로 대신하지 않음
-    fa = next(f for f in get("/api/season/insight/when", season="가을", preview="true", **P)["facts"] if f.startswith("가을 하루 평균 입도객"))
+    fa = next(f for f in get("/api/season/insight/when", season="가을", preview="true", **P)["facts"] if f.startswith("기간 변화 · 기간 처음 → 끝"))
     assert "2026 (기간 안 일부 달만)" in fa and "2025" not in fa
-    # 비수기 깊이도 기간과 겹치는 달력 연도(2026)만
-    off = [f for f in facts if f.startswith("1년 중 가장 붐비는 달")]
-    assert off and "2019" not in off[0] and "2025" not in off[0]
+    # 비수기 깊이는 1~12월이 다 기간 안인 해만 → 이 기간엔 없음 (기간 밖 달을 끌어오지 않음)
+    assert not any(f.startswith("비수기 · 비수기 깊이") for f in facts)
 
 
 def test_one_month_period_uses_only_that_month():
@@ -296,5 +295,28 @@ def test_one_month_period_uses_only_that_month():
     fw = get("/api/season/insight/when", season="겨울", preview="true", **P)["facts"]
     assert any("자료가 없음" in f for f in fw) and not any("2025" in f for f in fw[1:])
     fa = get("/api/season/insight/when", season="가을", preview="true", **P)["facts"]
-    assert any("9월" in f and "10월" not in f for f in fa if f.startswith("가을 달별"))
-    assert not any(f.startswith("1년 중 가장 붐비는 달") for f in fa)   # 1년이 안 되는 기간 → 비수기 깊이 생략
+    assert any("9월" in f and "10월" not in f for f in fa if f.startswith("홍보 시기 참고 · 가을 달별"))
+    assert not any(f.startswith("비수기 · 비수기 깊이") for f in fa)   # 1년이 안 되는 기간 → 비수기 깊이 생략   # 1년이 안 되는 기간 → 비수기 깊이 생략
+
+
+# ---------- AI 인사이트: 관광 기관 판단용 (2026-12-22) ----------
+def test_insight_for_agency_prompt_and_evidence():
+    # 기관 담당자 역할 · 기관 질문(비수기·기간 변화·날씨 / 지역 관심·홍보 소재) · 근거 번호 · '그래프 보기' 칸 제목
+    for tab, must in [("when", ["비수기 · ", "기간 변화 · "]), ("where", ["지역 관심 · ", "홍보 소재 · "])]:
+        d = get("/api/season/insight", tab=tab, season="가을", start="2023-03", end="2025-02", preview="true")
+        assert "제주관광공사" in d["prompt"] and "[1]" in d["prompt"] and '"basis"' in d["prompt"]
+        assert all(any(f.startswith(m) for f in d["facts"]) for m in must)
+        assert [e["n"] for e in d["evidence"]] == list(range(1, len(d["facts"])))
+        assert all(e["chart"] and e["label"] for e in d["evidence"])
+        assert d["period"]["start"] == "2023-03" and d["period"]["end"] == "2025-02"
+        assert not any(y in " ".join(d["facts"]) for y in ["2019", "2022 ", "2025 가을"])   # 기간 밖 연도 없음
+    c = get("/api/season/insight", tab="when", season="가을", start="2023-03", end="2025-02", preview="true")["period"]["compare"]
+    assert c == {"base": 2023, "now": 2024, "label": "코로나 기간 포함(2023)"}
+
+
+def test_insight_basis_with_fake_ai(monkeypatch):
+    # 실제 AI 서버는 부르지 않음 (팀 토큰 규칙) — 가짜 답의 basis 번호 중 근거 범위 안의 것만 남김
+    from app import ai_client
+    monkeypatch.setattr(ai_client, "generate", lambda prompt: '{"basis": [1, 3, 99], "summary": "가을은 4계절 중 3위입니다.", "actions": ["11월 비수기 할인", "외국인 대상 홍보"]}')
+    d = get("/api/season/insight/when", season="가을", start="2023-03", end="2025-02")
+    assert d["result"]["basis"] == [1, 3] and d["result"]["actions"] == ["11월 비수기 할인", "외국인 대상 홍보"]

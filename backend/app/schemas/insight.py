@@ -10,6 +10,7 @@ class InsightResult(BaseModel):
     actions: list[str]
     parsed: bool
     truncated: bool = False   # #13 AI 답이 잘려 끝난 문장·항목만 살렸는지
+    basis: list[int] | None = None   # AI가 해설에 쓴 근거 번호 (언제 왐서·어디 감나·누게 오맨·뭐에 쓰젠)
 
 
 class Insight(BaseModel):
@@ -20,3 +21,5 @@ class Insight(BaseModel):
     result: InsightResult | None
     is_mock: bool | None
     facts: list[str] | None = None   # 프롬프트에 넣은 근거 숫자 (화면에 함께 표시)
+    evidence: list[dict[str, Any]] | None = None   # 근거 카드: 번호·문장·'그래프 보기'로 갈 칸 제목
+    period: dict[str, Any] | None = None   # 분석 기간 · 비교 계절

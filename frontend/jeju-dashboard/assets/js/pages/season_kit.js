@@ -583,11 +583,114 @@ window.SK = (function () {
   }`;
   document.head.appendChild(css);
 
+  /* ── AI 인사이트 드롭다운 (언제 왐서·어디 감나) — 2026-12-22 최글라라
+     · 상단 검색창(search.js 의 드롭다운 모드)에 등록: JejuSearch.use(SK.aiDrop('when', 예시질문들))
+     · 누게 오맨·뭐에 쓰젠과 같은 모양(핵심 | 근거 데이터 | 지자체·관광공사 제안)을 내 파일 안에서 따로 그림 (팀원 파일은 고치지 않음)
+     · API /api/season/insight (season_trend.py) · 고른 달 그대로 (withPK) · 토큰은 백엔드 .env 에만, 브라우저는 질문 글자만 보냄
+     · 실패하면(토큰 없음·서버 꺼짐) 이유 + preview 로 받은 근거 숫자만 보여 줌 */
+  const AIS = {};   // '탭|계절|질문' → { loading } | { r } | { err, facts }
+  let aiLast = '';
+  const aiKey = (tab, ko, q) => tab + '|' + ko + '|' + (q || '');
+  const AI_WHAT = {
+    when: '기간 평균·처음→끝 변화, 4계절 중 몫·순위, 비수기 깊이, 달별 하루 평균, 날씨가 나쁜 달',
+    where: '지역 관심 변화·쏠림, 이 계절에만 뜨는 곳·검색 순위, 실제 동선 중심·돈 쓴 지역, 날씨별 찾는 유형'
+  };
+  function aiHtml(tab, ko, examples) {
+    const cur = aiLast.startsWith(tab + '|' + ko + '|') ? AIS[aiLast] : null, q = cur ? aiLast.split('|').slice(2).join('|') : '';
+    const li = a => a && a.length ? `<ul>${a.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '<p>--</p>';
+    let body = `<div class="msg">예시 질문을 누르거나 검색창에 질문을 쓰세요. 비워 두고 '인사이트 생성'을 누르면 이 화면의 ${ko} 집계값(${AI_WHAT[tab]})을 AI가 읽고 관광 기관이 할 일을 정리합니다. 원본 데이터는 보내지 않습니다.</div>`;
+    if (cur && cur.loading) body = `<div class="msg"><span class="sk-spin"></span>AI가 ${ko} 데이터를 읽는 중… (최대 1분)</div>`;
+    else if (cur && cur.err) body = `<div class="msg"><b>AI 해설을 받지 못했습니다.</b> ${esc(cur.err)}</div>` +
+      (cur.facts ? `<details><summary>이 화면의 근거 숫자 ${cur.facts.length}줄 (AI에게 보낼 내용)</summary><pre>${cur.facts.map(f => '· ' + esc(f)).join('\n')}</pre></details>` : '');
+    else if (cur && cur.r) {
+      const d = cur.r, res = d.result || {}, basis = res.basis || [], evs = d.evidence || [], P = d.period, cmp = P && P.compare;
+      const used = evs.filter(e => basis.includes(e.n)), rest = evs.filter(e => !basis.includes(e.n));
+      const card = (e, on) => `<div class="evc${on ? ' on' : ''}"><div class="et"><span class="n">${e.n}</span>${esc(e.text)}</div><button type="button" class="eg" data-skai-ev="${esc(e.chart)}">${esc(e.label)} 보기 →</button></div>`;
+      const head = P ? `<div class="evp">분석 기간 <b>${esc(P.label)}</b>${cmp ? ` · 비교 <b>${cmp.base} ${ko} → ${cmp.now} ${ko}</b>${cmp.label ? `<br><span class="cv">${esc(cmp.label)}</span>` : ''}` : ''}</div>` : '';
+      const ev = head + (evs.length ? '<div class="evw">' +
+        (used.length ? `<div class="evs">AI가 이 해설에 쓴 근거 ${used.length}개</div>${used.map(e => card(e, true)).join('')}` : '') +
+        (rest.length ? (used.length ? `<details class="evr"><summary>나머지 근거 ${rest.length}개</summary>` : `<div class="evs">AI에게 보낸 근거 ${rest.length}개</div>`) + rest.map(e => card(e, false)).join('') + (used.length ? '</details>' : '') : '') + '</div>' : '<p>--</p>');
+      body = `<div class="res"><div><h4>핵심${q ? ' · Q. ' + esc(q) : ''}${d.is_mock ? ' · MOCK 응답' : ''}</h4><p>${esc(res.summary || '')}</p>` +
+        (res.truncated ? '<p class="cut">AI 답이 중간에 끊겨 끝난 문장까지만 보여 줍니다. 다시 누르면 새로 받습니다.</p>' : '') + '</div>' +
+        `<div><h4>근거 데이터</h4>${ev}</div><div><h4>지자체·관광공사 제안</h4>${li(res.actions)}</div></div>`;
+    }
+    return `<div class="sk-aip" data-skai-tab="${tab}" data-skai-season="${ko}"><div class="top"><h3><i>✦</i>AI 인사이트 <small>${ko} · 관광 기관 판단용</small></h3>` +
+      `<button type="button" class="go" data-skai-go${cur && cur.loading ? ' disabled' : ''}>인사이트 생성</button></div>` +
+      `<div class="chips">${examples(ko).map(x => `<button type="button" data-skai-q="${esc(x)}">${esc(x)}</button>`).join('')}</div>${body}</div>`;
+  }
+  const aiRefresh = () => { if (window.JejuSearch && JejuSearch.refresh) JejuSearch.refresh(); };
+  function aiAsk(tab, ko, q) {
+    const k = aiKey(tab, ko, q); aiLast = k; AIS[k] = { loading: true }; aiRefresh();
+    const prm = withPK('/api/season/insight', { tab, season: ko, question: q || null });
+    JejuAPI.get('/api/season/insight', prm, { timeout: 90000 }).then(d => { AIS[k] = { r: d }; aiRefresh(); }, err => {
+      const msg = err && err.detail ? err.detail : 'API 서버 또는 AI 서버에 연결하지 못했습니다.';
+      JejuAPI.get('/api/season/insight', Object.assign({}, prm, { preview: true })).then(pv => { AIS[k] = { err: msg, facts: pv.facts }; aiRefresh(); },
+        () => { AIS[k] = { err: msg }; aiRefresh(); });
+    });
+  }
+  const aiDrop = (tab, examples) => ({ dropdown: ko => aiHtml(tab, ko, examples), ask: (q, ko) => aiAsk(tab, ko, q) });
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-skai-q],[data-skai-go]');
+    if (b) {
+      const box = b.closest('.sk-aip'), inp = window.JejuSearch && JejuSearch.input ? JejuSearch.input() : null;
+      const q = b.dataset.skaiQ != null ? b.dataset.skaiQ : (inp ? inp.value.trim() : '');
+      if (b.dataset.skaiQ != null && inp) inp.value = q;
+      aiAsk(box.dataset.skaiTab, box.dataset.skaiSeason, q);
+      return;
+    }
+    const g = e.target.closest('[data-skai-ev]'); if (!g) return;   // 근거 카드 '그래프 보기' → 제목에 그 글자가 든 칸으로
+    const k = g.dataset.skaiEv, tiles = [...document.querySelectorAll('.tile')];
+    const fl = k === 'kpi' ? [...document.querySelectorAll('.tile.kpi')] : tiles.filter(t => { const h = t.querySelector('h3'); return h && h.textContent.includes(k); }).slice(0, 1);
+    if (!fl.length) return;
+    if (window.JejuSearch && JejuSearch.close) JejuSearch.close();
+    fl[0].scrollIntoView({ behavior: 'smooth', block: k === 'kpi' ? 'start' : 'center' });
+    fl.forEach(t => { t.classList.remove('sk-flash'); void t.offsetWidth; t.classList.add('sk-flash'); });
+    setTimeout(() => fl.forEach(t => t.classList.remove('sk-flash')), 1800);
+  });
+  const aiCss = document.createElement('style');
+  aiCss.textContent = `
+  .ask-box.ask-wide:has(.sk-aip){max-height:calc(600*var(--u))}
+  .sk-aip .top{display:flex;align-items:center;gap:calc(10*var(--u));flex-wrap:wrap}
+  .sk-aip .top h3{margin:0;font-size:calc(15*var(--u));font-weight:600;display:inline-flex;align-items:center;gap:calc(7*var(--u))}
+  .sk-aip .top h3 i{font-style:normal;color:var(--accent)}
+  .sk-aip .top h3 small{font-weight:400;font-size:calc(12*var(--u));color:rgba(255,255,255,.7)}
+  .sk-aip .go{margin-left:auto;margin-right:calc(30*var(--u));cursor:pointer;border:0;height:calc(34*var(--u));padding:0 calc(16*var(--u));border-radius:calc(17*var(--u));background:rgba(255,255,255,.92);color:#0a2233;font-weight:600;font-size:calc(13*var(--u));white-space:nowrap}
+  .sk-aip .go:disabled{opacity:.6;cursor:wait}
+  .sk-aip .chips{display:flex;flex-wrap:wrap;gap:calc(6*var(--u));margin:calc(8*var(--u)) 0}
+  .sk-aip .chips button{height:calc(28*var(--u));padding:0 calc(12*var(--u));border:0;border-radius:calc(14*var(--u));font:inherit;font-size:calc(12.5*var(--u));font-weight:500;color:#fff;cursor:pointer;background:rgba(255,255,255,.12);transition:background .25s}
+  .sk-aip .chips button:hover{background:rgba(255,255,255,.22)}
+  .sk-aip .msg{font-size:calc(12.5*var(--u));color:rgba(255,255,255,.8)}
+  .sk-aip .res{display:grid;grid-template-columns:1.2fr 1.4fr 1fr;gap:calc(22*var(--u))}
+  .sk-aip .res h4{margin:0 0 calc(4*var(--u));font-size:calc(12*var(--u));font-weight:600;color:var(--accent)}
+  .sk-aip .res p{margin:0;font-size:calc(13.5*var(--u));line-height:1.6}
+  .sk-aip .res p.cut{margin-top:calc(6*var(--u));font-size:calc(11.5*var(--u));color:rgba(255,255,255,.6)}
+  .sk-aip .res ul{margin:0;padding-left:calc(18*var(--u));font-size:calc(13*var(--u));line-height:1.55}
+  .sk-aip .evp{font-size:calc(11.5*var(--u));color:rgba(255,255,255,.78);margin-bottom:calc(6*var(--u));line-height:1.5}
+  .sk-aip .evp b{color:#fff;font-weight:600}
+  .sk-aip .evp .cv{color:var(--accent)}
+  .sk-aip .evw{max-height:calc(300*var(--u));overflow:auto;padding-right:calc(6*var(--u))}
+  .sk-aip .evs{font-size:calc(11*var(--u));color:rgba(255,255,255,.6);margin:calc(2*var(--u)) 0 calc(4*var(--u))}
+  .sk-aip .evc{padding:calc(8*var(--u)) calc(10*var(--u));border-radius:calc(10*var(--u));border:1px solid rgba(255,255,255,.14);margin-bottom:calc(6*var(--u))}
+  .sk-aip .evc.on{border-color:color-mix(in srgb,var(--accent) 70%,transparent);background:rgba(255,255,255,.06)}
+  .sk-aip .evc .et{font-size:calc(11.5*var(--u));line-height:1.5;color:rgba(255,255,255,.88)}
+  .sk-aip .evc .n{display:inline-grid;place-items:center;min-width:calc(17*var(--u));height:calc(17*var(--u));margin-right:calc(5*var(--u));border-radius:50%;font-size:calc(10*var(--u));font-weight:700;background:rgba(255,255,255,.2)}
+  .sk-aip .evc.on .n{background:var(--accent);color:#0a2233}
+  .sk-aip .eg{margin-top:calc(6*var(--u));padding:0;background:none;border:0;color:var(--accent);font:inherit;font-size:calc(11*var(--u));cursor:pointer}
+  .sk-aip .eg:hover{text-decoration:underline}
+  .sk-aip .evr summary{font-size:calc(11*var(--u));color:rgba(255,255,255,.65);cursor:pointer;margin:calc(4*var(--u)) 0}
+  .sk-aip pre{white-space:pre-wrap;margin:calc(6*var(--u)) 0 0;font:inherit;font-size:calc(11.5*var(--u));color:rgba(255,255,255,.75)}
+  .sk-spin{display:inline-block;width:calc(12*var(--u));height:calc(12*var(--u));border:2px solid rgba(255,255,255,.3);border-top-color:#fff;border-radius:50%;animation:skspin .8s linear infinite;vertical-align:-2px;margin-right:calc(6*var(--u))}
+  @keyframes skspin{to{transform:rotate(360deg)}}
+  .tile.sk-flash{animation:skflash 1.8s ease}
+  @keyframes skflash{0%,60%{box-shadow:0 0 0 2px var(--accent) inset;border-radius:calc(12*var(--u))}100%{box-shadow:0 0 0 0 transparent inset}}
+  @media (max-width:860px){.sk-aip .res{grid-template-columns:1fr;gap:calc(14*var(--u))}.sk-aip .go{margin-right:calc(30*var(--u))}}`;
+  document.head.appendChild(aiCss);
+
   return {
     SS, YEARS, ptxt, span, spanYear, HEX, VC, KC, UP, DOWN,
     fmt, pct, sgn, pp, esc, seasonOf, use, st, vtl, qget, Q, qkey, withPK,
     lines, stack, groups, gbars, dbars, mlines, svg, tx, gl, hrank, rchip, donut, ring, bump, kp, cell, covidOn, big, band, itable,
-    H, T, K, so, auto, ai, note, none, rail, layout, page,
+    H, T, K, so, auto, ai, note, none, rail, layout, page, aiDrop,
     redraw: () => {}
   };
 })();

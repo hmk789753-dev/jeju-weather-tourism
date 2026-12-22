@@ -392,7 +392,10 @@
         return page(S, M);
       }
     });
-    // 2026-12-21 질문창 연결 (JejuSearch 가 있는 화면에서만) · AI 에는 집계값만 감 · /api/season/insight/where
-    if (window.JejuSearch) JejuSearch.use({ path: '/api/season/insight/where', params: function (q, season) { return SK.withPK('/api/season/insight/where', { question: q, season: season }); } });   // 고른 달 그대로
+    // AI 인사이트 = 상단 검색창 드롭다운 (누게 오맨·뭐에 쓰젠과 같은 모양, season_kit.js 에서 그림 · 2026-12-22 최글라라)
+    //   관광 기관(제주관광공사·제주도 관광 부서·관광협회) 담당자가 정책·마케팅을 정할 때 묻는 질문을 예시로
+    //   답 = 핵심 | 근거 데이터(고른 기간 안 숫자, '그래프 보기'로 그 칸 이동) | 기관 제안 · 질문은 고른 기간으로
+    const AIQ = ko => [`${ko}에 관광객을 분산시킬 지역은?`, `${ko} 홍보 소재로 쓸 관광지는?`, '관심은 많은데 돈을 덜 쓰는 지역은 어떻게 하나?'];
+    if (window.JejuSearch) JejuSearch.use(SK.aiDrop('where', AIQ));   // 내 파일(season_kit.js)의 드롭다운 · /api/season/insight
   }
 })();
