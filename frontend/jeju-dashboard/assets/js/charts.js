@@ -388,7 +388,8 @@ window.JejuCharts = (function () {
     if (cur && cur.loading) body = '<div class="msg"><span class="jc-spin"></span>AI가 ' + season + ' 데이터를 읽는 중… (최대 1분)</div>';
     else if (cur && cur.error) body = '<div class="msg"><b>AI 해설을 받지 못했습니다.</b> ' + esc(cur.error) + '</div>';
     else if (cur && cur.result) body = '<div class="res"><div><h4>핵심' + (q ? ' · Q. ' + esc(q) : '') + (cur.is_mock ? ' · MOCK 응답' : '') + '</h4><p>' + esc(cur.result.summary) + '</p>' +
-        (cur.result.truncated ? '<p class="cut">AI 답이 중간에 끊겨 끝난 문장까지만 보여 줍니다. 다시 누르면 새로 받습니다.</p>' : '') + '</div>' +
+        (cur.result.truncated ? '<p class="cut">AI 답이 중간에 끊겨 끝난 문장까지만 보여 줍니다. 다시 누르면 새로 받습니다.</p>' : '') +
+        ((cur.result.unverified || []).length ? '<p class="cut">확인 필요 · 근거 데이터에서 찾지 못한 숫자: ' + esc(cur.result.unverified.join(', ')) + '</p>' : '') + '</div>' +
       '<div><h4>근거 데이터</h4>' + evBox(cur) + '</div><div><h4>지자체·관광공사 제안</h4>' + li(cur.result.actions) + '</div></div>';
     if (cur && cur.error && cur.facts) body += '<details class="jc-t"><summary>이 화면의 근거 숫자 ' + cur.facts.length + '줄</summary><pre>' + cur.facts.map(function (f) { return '· ' + esc(f); }).join('\n') + '</pre></details>';
     return '<div class="jc-ai" data-ai-tab="' + tab + '" data-ai-season="' + season + '"><div class="top"><h3><i>✦</i>AI 인사이트 <small style="font-weight:400;color:' + T3 + '">' + season + '</small></h3>' +
@@ -404,7 +405,7 @@ window.JejuCharts = (function () {
     JejuAPI.get('/api/insights/season', params, { timeout: 90000 }).then(function (d) {
       AI[k] = { result: d.result, is_mock: d.is_mock, facts: d.facts, evidence: d.evidence, period: d.period }; redraw('ai');
     }, function (err) {
-      var msg = err && err.detail ? err.detail : 'API 서버 또는 AI 서버에 연결하지 못했습니다.';
+      var msg = JejuAPI.why(err);
       JejuAPI.get('/api/insights/season', Object.assign({ tab: tab, season: season, question: q || null, preview: true }, per)).then(function (pv) {
         AI[k] = { error: msg, facts: pv.facts }; redraw('ai');
       }, function () { AI[k] = { error: msg }; redraw('ai'); });

@@ -5,11 +5,12 @@
      (2026-12-22 강사 피드백 4-6: 링크 하나로 다른 서버의 값을 화면에 넣지 못하게. 팀원 PC로 시연하면 그 주소를 ALLOW에 추가)
    · 사용법:  JejuAPI.get('/api/season/when', { season: JejuAPI.ko('spring') }).then(function (data) { ... })
    · 같은 주소는 한 번만 부르고 결과를 기억함(계절 버튼을 다시 눌러도 바로 그려짐)
-   · 서버가 꺼져 있거나 8초 안에 답이 없으면 실패(catch) → 페이지는 data.js 예시값으로 그림
+   · 서버가 꺼져 있거나 8초 안에 답이 없으면 실패(catch) → 페이지는 JejuAPI.why(err) 문구만 보여 줌
+     (2026-12-22 강사 피드백 2-1·2-2: 주소·파일 이름을 보이지 않고, 예시값을 실제 값처럼 그리지 않음)
    ───────────────────────────────────────────────────────────── */
 window.JejuAPI = (function () {
   var ALLOW = ['http://127.0.0.1:8000', 'http://localhost:8000',
-               'http://127.0.0.1:9'];   // :9 = 일부러 꺼진 주소 (서버가 꺼졌을 때 예시값 화면 확인용)
+               'http://127.0.0.1:9'];   // :9 = 일부러 꺼진 주소 (서버가 꺼졌을 때 안내 화면 확인용)
   var asked = (new URLSearchParams(location.search).get('api') || '').replace(/\/$/, '');
   var BASE = ALLOW.indexOf(asked) >= 0 ? asked : ALLOW[0];
   var TIMEOUT_MS = 8000;
@@ -65,9 +66,18 @@ window.JejuAPI = (function () {
     return cache[u];
   }
 
+  // 화면에 보여 줄 실패 이유: 백엔드가 준 짧은 문구 → 없으면(연결 안 됨) 서버 안내
+  var OFF = '현재 서버가 켜져 있지 않습니다. 잠시 후 다시 이용해 주세요.';
+  function why(err) {
+    if (err && typeof err.detail === 'string' && err.detail) return err.detail;
+    return !err || !err.status || err.status === 503 ? OFF : '자료를 불러오지 못했습니다. 잠시 후 다시 이용해 주세요.';
+  }
+
   return {
     base: BASE,
     get: get,
+    OFF: OFF,
+    why: why,
     // 대시보드 계절 키 → API 계절 이름 (spring → 봄)
     ko: function (key) { return JEJU.seasons[key].ko; }
   };

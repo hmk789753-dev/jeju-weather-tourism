@@ -129,7 +129,7 @@ window.JejuSearch = (function () {
         (d.facts && d.facts.length ? '<details><summary>AI에게 보낸 근거 숫자 ' + d.facts.length + '줄</summary><pre>' + d.facts.map(function (f) { return '· ' + esc(f); }).join('\n') + '</pre></details>' : ''));
     }, function (err) {
       if (my !== seq) return;
-      show(title + '<p class="ask-msg"><b>답을 받지 못했습니다.</b> ' + esc(err && err.detail ? err.detail : 'API 서버 또는 AI 서버에 연결하지 못했습니다.') + '</p>');
+      show(title + '<p class="ask-msg"><b>답을 받지 못했습니다.</b> ' + esc(JejuAPI.why(err)) + '</p>');
     });
   }
 

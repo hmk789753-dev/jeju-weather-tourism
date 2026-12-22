@@ -22,7 +22,7 @@
   (function next(i) {
     if (i === files.length) return start();
     const s = document.createElement('script');
-    s.src = dir + files[i] + '?v=20261222a'; s.onload = s.onerror = () => next(i + 1);
+    s.src = dir + files[i] + '?v=20261222b5'; s.onload = s.onerror = () => next(i + 1);
     document.head.appendChild(s);
   })(0);
 
@@ -262,7 +262,7 @@
         ['비수기', ofl && ofl.f === ofl.l ? `${offLab(ofl.l)} 붐비는 ${ofl.l.peak_month}월 ÷ 한산한 <b>${ofl.l.low_month}월</b> = ${ofl.l.peak_low_ratio.toFixed(2)}배 — 한산한 달 상품·행사 먼저 검토` : ofl ? `붐비는 달 ÷ 한산한 달이 ${ofl.f.peak_low_ratio.toFixed(2)} → <b>${ofl.l.peak_low_ratio.toFixed(2)}배</b>로 ${ofl.l.peak_low_ratio > ofl.f.peak_low_ratio ? `커졌어요 — 가장 한산한 <b>${ofl.l.low_month}월</b> 상품·행사 먼저 검토` : '줄었어요 — 비수기 보강이 효과를 보고 있어요'}` : '기간이 1년보다 짧아 1년 중 붐비는 달 ÷ 한산한 달은 계산하지 않아요']
       ];
       rows.push([cell(12, H('그래서 무엇을 할까', `${S} 기준`) + `<div class="sk-todo">${todo.map(([h, t]) => `<div><h4>${h}</h4><p>${t}</p></div>`).join('')}</div>`
-        + note('AI 해설 자리 — 팀 토큰 규칙을 정한 뒤 /api/season/insight 연결'))]);
+        + note('AI 해설은 위 검색창을 누르면 볼 수 있어요'))]);
       return { kpis, rows, meta: '아래로 스크롤하면 자세한 분석 · 계절 버튼으로 기준 변경' };
     }
     if (!document.getElementById('sk-todo-css')) {
