@@ -17,11 +17,11 @@
    ───────────────────────────────────────────────────────────── */
 (function () {
   const dir = document.currentScript.src.replace(/[^/]*$/, '');
-  const files = ['jeju_coast.js', 'season_sd.js', 'season_sd3.js', 'season_kit.js'];
+  const files = ['jeju_coast.js', 'jeju_emd.js', 'season_sd.js', 'season_sd3.js', 'season_kit.js'];   // jeju_emd.js = 읍면동 경계 (2026-12-22 홍미경)
   (function next(i) {
     if (i === files.length) return start();
     const s = document.createElement('script');
-    s.src = dir + files[i] + '?v=20261221j'; s.onload = s.onerror = () => next(i + 1);
+    s.src = dir + files[i] + '?v=20261222b'; s.onload = s.onerror = () => next(i + 1);
     document.head.appendChild(s);
   })(0);
 
@@ -119,6 +119,28 @@
       else g += tx(MAPW / 2, 16, '해안선 파일(jeju_coast.js)을 불러오지 못해 섬 윤곽 없이 표시해요', 'middle', 'fill:rgba(255,255,255,.75);font-size:11px');
       islets.forEach(r => { g += JI ? JI.svg(smooth(r), { depth: 4, stroke: 1 }) : `<path d="${smooth(r)}" fill="rgba(255,255,255,.16)" stroke="#fff" stroke-width="1"/>`; });
       [[126.272, 33.170, 4.5, 4.5, '가파도'], [126.267, 33.118, 3, 4, '마라도']].forEach(([lo, la, rx, ry, n]) => { g += `<ellipse cx="${PX(lo)}" cy="${PY(la)}" rx="${rx}" ry="${ry}" fill="rgba(255,255,255,.16)" stroke="#fff" stroke-width="1"/>` + tx(PX(lo) + rx + 4, PY(la) + 4, n, 'start', 'font-size:10px'); });
+      // 2026-12-22 홍미경: 읍면동 칸 나누기 (jeju_emd.js 경계 42곳) · 칸 색 진하기 = 검색 비중(제주 전체 검색 중 그 읍면동 몫)
+      //   '4계절'은 네 계절 평균 · 검색 Top 30 관광지가 없는 읍면동은 0 으로 가장 연하게 · 누른 칸은 노랗게(.sk-rgon)
+      const EMD = window.JEJU_EMD;
+      if (EMD && coast) {
+        const RS = s => (((W.region || {})[s] || {}).recent) || {};
+        const share = n => (all ? SS.reduce((a, s) => a + (RS(s)[n] || 0), 0) / SS.length : RS(S)[n] || 0);
+        const vmax = Math.max(1, ...Object.keys(EMD).map(share));
+        const line = ring => ring.map(([la, lo], i) => `${i ? 'L' : 'M'}${PX(lo).toFixed(1)},${PY(la).toFixed(1)}`).join('') + 'Z';
+        g += `<clipPath id="skEmdClip"><path d="${smooth(coast)}${islets.map(smooth).join('')}"/></clipPath><g clip-path="url(#skEmdClip)">`;
+        Object.entries(EMD).forEach(([n, rings]) => {
+          const v = share(n), op = (0.04 + 0.8 * Math.pow(v / vmax, 0.7)).toFixed(2);
+          g += `<path class="sk-emd${n === openRg ? ' sk-rgon' : ''}" data-rg="${esc(n)}" d="${rings.map(line).join('')}" fill="${col}" fill-opacity="${op}" fill-rule="evenodd"
+            data-tip="${esc(`${n} · ${all ? '4계절 평균 ' : S + ' '}검색 비중 ${v ? v.toFixed(1) + '%' : '자료 적음 (Top 30 관광지 없음)'}\n누르면 지역 정보`)}"/>`;
+        });
+        g += '</g>';
+        // 칸 색 범례 (오른쪽 아래 바다 위): 적음 → 많음
+        const ex = MAPW - 196, ey = MAPH - 22;
+        g += `<defs><linearGradient id="skEmdLg"><stop offset="0" stop-color="${col}" stop-opacity=".05"/><stop offset="1" stop-color="${col}" stop-opacity=".84"/></linearGradient></defs>`
+          + tx(ex, ey + 4, '검색 비중', 'start', 'fill:#fff;font-size:10.5px') + tx(ex + 56, ey + 4, '적음', 'start', 'font-size:10px')
+          + `<rect x="${ex + 82}" y="${ey - 5}" width="76" height="10" rx="5" fill="url(#skEmdLg)" stroke="rgba(255,255,255,.6)" stroke-width=".8"/>`
+          + tx(ex + 164, ey + 4, '많음', 'start', 'font-size:10px');
+      }
       // 한라산: 등고선 느낌의 점선 타원 3겹
       const hx = PX(126.5331), hy = PY(33.3617);
       [[58, 26, .22], [38, 17, .32], [20, 9, .5]].forEach(([rx, ry, op]) => { g += `<ellipse cx="${hx}" cy="${hy}" rx="${rx}" ry="${ry}" fill="none" stroke="rgba(255,255,255,${op})" stroke-dasharray="3 4"/>`; });
@@ -216,7 +238,7 @@
         chip: ONE(S) ? null : rchip(i + 1, firstR(S, x.name) && firstR(S, x.name) <= 30 ? firstR(S, x.name) : null), tip: `${S} ${i + 1}위 · ${x.name}\n검색 ${fmt(x.n)}회 (${PT})${ONE(S) ? '' : `\n${F(S)} 순위 ${firstR(S, x.name) || '30위 밖'}`}\n누르면 ${x.region} 지역 정보` }));
       rows.push([
         cell(7, H(st.mapAll ? '계절 따라 제주 한 바퀴' : `${S} 지도`, `<span class="sk-chips">${st.mapAll ? '' : MLY.map(([k, l]) => `<button type="button" data-skly="${k}" class="${LY[k] ? 'on' : ''}" aria-pressed="${LY[k]}">${l}</button>`).join('') + '<i class="sk-csep"></i>'}<button type="button" data-skmap="0" class="${st.mapAll ? '' : 'on'}">${S}</button><button type="button" data-skmap="1" class="${st.mapAll ? 'on' : ''}">4계절</button></span>`,
-          `${st.mapAll ? '늘 인기인 곳 Top 3 · 계절마다 뜨는 곳' : [LY.search && `검색 Top ${N} · ${S}에만 뜨는 곳`, LY.card && `관광객 카드 매출 Top ${N}(원 크기 = 매출)`, LY.visit && `동선 중심 관광지 Top ${N}(내비)`, '읍면 색 = 관심 변화'].filter(Boolean).join(' · ')} · 핀·이름을 누르면 지역 정보`) + jejuMap(st.mapAll ? '전체' : S, rc)),
+          `${st.mapAll ? '늘 인기인 곳 Top 3 · 계절마다 뜨는 곳' : [LY.search && `검색 Top ${N} · ${S}에만 뜨는 곳`, LY.card && `관광객 카드 매출 Top ${N}(원 크기 = 매출)`, LY.visit && `동선 중심 관광지 Top ${N}(내비)`, '칸 색 = 검색 비중 · 이름 ▲▼ = 관심 변화'].filter(Boolean).join(' · ')} · 핀·이름을 누르면 지역 정보`) + jejuMap(st.mapAll ? '전체' : S, rc)),
         cell(5, H(`${S} 검색 Top ${N}`, ONE(S) ? '' : `칩 = ${F(S)} 대비 순위 변화`, `${PT} 검색 수 합계 · 실제 방문객 수가 아님`) + hrank(top5, { w: W5, rowH: 50, nameW: 150, c: HEX[S] })
           + so(ONE(S) ? '기간이 1년이라 순위 변화는 비교하지 않아요' : newIn.length ? `기간 첫해엔 Top ${N} 밖이던 <b>${newIn.map(x => esc(x.name)).join(' · ')}</b>이(가) 올라왔어요` : `${S} Top ${N}가 기간 첫해(${F(S)})와 같아요`))
       ]);
@@ -347,6 +369,9 @@
       .sk-dk .v{font-size:calc(26*var(--u));font-weight:500}
       .sk-bar{height:calc(8*var(--u));border-radius:calc(4*var(--u));background:rgba(255,255,255,.14);flex:1;overflow:hidden}
       .sk-bar i{display:block;height:100%}
+      .sk-emd{stroke:rgba(255,255,255,.5);stroke-width:.8;stroke-linejoin:round;cursor:pointer;transition:fill .2s,fill-opacity .2s}
+      .sk-emd:hover{stroke:#fff;stroke-width:1.6}
+      .sk-emd.sk-rgon{fill:#ffd36b;fill-opacity:.85;stroke:#fff;stroke-width:2}
       @media (max-width:860px){.sk-drawer{position:fixed;left:calc(12*var(--u));right:calc(12*var(--u));top:auto;bottom:calc(90*var(--u));width:auto;max-height:70vh}}`;
     document.head.appendChild(dcss);
     let openRg = null;
@@ -355,6 +380,7 @@
     const din = drawer.querySelector('.sk-din');
     function showRegion(name) {
       openRg = name; drawer.classList.add('open');
+      document.querySelectorAll('.sk-emd').forEach(p => p.classList.toggle('sk-rgon', p.dataset.rg === name));   // 지도에서 고른 칸 노랗게
       const S = curS;
       din.innerHTML = `<h2>${esc(name)}</h2><div class="sk-note">${S} · 불러오는 중…</div>`;
       JejuAPI.get('/api/season/region', { region_name: name, season: S }).then(r => {
