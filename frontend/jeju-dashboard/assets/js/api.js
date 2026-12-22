@@ -1,13 +1,17 @@
 /* ─────────────────────────────────────────────────────────────
    팀 백엔드(FastAPI) 부르기 — 모든 페이지 공통
    · 서버 주소: 기본 http://127.0.0.1:8000
-     다른 주소를 쓰려면 페이지 주소 뒤에 ?api=http://주소:포트 를 붙임
+     다른 주소를 쓰려면 페이지 주소 뒤에 ?api=http://주소:포트 를 붙임 — 단, 아래 ALLOW 목록에 있는 주소만
+     (2026-12-22 강사 피드백 4-6: 링크 하나로 다른 서버의 값을 화면에 넣지 못하게. 팀원 PC로 시연하면 그 주소를 ALLOW에 추가)
    · 사용법:  JejuAPI.get('/api/season/when', { season: JejuAPI.ko('spring') }).then(function (data) { ... })
    · 같은 주소는 한 번만 부르고 결과를 기억함(계절 버튼을 다시 눌러도 바로 그려짐)
    · 서버가 꺼져 있거나 8초 안에 답이 없으면 실패(catch) → 페이지는 data.js 예시값으로 그림
    ───────────────────────────────────────────────────────────── */
 window.JejuAPI = (function () {
-  var BASE = (new URLSearchParams(location.search).get('api') || 'http://127.0.0.1:8000').replace(/\/$/, '');
+  var ALLOW = ['http://127.0.0.1:8000', 'http://localhost:8000',
+               'http://127.0.0.1:9'];   // :9 = 일부러 꺼진 주소 (서버가 꺼졌을 때 예시값 화면 확인용)
+  var asked = (new URLSearchParams(location.search).get('api') || '').replace(/\/$/, '');
+  var BASE = ALLOW.indexOf(asked) >= 0 ? asked : ALLOW[0];
   var TIMEOUT_MS = 8000;
   var cache = {};
 

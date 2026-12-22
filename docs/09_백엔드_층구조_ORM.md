@@ -42,7 +42,7 @@
 
 | 파일 | 줄 수 | 하는 일 |
 |---|---|---|
-| [`app/routers/forecast.py`](../backend/app/routers/forecast.py) | 50 | URL, 503 처리 |
+| [`app/routers/forecast.py`](../backend/app/routers/forecast.py) | 45 | URL만 (DB 오류는 `logging_setup.py` 한 곳에서 503/500) |
 | [`app/services/forecast_service.py`](../backend/app/services/forecast_service.py) | 50 | 전체·내국인·외국인 예측 묶기 |
 | [`app/services/forecast_methods.py`](../backend/app/services/forecast_methods.py) | 80 | Holt-Winters · 증가율 계산 |
 | [`app/repositories/visitor_repository.py`](../backend/app/repositories/visitor_repository.py) | 10 | 월별 입도객 읽기 |
@@ -90,14 +90,33 @@ return list(db.scalars(stmt))
 ## 6. 주의
 
 - **DB 구조는 ORM으로 바꾸지 않습니다.** `Base.metadata.create_all()`은 쓰지 않습니다. 테이블 추가·변경은 지금처럼 [`db/`](../db/README.md) Alembic 마이그레이션으로 합니다.
-- Alembic의 `target_metadata`는 아직 `None`입니다. 모델이 61개 테이블을 다 갖추기 전에 연결하면 `--autogenerate`가 "모델에 없는 테이블 = 지울 테이블"로 봅니다.
+- Alembic의 `target_metadata`는 아직 `None`입니다. 모델이 62개 테이블을 다 갖추기 전에 연결하면 `--autogenerate`가 "모델에 없는 테이블 = 지울 테이블"로 봅니다.
 - 기존 `app/db.py`(psycopg)는 모든 라우터를 옮길 때까지 그대로 둡니다. 두 방식이 한동안 같이 돕니다.
 - 접속 정보는 둘 다 레포 루트 `.env`의 `PG*` 값입니다. 코드에 비밀번호를 쓰지 않습니다.
+- **DB 오류는 라우터에서 잡지 않습니다** (2026-12-22 강사 피드백). [`app/logging_setup.py`](../backend/app/logging_setup.py)가 한 곳에서 ORM 연결 실패 → 503, 그 밖의 DB 오류 → 500으로 바꾸고, 응답에는 짧은 문구만 넣습니다 (DB 주소·포트·SQL 원문은 로그에만). 라우터에 `try / except OperationalError`를 쓰지 마세요.
 
 ## 7. 진행 현황
 
 | 라우터 | 담당 | ORM · 층 구조 |
 |---|---|---|
-| `forecast.py` | 홍미경 | ✅ 2026-12-21 |
-| `season.py` | 김경철 | ⬜ |
-| `analysis.py` · `analysis_spending.py` · `insights.py` · `region.py` · `season_trend.py` · `spending.py` · `visitors.py` · `weather.py` | 최글라라 | ⬜ |
+2026-12-22 기준 (라우터 안 `conn.execute` 수는 그때 센 값)
+
+| 라우터 | 담당 | ORM · 층 구조 | 남은 SQL |
+|---|---|---|---|
+| `forecast.py` | 홍미경 | ✅ 전환 (2026-12-21, 팀 본보기) | 0 |
+| `insights.py` | 최글라라 | ✅ 전환 (리포지토리 `insight_repository`, 서비스 `insight_service`). `analysis.py` 함수를 직접 부르는 부분은 남음 | 0 |
+| `season.py` | 김경철 | 🔶 방문객 부분(`/api/visitors/season/*`)만 전환. 소비 부분은 SQL | 14 |
+| `season_trend.py` | 최글라라 | ⬜ | 18 |
+| `spending.py` · `region.py` · `weather.py` · `visitors.py` · `analysis.py` · `analysis_spending.py` | 김경철 · 최글라라 | ⬜ | 31 |
+
+## 8. 남은 전환 계획
+
+발표(제출) 전에는 **전환을 여기서 멈춥니다.** 큰 파일을 급하게 옮기면 화면 숫자가 바뀔 위험이 더 크기 때문입니다. 대신 순서를 정해 둡니다.
+
+| 순서 | 할 일 | 왜 이 순서인가 |
+|---|---|---|
+| 1 | `season.py`와 `season_trend.py`의 AI 해설 코드(근거 번호 붙이기 · 프롬프트 · `basis` 읽기)를 `services/insight_service.py`의 함수 하나로 합치기. 계절 함수(`season_of`, `SEASONS`)는 `season_calc.py` 것만 남기기 | 두 벌이라 한쪽만 고치면 답 형식이 달라짐 (이슈 T6과 같은 종류) |
+| 2 | AI 해설에서 숫자 모으기(DB)와 AI 부르기를 나눠, DB 연결을 먼저 돌려주기 | AI를 기다리는 최대 60초 동안 DB 연결을 잡고 있음 |
+| 3 | `insights.py`가 부르는 `analysis.visitors_monthly`·`correlation`을 `repositories/analysis_repository.py`로 옮기기 | 라우터가 다른 라우터 함수를 부르면 URL 파라미터 변경이 AI 해설까지 깨뜨림 |
+| 4 | `season_trend.py` → `spending.py` → 나머지 순서로 한 라우터씩 전환 (§4 순서, `api_snapshot.py`로 전후 비교) | SQL이 많은 파일부터 |
+
