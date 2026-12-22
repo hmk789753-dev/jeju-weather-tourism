@@ -21,7 +21,7 @@
   (function next(i) {
     if (i === files.length) return start();
     const s = document.createElement('script');
-    s.src = dir + files[i] + '?v=20261222d'; s.onload = s.onerror = () => next(i + 1);
+    s.src = dir + files[i] + '?v=20261222e'; s.onload = s.onerror = () => next(i + 1);
     document.head.appendChild(s);
   })(0);
 
@@ -62,48 +62,10 @@
        · 이름표는 핀·다른 이름표와 겹치지 않는 자리를 찾고, 멀리 밀려나면 핀과 가는 선으로 이음 */
     const MAPW = 660, MAPH = 408;
     const PX = lo => 30 + (lo - 126.14) * 694, PY = la => 26 + (33.575 - la) * 831;
-    // 동 지역 확대 (2026-12-22 최글라라): 큰 지도에선 시내 동이 작아 이름이 겹침 → 제주시·서귀포시 동만 크게 따로 그림
-    //   칸 색 = 큰 지도와 같은 검색 비중 · 누르면 같은 지역 정보 창 · 동 이름 모두 표시
-    function dongZoom(S) {
-      const EMD = window.JEJU_EMD; if (!EMD) return '';
-      const all = S === '전체', col = all ? '#fff' : HEX[S];
-      const RS = s => (((W.region || {})[s] || {}).recent) || {};
-      const share = n => (all ? SS.reduce((a, s) => a + (RS(s)[n] || 0), 0) / SS.length : RS(S)[n] || 0);
-      const vmax = Math.max(1, ...Object.keys(EMD).map(share)), K = Math.cos(33.4 * Math.PI / 180);
-      // 확대 범위 = 시내 중심 [경도0, 경도1, 위도0, 위도1] · 범위 밖으로 길게 뻗은 동(아라·노형·효돈 등)은 잘라서 그림
-      const panel = (title, [lo0, lo1, la0, la1], w) => {
-        const pad = 6, top = 20, sc = (w - 2 * pad) / ((lo1 - lo0) * K), h = Math.round(top + pad + (la1 - la0) * sc);
-        const X = lo => pad + (lo - lo0) * K * sc, Y = la => top + (la1 - la) * sc, id = 'skDz' + Math.round(lo0 * 1000);
-        const inb = ([la, lo]) => la >= la0 && la <= la1 && lo >= lo0 && lo <= lo1;
-        const names = Object.keys(EMD).filter(n => /동$/.test(n) && EMD[n].some(r => r.some(inb)));
-        let g = `<clipPath id="${id}"><rect x="${pad}" y="${top}" width="${w - 2 * pad}" height="${h - top - pad}" rx="10"/></clipPath>`
-          + tx(pad + 2, 13, title, 'start', 'fill:#fff;font-size:12px;font-weight:700') + `<g clip-path="url(#${id})">`;
-        const lab = [];
-        names.forEach(n => {
-          const v = share(n), op = (0.04 + 0.8 * Math.pow(v / vmax, 0.7)).toFixed(2), rings = EMD[n];
-          g += `<path class="sk-emd${n === openRg ? ' sk-rgon' : ''}" data-rg="${esc(n)}" d="${rings.map(r => r.map(([la, lo], i) => `${i ? 'L' : 'M'}${X(lo).toFixed(1)},${Y(la).toFixed(1)}`).join('') + 'Z').join('')}" fill="${col}" fill-opacity="${op}" fill-rule="evenodd"
-            data-tip="${esc(`${n} · ${all ? '4계절 평균 ' : S + ' '}검색 비중 ${v ? v.toFixed(1) + '%' : '자료 적음 (Top 30 관광지 없음)'}\n누르면 지역 정보`)}"/>`;
-          // 이름 자리: 범위 안에 든 꼭짓점들의 평균 (잘린 동도 보이는 부분 가운데)
-          const q = rings.flat().filter(inb), cx = q.reduce((a, p) => a + X(p[1]), 0) / q.length, cy = q.reduce((a, p) => a + Y(p[0]), 0) / q.length;
-          const r = rings.reduce((a, b) => (b.length > a.length ? b : a)); let A = 0, ax = 0, ay = 0;
-          for (let i = 0; i < r.length; i++) { const x0 = X(r[i][1]), y0 = Y(r[i][0]), x1 = X(r[(i + 1) % r.length][1]), y1 = Y(r[(i + 1) % r.length][0]), c = x0 * y1 - x1 * y0; A += c; ax += (x0 + x1) * c; ay += (y0 + y1) * c; }
-          const full = rings.every(rr => rr.every(inb)) && A;
-          lab.push([n, full ? ax / (3 * A) : cx, full ? ay / (3 * A) : cy]);
-        });
-        g += '</g>';
-        const box = [], hit = b => box.some(o => b.x0 < o.x1 && b.x1 > o.x0 && b.y0 < o.y1 && b.y1 > o.y0);
-        lab.sort((a, b) => a[2] - b[2]).forEach(([n, x, y]) => {
-          const wd = n.length * 10 + 2;
-          const pos = [[0, 0], [0, -10], [0, 10], [-wd * 0.6, 0], [wd * 0.6, 0], [0, -19], [0, 19]].map(([dx, dy]) => [x + dx, y + dy])
-            .find(([a, b]) => a - wd / 2 > pad && a + wd / 2 < w - pad && !hit({ x0: a - wd / 2, x1: a + wd / 2, y0: b - 9, y1: b + 3 })) || [x, y];
-          box.push({ x0: pos[0] - wd / 2, x1: pos[0] + wd / 2, y0: pos[1] - 9, y1: pos[1] + 3 });
-          g += `<text class="sk-dn" data-rg="${esc(n)}" x="${pos[0].toFixed(1)}" y="${(pos[1] + 3).toFixed(1)}" text-anchor="middle" style="font-size:10.5px">${esc(n)}</text>`;
-        });
-        return `<svg class="ch" viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid meet">${g}</svg>`;
-      };
-      return `<div class="sk-dz"><div class="sk-note">동 지역 확대 — 큰 지도에선 시내 동이 작아 이름을 다 못 적어 따로 크게 그렸어요 · 칸 색 = 검색 비중 · 누르면 지역 정보</div>`
-        + panel('제주시 동 지역', [126.425, 126.625, 33.462, 33.528], 660) + panel('서귀포시 동 지역', [126.385, 126.625, 33.225, 33.285], 660) + '</div>';
-    }
+    // 2026-12-22 최글라라: 아래 '동 지역 확대' 지도 2개는 없애고, 큰 지도를 확대·끌어서 보게 바꿈 (zoomMap)
+    let DPOLY = {};   // 동 이름 → { rs: 칸 경계(지도 좌표), cand: 칸 안 이름 자리 후보 [x, y, 경계까지 거리] }
+    const pip = (rs, x, y) => { let c = false; rs.forEach(r => { for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const [xi, yi] = r[i], [xj, yj] = r[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } }); return c; };
+    const segD = (x, y, [ax, ay], [bx, by]) => { const dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy, t = L ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L)) : 0; return Math.hypot(x - ax - t * dx, y - ay - t * dy); };
     function jejuMap(S, rc) {
       const all = S === '전체', XY = W.spot_xy, col = all ? '#fff' : HEX[S];
       const C = window.JEJU_COAST || {}, coast = W.coast || C.coast, islets = W.islets || C.islets || [];
@@ -126,7 +88,7 @@
       });
       // 동선 중심(데이터랩 중심 관광지 Top 5): 실제 좌표에 마름모
       const AVd = !all && LY.visit && Q(...CS(S)), AV = AVd && AVd.seasons[S] ? AVd.seasons[S].top : [];
-      AV.filter(x => x.latlon).forEach((x, i) => pins.push({ name: `${x.name.length > 9 ? x.name.slice(0, 9) + '…' : x.name}`, kind: 'visit', no: i + 1,
+      AV.filter(x => x.latlon).forEach((x, i) => pins.push({ name: `${x.name.length > 9 ? x.name.slice(0, 9) + '…' : x.name}`, spot: x.name, kind: 'visit', no: i + 1,
         x: PX(x.latlon[1]), y: PY(x.latlon[0]), tip: `동선 중심 ${i + 1}위 · ${x.name}\n${x.sigungu || ''} · ${x.kind || ''}\n다른 관광지와 이어지는 정도(내비) · ${PT}` }));
       // 글자 자리 찾기용 상자: 핀 기호 · 범례 · 한라산 · 읍면 이름
       const boxes = pins.map(p => ({ x0: p.x - 9, x1: p.x + 9, y0: p.y - 9, y1: p.y + 9 }));
@@ -144,13 +106,14 @@
           d += `C${(p1[0] + (p2[0] - p0[0]) / 6).toFixed(1)},${(p1[1] + (p2[1] - p0[1]) / 6).toFixed(1)} ${(p2[0] - (p3[0] - p1[0]) / 6).toFixed(1)},${(p2[1] - (p3[1] - p1[1]) / 6).toFixed(1)} ${p2[0].toFixed(1)},${p2[1].toFixed(1)}`; }
         return d + 'Z';
       };
+      let fx = '';   // 확대해도 제자리에 있는 것 (범례)
       let g = `<defs><radialGradient id="skLand" cx="50%" cy="48%" r="60%"><stop offset="0" stop-color="rgba(255,255,255,.24)"/><stop offset="1" stop-color="rgba(255,255,255,.1)"/></radialGradient></defs>`;
       // 섬: 누게 오맨 지도와 같은 3D 유리 모양(홍미경 island3d.js), 없으면 평면 모양
       const JI = window.JejuIsland;
       if (coast) g += JI ? JI.svg(smooth(coast)) : `<path d="${smooth(coast)}" fill="url(#skLand)" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/>`;
       else g += tx(MAPW / 2, 16, '해안선 파일(jeju_coast.js)을 불러오지 못해 섬 윤곽 없이 표시해요', 'middle', 'fill:rgba(255,255,255,.75);font-size:11px');
       islets.forEach(r => { g += JI ? JI.svg(smooth(r), { depth: 4, stroke: 1 }) : `<path d="${smooth(r)}" fill="rgba(255,255,255,.16)" stroke="#fff" stroke-width="1"/>`; });
-      [[126.272, 33.170, 4.5, 4.5, '가파도'], [126.267, 33.118, 3, 4, '마라도']].forEach(([lo, la, rx, ry, n]) => { g += `<ellipse cx="${PX(lo)}" cy="${PY(la)}" rx="${rx}" ry="${ry}" fill="rgba(255,255,255,.16)" stroke="#fff" stroke-width="1"/>` + tx(PX(lo) + rx + 4, PY(la) + 4, n, 'start', 'font-size:10px'); });
+      [[126.272, 33.170, 4.5, 4.5, '가파도'], [126.267, 33.118, 3, 4, '마라도']].forEach(([lo, la, rx, ry, n]) => { g += `<ellipse cx="${PX(lo)}" cy="${PY(la)}" rx="${rx}" ry="${ry}" fill="rgba(255,255,255,.16)" stroke="#fff" stroke-width="1"/>` + `<text class="sk-lb" data-p="1" data-fs="10" data-sw="2.4" x="${PX(lo) + rx + 4}" y="${PY(la) + 4}" text-anchor="start">${n}</text>`; });
       // 2026-12-22 홍미경: 읍면동 칸 나누기 (jeju_emd.js 경계 42곳) · 칸 색 진하기 = 검색 비중(제주 전체 검색 중 그 읍면동 몫)
       //   '4계절'은 네 계절 평균 · 검색 Top 30 관광지가 없는 읍면동은 0 으로 가장 연하게 · 누른 칸은 노랗게(.sk-rgon)
       const EMD = window.JEJU_EMD;
@@ -163,12 +126,13 @@
         Object.entries(EMD).forEach(([n, rings]) => {
           const v = share(n), op = (0.04 + 0.8 * Math.pow(v / vmax, 0.7)).toFixed(2);
           g += `<path class="sk-emd${n === openRg ? ' sk-rgon' : ''}" data-rg="${esc(n)}" d="${rings.map(line).join('')}" fill="${col}" fill-opacity="${op}" fill-rule="evenodd"
-            data-tip="${esc(`${n} · ${all ? '4계절 평균 ' : S + ' '}검색 비중 ${v ? v.toFixed(1) + '%' : '자료 적음 (Top 30 관광지 없음)'}\n누르면 지역 정보`)}"/>`;
+            data-tip="${esc(`${n}${/^(송산|정방|중앙|천지)동$/.test(n) ? ' (서귀동 일대)' : ''} · ${all ? '4계절 평균 ' : S + ' '}검색 비중 ${v ? v.toFixed(1) + '%' : '자료 적음 (Top 30 관광지 없음)'}\n누르면 지역 정보`)}"/>`;
         });
         g += '</g>';
         // 칸 색 범례 (오른쪽 아래 바다 위): 적음 → 많음
         const ex = MAPW - 196, ey = MAPH - 22;
-        g += `<defs><linearGradient id="skEmdLg"><stop offset="0" stop-color="${col}" stop-opacity=".05"/><stop offset="1" stop-color="${col}" stop-opacity=".84"/></linearGradient></defs>`
+        fx += `<rect class="sk-zbg" x="${ex - 8}" y="${ey - 13}" width="204" height="26" rx="8" fill="rgba(12,30,44,.72)" style="display:none"/>`;
+        fx += `<defs><linearGradient id="skEmdLg"><stop offset="0" stop-color="${col}" stop-opacity=".05"/><stop offset="1" stop-color="${col}" stop-opacity=".84"/></linearGradient></defs>`
           + tx(ex, ey + 4, '검색 비중', 'start', 'fill:#fff;font-size:10.5px') + tx(ex + 56, ey + 4, '적음', 'start', 'font-size:10px')
           + `<rect x="${ex + 82}" y="${ey - 5}" width="76" height="10" rx="5" fill="url(#skEmdLg)" stroke="rgba(255,255,255,.6)" stroke-width=".8"/>`
           + tx(ex + 164, ey + 4, '많음', 'start', 'font-size:10px');
@@ -176,31 +140,41 @@
       // 한라산: 등고선 느낌의 점선 타원 3겹
       const hx = PX(126.5331), hy = PY(33.3617);
       [[58, 26, .22], [38, 17, .32], [20, 9, .5]].forEach(([rx, ry, op]) => { g += `<ellipse cx="${hx}" cy="${hy}" rx="${rx}" ry="${ry}" fill="none" stroke="rgba(255,255,255,${op})" stroke-dasharray="3 4"/>`; });
-      g += `<path d="M${hx - 5},${hy + 3} L${hx},${hy - 5} L${hx + 5},${hy + 3}Z" fill="rgba(255,255,255,.7)"/>` + tx(hx, hy + 16, '한라산', 'middle', 'fill:rgba(255,255,255,.8);font-size:10.5px');
+      g += `<path d="M${hx - 5},${hy + 3} L${hx},${hy - 5} L${hx + 5},${hy + 3}Z" fill="rgba(255,255,255,.7)"/>` + `<text class="sk-lb" data-p="0" data-fs="10.5" data-sw="2.4" x="${hx}" y="${hy + 16}" text-anchor="middle" style="fill:rgba(255,255,255,.8)">한라산</text>`;
       // 읍면 이름 (관심 변화 색)
       const chg = {}; if (rc && !all) { rc.rising.forEach(x => { chg[x.region_name] = x.change_pp; }); rc.falling.forEach(x => { chg[x.region_name] = x.change_pp; }); }
       const towns = Object.assign({}, W.towns); delete towns['우도면'];
       Object.entries(towns).forEach(([n, [la, lo]]) => {
         const d = chg[n], cc = d == null ? 'rgba(255,255,255,.8)' : d > 0 ? UP : DOWN;   // 3D 섬 위에서도 읽히게 (홍미경 글자 테두리)
-        g += `<text data-rg="${n}" x="${PX(lo)}" y="${PY(la)}" text-anchor="middle" style="fill:${cc};font-size:11px;font-weight:${d == null ? 600 : 800};cursor:pointer;paint-order:stroke;stroke:rgba(10,24,36,.35);stroke-width:3px"${d != null ? ` data-tip="${esc(`${n} · 관심 ${pp(d)}\n누르면 지역 정보`)}"` : ''}>${n}${d == null ? '' : d > 0 ? ' ▲' : ' ▼'}</text>`;
+        g += `<text class="sk-lb" data-p="0" data-fs="11" data-sw="3" data-rg="${n}" x="${PX(lo)}" y="${PY(la)}" text-anchor="middle" style="fill:${cc};font-weight:${d == null ? 600 : 800};cursor:pointer;paint-order:stroke;stroke:rgba(10,24,36,.35)"${d != null ? ` data-tip="${esc(`${n} · 관심 ${pp(d)}\n누르면 지역 정보`)}"` : ''}>${n}${d == null ? '' : d > 0 ? ' ▲' : ' ▼'}</text>`;
       });
-      if (!pins.some(p => p.name === '우도')) g += tx(PX(126.953), PY(33.53), '우도', 'middle', 'font-size:10px');
-      // 동 이름 (2026-12-22 최글라라): 칸 가운데에 작게 · 핀 이름표·읍면 이름·다른 동 이름과 겹치면 생략(마우스를 올리면 이름이 보임)
+      if (!pins.some(p => p.name === '우도')) g += `<text class="sk-lb" data-p="1" data-fs="10" data-sw="2.4" data-rg="우도면" x="${PX(126.953)}" y="${PY(33.53)}" text-anchor="middle" style="cursor:pointer">우도</text>`;
+      // 동 이름 (2026-12-22 최글라라): 이름은 반드시 자기 동 칸 안에만 → 칸 안 넓은 자리 후보를 미리 찾아 두고,
+      //   zoomApply 가 화면 크기에서 글자 상자가 칸 안에 다 들어가고 다른 이름·기호와 안 겹치는 자리를 고름 (자리가 없으면 확대했을 때 나옴)
+      DPOLY = {};
       if (EMD) {
-        const cen = rings => { const r = rings.reduce((a, b) => (b.length > a.length ? b : a)); let A = 0, cx = 0, cy = 0;
-          for (let i = 0, n = r.length; i < n; i++) { const [y0, x0] = [PY(r[i][0]), PX(r[i][1])], [y1, x1] = [PY(r[(i + 1) % n][0]), PX(r[(i + 1) % n][1])], c = x0 * y1 - x1 * y0; A += c; cx += (x0 + x1) * c; cy += (y0 + y1) * c; }
-          return A ? [cx / (3 * A), cy / (3 * A)] : [PX(r[0][1]), PY(r[0][0])]; };
-        Object.entries(EMD).filter(([n]) => /동$/.test(n)).map(([n, rings]) => [n, cen(rings)]).sort((a, b) => a[1][1] - b[1][1]).forEach(([n, [x, y]]) => {
-          const w = n.length * 9.6 + 6, bx = { x0: x - w / 2, x1: x + w / 2, y0: y - 9, y1: y + 3 };
-          if (hit(bx)) return;
-          boxes.push(bx);
-          g += `<text class="sk-dn" data-rg="${esc(n)}" x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="middle">${esc(n)}</text>`;
+        Object.entries(EMD).filter(([n]) => /동$/.test(n)).forEach(([n, rings]) => {
+          const rs = rings.map(r => r.map(([la, lo]) => [PX(lo), PY(la)]));
+          let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; rs.flat().forEach(([x, y]) => { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); });
+          const cand = [], G = 18;
+          for (let a = 0; a <= G; a++) for (let b = 0; b <= G; b++) {
+            const x = x0 + (x1 - x0) * a / G, y = y0 + (y1 - y0) * b / G;
+            if (!pip(rs, x, y)) continue;
+            let d = 1e9; rs.forEach(r => r.forEach((p, k) => { const q = r[(k + 1) % r.length]; d = Math.min(d, segD(x, y, p, q)); }));
+            cand.push([x, y, d]);
+          }
+          cand.sort((a, b) => b[2] - a[2]);
+          DPOLY[n] = { rs, cand: cand.slice(0, 24) };
+          const [cx, cy] = cand.length ? cand[0] : [(x0 + x1) / 2, (y0 + y1) / 2];
+          g += `<text class="sk-dn sk-lb" data-p="${2 + Math.round(1000 - (cand[0] ? cand[0][2] : 0))}" data-fs="9.5" data-sw="2.6" data-rg="${esc(n)}" x="${cx.toFixed(1)}" y="${cy.toFixed(1)}" text-anchor="middle" dominant-baseline="central">${esc(n)}</text>`;
         });
       }
-      pins.filter(p => p.kind === 'card').forEach(p => { g += `<circle cx="${p.x}" cy="${p.y}" r="${p.r.toFixed(1)}" fill="rgba(255,255,255,.18)" stroke="#fff" stroke-width="1.2" stroke-dasharray="3 2" pointer-events="none"/>`; });
+      pins.filter(p => p.kind === 'card').forEach(p => { g += `<circle class="sk-pz" data-x="${p.x}" data-y="${p.y}" cx="${p.x}" cy="${p.y}" r="${p.r.toFixed(1)}" fill="rgba(255,255,255,.18)" stroke="#fff" stroke-width="1.2" stroke-dasharray="3 2" pointer-events="none"/>`; });
       // 기호만: 검색 Top = 번호 원 · 이 계절에만 뜨는 곳 = ★ 원 · 소비 = 점선 원(크기 = 매출) · 동선 중심 = 번호 마름모 (이름·숫자는 마우스를 올리면)
       pins.forEach(p => {
-        const lift = p.kind === 'lift', at = `data-tip="${esc(p.tip + (p.rg ? '\n누르면 ' + p.rg + ' 지역 정보' : ''))}"${p.rg ? ` data-rg="${esc(p.rg)}"` : ''} class="sk-pin" style="cursor:${p.rg ? 'pointer' : 'default'}"`;
+        // 2026-12-22 최글라라: 관광지 기호를 누르면 그 관광지 정보 (소비 원만 읍면동 정보)
+        const lift = p.kind === 'lift', sp = p.kind === 'card' ? null : (p.spot || p.name);
+        const at = `data-tip="${esc(p.tip + (sp ? '\n누르면 관광지 정보' : p.rg ? '\n누르면 ' + p.rg + ' 지역 정보' : ''))}"${sp ? ` data-spot="${esc(sp)}"` : p.rg ? ` data-rg="${esc(p.rg)}"` : ''} class="sk-pin sk-pz" data-x="${p.x}" data-y="${p.y}" style="cursor:pointer"`;
         if (p.kind === 'card') { g += `<g ${at}><circle cx="${p.x}" cy="${p.y}" r="${Math.max(p.r, 9).toFixed(1)}" fill="transparent"/><circle cx="${p.x}" cy="${p.y}" r="3.5" fill="#fff"/></g>`; return; }
         if (p.kind === 'visit') { g += `<g ${at}><rect x="${p.x - 7}" y="${p.y - 7}" width="14" height="14" rx="2" transform="rotate(45 ${p.x} ${p.y})" fill="#fff" stroke="rgba(10,34,51,.7)" stroke-width="1.2"/><text x="${p.x}" y="${p.y + 3.3}" text-anchor="middle" style="fill:#0a2233;font-size:9px;font-weight:800">${p.no}</text></g>`; return; }
         g += `<g ${at}><circle cx="${p.x}" cy="${p.y}" r="9" fill="${lift ? 'rgba(10,34,51,.85)' : p.c}" stroke="${lift ? p.c : 'rgba(10,34,51,.7)'}" stroke-width="1.8"/>
@@ -217,8 +191,8 @@
         if (LY.card) { lg += `<circle cx="${lx + 7}" cy="0" r="6.5" fill="rgba(255,255,255,.2)" stroke="#fff" stroke-dasharray="3 2"/>${tx(lx + 17, 4, '소비', 'start', 'fill:#fff;font-size:10.5px')}`; lx += 56; }
         if (LY.visit) { lg += `<rect x="${lx + 2}" y="-5" width="10" height="10" rx="1.5" transform="rotate(45 ${lx + 7} 0)" fill="#fff"/>${tx(lx + 17, 4, '동선 중심', 'start', 'fill:#fff;font-size:10.5px')}`; }
       }
-      g += `<g transform="translate(6 13)">${lg}</g>`;
-      return svg(MAPW, MAPH, g) + dongZoom(S);
+      fx += `<rect class="sk-zbg" x="0" y="0" width="${legW}" height="26" rx="8" fill="rgba(12,30,44,.72)" style="display:none"/><g transform="translate(6 13)">${lg}</g>`;
+      return `<div class="sk-mapw">${svg(MAPW, MAPH, `<g class="sk-zg">${g}</g>${fx}`)}<div class="sk-zb"><button type="button" data-skz="in" aria-label="확대">+</button><button type="button" data-skz="out" aria-label="축소">−</button><button type="button" data-skz="0" aria-label="처음 크기로" title="처음 크기로">⟲</button></div></div>`;
     }
 
 
@@ -272,7 +246,7 @@
         chip: ONE(S) ? null : rchip(i + 1, firstR(S, x.name) && firstR(S, x.name) <= 30 ? firstR(S, x.name) : null), tip: `${S} ${i + 1}위 · ${x.name}\n검색 ${fmt(x.n)}회 (${PT})${ONE(S) ? '' : `\n${F(S)} 순위 ${firstR(S, x.name) || '30위 밖'}`}\n누르면 ${x.region} 지역 정보` }));
       rows.push([
         cell(7, H(st.mapAll ? '계절 따라 제주 한 바퀴' : `${S} 지도`, `<span class="sk-chips">${st.mapAll ? '' : MLY.map(([k, l]) => `<button type="button" data-skly="${k}" class="${LY[k] ? 'on' : ''}" aria-pressed="${LY[k]}">${l}</button>`).join('') + '<i class="sk-csep"></i>'}<button type="button" data-skmap="0" class="${st.mapAll ? '' : 'on'}">${S}</button><button type="button" data-skmap="1" class="${st.mapAll ? 'on' : ''}">4계절</button></span>`,
-          `${st.mapAll ? '늘 인기인 곳 Top 3 · 계절마다 뜨는 곳' : [LY.search && `검색 Top ${N} · ${S}에만 뜨는 곳`, LY.card && `관광객 카드 매출 Top ${N}(원 크기 = 매출)`, LY.visit && `동선 중심 관광지 Top ${N}(내비)`, '칸 색 = 검색 비중 · 이름 ▲▼ = 관심 변화'].filter(Boolean).join(' · ')} · 기호에 마우스를 올리면 이름 · 칸·기호를 누르면 지역 정보`) + jejuMap(st.mapAll ? '전체' : S, rc)),
+          `${st.mapAll ? '늘 인기인 곳 Top 3 · 계절마다 뜨는 곳' : [LY.search && `검색 Top ${N} · ${S}에만 뜨는 곳`, LY.card && `관광객 카드 매출 Top ${N}(원 크기 = 매출)`, LY.visit && `동선 중심 관광지 Top ${N}(내비)`, '칸 색 = 검색 비중 · 이름 ▲▼ = 관심 변화'].filter(Boolean).join(' · ')} · 휠·＋−로 확대, 끌어서 이동 (확대할수록 동 이름이 더 보임) · 칸·기호를 누르면 지역 정보`) + jejuMap(st.mapAll ? '전체' : S, rc)),
         cell(5, H(`${S} 검색 Top ${N}`, ONE(S) ? '' : `칩 = ${F(S)} 대비 순위 변화`, `${PT} 검색 수 합계 · 실제 방문객 수가 아님`) + hrank(top5, { w: W5, rowH: 50, nameW: 150, c: HEX[S] })
           + so(ONE(S) ? '기간이 1년이라 순위 변화는 비교하지 않아요' : newIn.length ? `기간 첫해엔 Top ${N} 밖이던 <b>${newIn.map(x => esc(x.name)).join(' · ')}</b>이(가) 올라왔어요` : `${S} Top ${N}가 기간 첫해(${F(S)})와 같아요`))
       ]);
@@ -397,7 +371,7 @@
       .sk-drawer.open{transform:none;opacity:1;pointer-events:auto}
       /* 2026-12-22 최글라라: 뒤 화면과 섞이지 않게 덜 투명한 진한 바탕 + 그림자 + 밝은 테두리 */
       .sk-drawer.card{background:linear-gradient(180deg,rgba(14,38,56,.94),rgba(10,28,42,.96));backdrop-filter:blur(22px) saturate(1.2);-webkit-backdrop-filter:blur(22px) saturate(1.2);
-        border:1px solid rgba(255,255,255,.28);box-shadow:0 calc(24*var(--u)) calc(60*var(--u)) rgba(0,0,0,.5),0 0 0 1px rgba(0,0,0,.25)}
+        border:1px solid rgba(255,255,255,.28);box-shadow:0 calc(16*var(--u)) calc(40*var(--u)) rgba(0,0,0,.3)}
       .sk-drawer.card::before,.sk-drawer.card::after{display:none}
       .sk-drawer.card.open{transform:none!important;opacity:1!important}   /* 휴대폰에서 카드 등장 애니메이션이 열린 창을 화면 밖으로 밀던 것 막음 */
       .sk-drawer h2{margin:0;font-size:calc(22*var(--u));font-weight:600}
@@ -412,11 +386,21 @@
       .sk-emd:hover{stroke:#fff;stroke-width:1.6}
       .sk-rk{display:flex;align-items:baseline;gap:calc(10*var(--u));padding:calc(10*var(--u)) calc(12*var(--u));border-radius:calc(14*var(--u));background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14)}
       .sk-rk b{font-size:calc(30*var(--u));font-weight:700;color:var(--accent);line-height:1}.sk-rk b small{font-size:calc(14*var(--u));margin-left:2px}
+      .sk-rk2{display:flex;flex-direction:column;gap:calc(6*var(--u))}.sk-rk.sub{padding:calc(6*var(--u)) calc(12*var(--u))}.sk-rk.sub b{font-size:calc(18*var(--u));color:#fff}
+      .sk-ss{display:grid;grid-template-columns:repeat(4,1fr);gap:calc(6*var(--u))}.sk-ss div{padding:calc(6*var(--u)) calc(8*var(--u));border-radius:calc(10*var(--u));background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);display:flex;flex-direction:column;gap:2px}
+      .sk-ss div.on{border-color:var(--c);background:rgba(255,255,255,.12)}.sk-ss span{font-size:calc(11*var(--u));color:var(--c)}.sk-ss b{font-size:calc(17*var(--u))}.sk-ss small{font-size:calc(10*var(--u));color:rgba(255,255,255,.6)}
+      .sk-yr{display:flex;flex-wrap:wrap;gap:calc(6*var(--u))}.sk-yr span{display:flex;flex-direction:column;align-items:center;padding:calc(4*var(--u)) calc(10*var(--u));border-radius:calc(10*var(--u));background:rgba(255,255,255,.06)}.sk-yr small{font-size:calc(10*var(--u));color:rgba(255,255,255,.6)}.sk-yr b{font-size:calc(14*var(--u))}
+      .sk-rh{font-size:calc(11*var(--u));color:rgba(255,255,255,.7);margin:calc(8*var(--u)) 0 calc(2*var(--u))}.sk-kd{margin-left:calc(5*var(--u));font-size:calc(10*var(--u));color:rgba(255,255,255,.55)}
       .sk-rk span{font-size:calc(12*var(--u));color:rgba(255,255,255,.8)}.sk-rk.none span{color:rgba(255,255,255,.65)}
       .sk-rt th{font-size:calc(10.5*var(--u));font-weight:600;color:rgba(255,255,255,.6);text-align:left;padding-bottom:calc(4*var(--u))}.sk-rt th.r{text-align:right}
       .sk-no{display:inline-grid;place-items:center;width:calc(18*var(--u));height:calc(18*var(--u));border-radius:50%;background:rgba(255,255,255,.16);font-style:normal;font-size:calc(10.5*var(--u));font-weight:700;margin-right:calc(6*var(--u))}
       .sk-no.on{background:var(--accent);color:#0a2233}
-      .sk-dz{margin-top:calc(8*var(--u));padding-top:calc(8*var(--u));border-top:1px solid rgba(255,255,255,.16)}
+      .sk-mapw{position:relative;flex:1;min-height:0;display:flex;flex-direction:column;border-radius:calc(12*var(--u));overflow:hidden}
+      .sk-mapw svg.ch{overflow:hidden;cursor:grab;touch-action:none;user-select:none}.sk-mapw.drag svg.ch{cursor:grabbing}
+      .sk-zg path,.sk-zg ellipse,.sk-zg circle,.sk-zg rect{vector-effect:non-scaling-stroke}.sk-lb.off{display:none}
+      .sk-zb{position:absolute;right:calc(6*var(--u));top:calc(34*var(--u));display:flex;flex-direction:column;gap:calc(4*var(--u))}
+      .sk-zb button{width:calc(28*var(--u));height:calc(28*var(--u));border-radius:calc(8*var(--u));border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.14);backdrop-filter:blur(10px);color:#fff;font-size:calc(16*var(--u));line-height:1;cursor:pointer}
+      .sk-zb button:hover{background:rgba(255,255,255,.26)}
       .sk-dn{fill:#fff;font-size:9px;font-weight:600;cursor:pointer;paint-order:stroke;stroke:rgba(10,24,36,.55);stroke-width:2.6px}
       .sk-emd.sk-rgon{fill:#ffd36b;fill-opacity:.85;stroke:#fff;stroke-width:2}
       @media (max-width:860px){.sk-drawer{position:fixed;left:calc(12*var(--u));right:calc(12*var(--u));top:auto;bottom:calc(90*var(--u));width:auto;max-height:70vh}}`;
@@ -429,16 +413,53 @@
     //   막대 = 그달 제주 전체 검색 중 이 지역 몫, 선 = 그달 이 지역 기온·강수량(읍면동 날씨) · 아래 = 상관 r
     const rgWx = (r, S) => {
       const k = st.rwx || 'temp', [wl, wu] = SK.WXK[k], ms = r.monthly || [];
-      const pts = ms.map(x => ({ ym: x.ym, s: SK.seasonOf(+x.ym.slice(5)), v: x.share, w: x[k], on: true }));
+      const pts = ms.map(x => ({ ym: x.ym, s: SK.seasonOf(+x.ym.slice(5)), v: x.arrivals, w: x[k], on: true }));   // 내비 도착 수 = 읍면동 43곳 모두 있음
       if (!pts.some(p => p.v > 0) || !pts.some(p => p.w != null)) return '';
-      const o = { vlab: '검색 비중', vfmt: v => v.toFixed(2) + '%', vax: v => (v < 1 ? v.toFixed(1) : Math.round(v)) + '%', wlab: wl, wunit: wu }, c = SK.wxCorr(pts);
+      const o = { vlab: '내비 도착', vfmt: v => fmt(v) + '대', vax: v => (v >= 10000 ? Math.round(v / 1000) / 10 + '만' : v >= 1000 ? (v / 1000).toFixed(1) + '천' : Math.round(v)), wlab: wl, wunit: wu }, c = SK.wxCorr(pts);
       const seg = `<div class="sk-seg sm">${['temp', 'rain'].map(x => `<button data-skrwx="${x}" class="${k === x ? 'on' : ''}">${SK.WXK[x][0]}</button>`).join('')}</div>`;
-      return `<div><div class="tile-h"><h3>관심과 날씨 — 달마다</h3>${seg}</div>
-        <div class="sk-note">막대 = 그달 이 지역 검색 비중 · <span style="color:${SK.WXC}">선 = 그달 ${wl}</span> · ${S === '전체' ? '모든 달' : S + ' 달만'}</div>
+      return `<div><div class="tile-h"><h3>찾아간 차량과 날씨 — 달마다</h3>${seg}</div>
+        <div class="sk-note">막대 = 그달 이 동네 내비 도착 수(차량) · <span style="color:${SK.WXC}">선 = 그달 ${wl}</span> · ${S === '전체' ? '모든 달' : S + ' 달만'}</div>
         ${SK.wxCombo(pts, Object.assign({ w: 340, h: 150 }, o))}
         ${SK.wxScatter(pts, Object.assign({ w: 340, h: 150 }, o))}
-        <div class="sk-note">${wl}과 검색 비중: <b>${SK.rWord(c.raw)}</b> (r ${SK.rTxt(c.raw)}, ${c.n}달). ${SK.wxRead(c, wl, '검색 비중')}</div></div>`;
+        <div class="sk-note">${wl}과 내비 도착: <b>${SK.rWord(c.raw)}</b> (r ${SK.rTxt(c.raw)}, ${c.n}달). ${SK.wxRead(c, wl, '찾아간 차량')}</div></div>`;
     };
+    // 관광지 창 (2026-12-22): 달마다 검색 수 × 날씨
+    const spWx = (r, S) => {
+      const k = st.rwx || 'temp', [wl, wu] = SK.WXK[k], ms = r.monthly || [];
+      const pts = ms.map(x => ({ ym: x.ym, s: SK.seasonOf(+x.ym.slice(5)), v: x.search, w: x[k], on: true })).filter(p => p.v != null);
+      if (pts.length < 3 || !pts.some(p => p.w != null)) return '';
+      const o = { vlab: '검색 수', vfmt: v => fmt(v) + '회', vax: v => (v >= 10000 ? Math.round(v / 1000) / 10 + '만' : v >= 1000 ? (v / 1000).toFixed(1) + '천' : Math.round(v)), wlab: wl, wunit: wu }, c = SK.wxCorr(pts);
+      const seg = `<div class="sk-seg sm">${['temp', 'rain'].map(x => `<button data-skrwx="${x}" class="${k === x ? 'on' : ''}">${SK.WXK[x][0]}</button>`).join('')}</div>`;
+      return `<div><div class="tile-h"><h3>검색 수와 날씨 — 달마다</h3>${seg}</div>
+        <div class="sk-note">막대 = 그달 검색 수 (Top 30에 든 달만) · <span style="color:${SK.WXC}">선 = 그달 ${esc(r.region_name || '')} ${wl}</span> · ${S === '전체' ? '모든 달' : S + ' 달만'}</div>
+        ${SK.wxCombo(pts, Object.assign({ w: 340, h: 150 }, o))}
+        <div class="sk-note">${wl}과 검색 수: <b>${SK.rWord(c.raw)}</b> (r ${SK.rTxt(c.raw)}, ${c.n}달). ${SK.wxRead(c, wl, '검색')}</div></div>`;
+    };
+    function showSpot(name) {
+      openRg = '@' + name; drawer.classList.add('open');
+      document.querySelectorAll('.sk-rgon').forEach(x => x.classList.remove('sk-rgon'));
+      const S = curS;
+      din.innerHTML = `<h2>${esc(name)}</h2><div class="sk-note">${S} · 불러오는 중…</div>`;
+      JejuAPI.get('/api/season/spot', { spot_name: name, season: S }).then(r => {
+        if (openRg !== '@' + name || curS !== S) return;
+        lastRg = { r, S };
+        const bs = r.by_season || {}, ce = r.center, yl = r.yearly || [];
+        din.innerHTML = `<h2>${esc(r.name)}</h2><div class="sk-note">${r.kind ? kpill(r.kind) + ' ' : ''}${r.sigungu || ''}${r.region_name ? ` · ${rgCell(r.region_name)}` : ''} · <b style="color:${HEX[S] || '#fff'}">${S}</b></div>
+          <div class="sk-rk2">${r.rank ? `<div class="sk-rk"><b>${r.rank}<small>위</small></b><span>${S} 검색 순위 · 관광지 ${r.spot_count}곳 중<br>검색 ${fmt(r.search)}회 (${PT} 합계)</span></div>`
+            : `<div class="sk-rk none"><span>${r.search ? `${S} 검색 ${fmt(r.search)}회 · 공항·항구는 관광지 순위에서 빼서 순위가 없어요` : `${S}엔 검색 Top 30에 든 적이 없어요`}</span></div>`}
+            ${ce && ce.months ? `<div class="sk-rk sub"><b>${ce.avg_rank}<small>위</small></b><span>내비 동선 중심 평균 순위 · ${ce.of_months}달 중 ${ce.months}달 Top 100 (최고 ${ce.best_rank}위)</span></div>` : ce ? `<div class="sk-rk sub"><span>${S} 달엔 동선 중심 Top 100에 든 적이 없어요</span></div>` : ''}</div>
+          ${Object.keys(bs).length ? `<div><div class="tile-h"><h3>계절마다 검색 순위</h3><small>${PT} · 어느 계절에 뜨나</small></div><div class="sk-ss">${SS.map(x => `<div class="${x === S ? 'on' : ''}" style="--c:${HEX[x]}"><span>${x}</span><b>${bs[x] && bs[x].rank ? bs[x].rank + '위' : '-'}</b><small>${bs[x] && bs[x].search ? fmt(bs[x].search) + '회' : '없음'}</small></div>`).join('')}</div></div>` : ''}
+          ${(r.by_age || []).length ? `<div><div class="tile-h"><h3>연령대마다 순위 — ${S}</h3><small>그 연령대 검색 중 순위</small></div><table class="sk-t sk-rt"><thead><tr><th>연령대</th><th class="r">순위</th><th class="r">검색 수</th></tr></thead><tbody>${r.by_age.map(a => `<tr><td>${a.age}</td><td class="r">${a.rank ? a.rank + '위' : '-'}</td><td class="r">${a.search ? fmt(a.search) : '-'}</td></tr>`).join('')}</tbody></table></div>` : ''}
+          ${yl.length > 1 ? `<div><div class="tile-h"><h3>해마다 순위</h3><small>${S === '전체' ? '계절연도 · 계절' : S + ' · 계절연도'}</small></div><div class="sk-yr">${yl.map(y => `<span><small>${y.year}${S === '전체' ? ' ' + y.season : ''}</small><b>${y.rank ? y.rank + '위' : '밖'}</b></span>`).join('')}</div></div>` : ''}
+          ${spWx(r, S)}
+          ${note('GET /api/season/spot · 검색 수 기준이며 실제 방문객 수가 아님')}`;
+      }, () => {
+        if (openRg === '@' + name) din.innerHTML = `<h2>${esc(name)}</h2><div class="sk-note">${S}</div><div class="empty"><b>관광지 자료를 불러오지 못함</b><code>backend 서버를 켜면 조회돼요 · /api/season/spot</code></div>`;
+      });
+    }
+    const reopen = () => { if (!openRg) return; openRg[0] === '@' ? showSpot(openRg.slice(1)) : showRegion(openRg); };
+    // 법정동 이름으로 찾는 사람을 위해 (지도 칸은 행정동): 서귀동 = 송산·정방·중앙·천지동 일대
+    const LEGAL = { 송산동: '서귀동·보목동·토평동', 정방동: '서귀동', 중앙동: '서귀동', 천지동: '서귀동·서홍동' };
     let lastRg = null;
     function showRegion(name) {
       openRg = name; drawer.classList.add('open');
@@ -451,12 +472,15 @@
         const ks = Object.entries(r.kind_share).sort((a, b) => b[1] - a[1]);
         const RG = W.region[S] || {}, f0 = RG.first && RG.first[name], l0 = RG.last && RG.last[name];
         const d = !ONE(S) && f0 != null && l0 != null ? l0 - f0 : null;
-        din.innerHTML = `<h2>${esc(r.region_name)}</h2><div class="sk-note">${r.sigungu || ''}${r.coastal_type ? ' · ' + r.coastal_type : ''} · <b style="color:${HEX[S]}">${S}</b></div>
-          ${r.search_rank ? `<div class="sk-rk"><b>${r.search_rank}<small>위</small></b><span>${S} 관심(검색) 순위 · 관광지가 검색된 읍면동 ${r.region_count}곳 중</span></div>` : `<div class="sk-rk none"><span>${S}에 검색 Top 30 관광지가 없는 동네라 순위가 없어요</span></div>`}
+        din.innerHTML = `<h2>${esc(r.region_name)}</h2>${LEGAL[r.region_name] ? `<div class="sk-note">법정동 ${LEGAL[r.region_name]} 일대 (행정동 ${esc(r.region_name)})</div>` : ''}<div class="sk-note">${r.sigungu || ''}${r.coastal_type ? ' · ' + r.coastal_type : ''} · <b style="color:${HEX[S]}">${S}</b></div>
+          <div class="sk-rk2">${r.arrivals && r.arrivals.rank ? `<div class="sk-rk"><b>${r.arrivals.rank}<small>위</small></b><span>${S} 찾아간 차량(내비 도착) 순위 · 읍면동 ${r.arrivals.count}곳 중<br>${fmt(r.arrivals.total)}대 · 제주 전체의 ${r.arrivals.share_pct}%</span></div>` : ''}
+            <div class="sk-rk sub">${r.search_rank ? `<b>${r.search_rank}<small>위</small></b><span>관심(검색) 순위 · 검색된 ${r.region_count}곳 중</span>` : `<span>검색 Top 30 관광지가 없어 관심(검색) 순위는 없어요</span>`}</div></div>
           <div class="sk-dk"><div><div class="sk-note">제주 전체 검색 중 비중</div><div class="v">${r.search_share_pct ?? '-'}<small>%</small></div><div class="sk-note">${PT}${d != null ? ` · ${FL(S)} ${f0}% → ${l0}% <b>${pp(d)}</b>` : ''}</div></div>
             <div><div class="sk-note">${S} 날씨 (${PT})</div><div class="v">${r.weather.avg_temp_c ?? '-'}<small>℃</small></div><div class="sk-note">월 강수량 ${r.weather.rain_mm ?? '-'}mm</div></div></div>
-          <div><div class="tile-h"><h3>${esc(r.region_name)} 관광지 순위 — ${S}</h3><small>검색 수 · ${PT} 합계</small></div>
-            ${r.spots.length ? `<table class="sk-t sk-rt"><thead><tr><th>동네 순위</th><th class="r">검색 수</th><th class="r">제주 전체</th></tr></thead><tbody>${r.spots.map(x => `<tr><td><i class="sk-no${x.rank_in_region === 1 ? ' on' : ''}">${x.rank_in_region}</i>${esc(x.name)}${kpill(x.kind)}</td><td class="r">${fmt(x.search)}</td><td class="r">${x.rank_all ? x.rank_all + '위' : '-'}</td></tr>`).join('')}</tbody></table>` : note('인기관광지 Top 30에 든 곳이 없어요.')}</div>
+          <div><div class="tile-h"><h3>${esc(r.region_name)} 관광지 순위 — ${S}</h3></div>
+            ${r.spots.length ? `<div class="sk-rh">검색 인기 · 검색 수 ${PT} 합계</div><table class="sk-t sk-rt"><thead><tr><th>동네 순위</th><th class="r">검색 수</th><th class="r">제주 전체</th></tr></thead><tbody>${r.spots.map(x => `<tr><td><i class="sk-no${x.rank_in_region === 1 ? ' on' : ''}">${x.rank_in_region}</i>${esc(x.name)}${kpill(x.kind)}</td><td class="r">${fmt(x.search)}</td><td class="r">${x.rank_all ? x.rank_all + '위' : '-'}</td></tr>`).join('')}</tbody></table>` : ''}
+            ${(r.center_spots || []).length ? `<div class="sk-rh">내비로 많이 찾아가는 곳 · 동선 중심 관광지 Top 100 (${r.center_scope === 'period' ? `${S} 달엔 없어 ${PT} 모든 달` : `${PT} ${S} 달`} · 숙박·공항·항구 제외)</div><table class="sk-t sk-rt"><thead><tr><th>동네 순위</th><th class="r">평균 순위</th><th class="r">든 달</th></tr></thead><tbody>${r.center_spots.map((x, i) => `<tr><td><i class="sk-no${i === 0 ? ' on' : ''}">${i + 1}</i>${esc(x.name)}${x.kind ? `<small class="sk-kd">${esc(x.kind)}</small>` : ''}</td><td class="r">${x.avg_rank}위</td><td class="r">${x.months}/${x.of_months}</td></tr>`).join('')}</tbody></table>` : ''}
+            ${!r.spots.length && !(r.center_spots || []).length ? `<div class="sk-rk none"><span>이 동네엔 순위를 매길 관광지 자료가 없어요 — 검색 인기 관광지 Top 30, 내비 동선 중심 관광지 Top 100 어디에도 든 곳이 없어요 (${PT}). 위의 찾아간 차량 순위와 아래 그래프로 보세요.</span></div>` : ''}</div>
           ${ks.length ? `<div><div class="tile-h"><h3>관광지 유형 비중</h3><small>이 지역 검색 수 기준</small></div>${ks.map(([k, v]) => `<div style="display:flex;gap:calc(8*var(--u));align-items:center;margin:calc(5*var(--u)) 0;font-size:calc(12*var(--u))"><span style="width:calc(84*var(--u))">${k}</span><div class="sk-bar"><i style="width:${v}%;background:${kc(k)}"></i></div><span style="width:calc(38*var(--u));text-align:right">${v.toFixed(0)}%</span></div>`).join('')}</div>` : ''}
           ${rgWx(r, S)}
           ${note('GET /api/season/region · 검색 수 기준이며 실제 방문객 수가 아님')}`;
@@ -464,9 +488,98 @@
         if (openRg === name) din.innerHTML = `<h2>${esc(name)}</h2><div class="sk-note">${S}</div><div class="empty"><b>지역 자료를 불러오지 못함</b><code>backend 서버를 켜면 조회돼요 · /api/season/region</code></div>`;
       });
     }
+    /* ── 지도 확대·이동 (2026-12-22 최글라라) ──
+       휠 / ＋− 버튼 / 두 손가락으로 확대 · 마우스로 잡아 끌면 이동 · ⟲ 처음 크기
+       기호·글자는 확대해도 같은 크기, 이름표는 화면에서 겹치지 않는 것만 보임 (확대할수록 더 많이) */
+    const mz = { k: 1, x: 0, y: 0 };
+    const zg = () => document.querySelector('.sk-mapw svg.ch');
+    function zoomApply() {
+      const sv = zg(); if (!sv) return;
+      const K = mz.k; mz.x = Math.min(0, Math.max(MAPW * (1 - K), mz.x)); mz.y = Math.min(0, Math.max(MAPH * (1 - K), mz.y));
+      const zgg = sv.querySelector('.sk-zg');
+      zgg.setAttribute('transform', `translate(${mz.x.toFixed(1)} ${mz.y.toFixed(1)}) scale(${K})`);
+      // 3D 섬 옆면·그림자(아래로 밀어 겹친 층)는 확대해도 화면에서 같은 두께로
+      zgg.querySelectorAll('path[transform^="translate(0,"]').forEach(pa => {
+        if (pa.dataset.ty == null) pa.dataset.ty = pa.getAttribute('transform').match(/translate\(0,([-\d.]+)\)/)[1];
+        pa.setAttribute('transform', `translate(0,${(+pa.dataset.ty / K).toFixed(3)})`);
+      });
+      sv.querySelectorAll('.sk-zbg').forEach(r => r.style.display = K > 1.01 ? '' : 'none');   // 확대 중엔 범례 뒤에 바탕
+      const S2 = (x, y) => [x * K + mz.x, y * K + mz.y];
+      const boxes = [{ x0: 0, x1: MAPW, y0: 0, y1: 26 }, { x0: MAPW - 200, x1: MAPW, y0: MAPH - 34, y1: MAPH }];   // 범례
+      sv.querySelectorAll('.sk-pz').forEach(p => {
+        const x = +p.dataset.x, y = +p.dataset.y;
+        p.setAttribute('transform', `translate(${x} ${y}) scale(${1 / K}) translate(${-x} ${-y})`);
+        if (p.classList.contains('sk-pin')) { const [a, b] = S2(x, y); boxes.push({ x0: a - 9, x1: a + 9, y0: b - 9, y1: b + 9 }); }
+      });
+      [...sv.querySelectorAll('.sk-lb')].sort((a, b) => a.dataset.p - b.dataset.p).forEach(t => {
+        const fs = +t.dataset.fs, x = +t.getAttribute('x'), y = +t.getAttribute('y'), [a, b] = S2(x, y);
+        t.style.fontSize = (fs / K) + 'px'; t.style.strokeWidth = (+t.dataset.sw / K) + 'px';
+        const DP = t.classList.contains('sk-dn') && DPOLY[t.textContent];
+        if (DP) {   // 동 이름: 글자 상자(화면 크기)가 자기 칸 안에 다 들어가는 후보 자리만
+          const hw = (t.textContent.length * fs * 0.92 + 2) / 2 / K, hh = (fs * 0.62) / K;
+          const pick = DP.cand.find(([x, y]) => {
+            const pts = [[x - hw, y - hh], [x + hw, y - hh], [x - hw, y + hh], [x + hw, y + hh], [x, y - hh], [x, y + hh], [x - hw, y], [x + hw, y]];
+            if (!pts.every(([u, v]) => pip(DP.rs, u, v))) return false;
+            const [sx, sy] = S2(x, y), bx = { x0: sx - hw * K, x1: sx + hw * K, y0: sy - hh * K, y1: sy + hh * K };
+            return !(bx.x1 < 0 || bx.x0 > MAPW || bx.y1 < 0 || bx.y0 > MAPH) && !boxes.some(o => bx.x0 < o.x1 && bx.x1 > o.x0 && bx.y0 < o.y1 && bx.y1 > o.y0);
+          });
+          t.classList.toggle('off', !pick);
+          if (pick) { t.setAttribute('x', pick[0].toFixed(2)); t.setAttribute('y', pick[1].toFixed(2)); const [sx, sy] = S2(pick[0], pick[1]); boxes.push({ x0: sx - hw * K, x1: sx + hw * K, y0: sy - hh * K, y1: sy + hh * K }); }
+          return;
+        }
+        const w = t.textContent.length * fs + 4, an = t.getAttribute('text-anchor'), fixed = t.dataset.p === '0';
+        const at = (dx, dy) => { const x0 = (an === 'start' ? a : a - w / 2) + dx; return { x0, x1: x0 + w, y0: b - fs + dy, y1: b + 3 + dy, dx, dy }; };
+        const ok = bx => !(bx.x1 < 0 || bx.x0 > MAPW || bx.y1 < 0 || bx.y0 > MAPH) && (fixed || !boxes.some(o => bx.x0 < o.x1 && bx.x1 > o.x0 && bx.y0 < o.y1 && bx.y1 > o.y0));
+        // 제자리가 기호·다른 이름에 가리면 위·아래·옆으로 조금 옮겨 봄 (읍면·한라산 이름은 늘 제자리)
+        const cand = fixed || K < 2 ? [at(0, 0)] :   // 2배 이상 확대했을 때만 옮김 (작을 땐 남의 칸에 들어가 헷갈림)
+          [[0, 0], [0, 14], [0, -14], [w / 2 + 6, 0], [-w / 2 - 6, 0], [0, 26], [0, -26]].map(([dx, dy]) => at(dx, dy));
+        const bx = cand.find(ok);
+        t.classList.toggle('off', !bx);
+        t.setAttribute('dx', bx ? (bx.dx / K).toFixed(2) : 0); t.setAttribute('dy', bx ? (bx.dy / K).toFixed(2) : 0);
+        if (bx) boxes.push(bx);
+      });
+    }
+    function zoomAt(f, cx = MAPW / 2, cy = MAPH / 2) {
+      const k2 = Math.min(12, Math.max(1, mz.k * f)); if (k2 === mz.k) return;
+      mz.x = cx - (cx - mz.x) * k2 / mz.k; mz.y = cy - (cy - mz.y) * k2 / mz.k; mz.k = k2; zoomApply();
+    }
+    const svgPt = (sv, e) => { const m = sv.getScreenCTM().inverse(); return [e.clientX * m.a + e.clientY * m.c + m.e, e.clientX * m.b + e.clientY * m.d + m.f]; };
+    document.addEventListener('wheel', e => {
+      const sv = e.target.closest && e.target.closest('.sk-mapw svg.ch'); if (!sv) return;
+      e.preventDefault(); const [x, y] = svgPt(sv, e); zoomAt(e.deltaY < 0 ? 1.25 : 0.8, x, y);
+    }, { passive: false });
+    const ptrs = new Map(); let drag = null, moved = false;
+    document.addEventListener('pointerdown', e => {
+      const sv = e.target.closest && e.target.closest('.sk-mapw svg.ch'); if (!sv || e.button > 0) return;
+      ptrs.set(e.pointerId, [e.clientX, e.clientY]); moved = false;
+      drag = { sv, sc: sv.getScreenCTM().a, x: mz.x, y: mz.y, cx: e.clientX, cy: e.clientY, d0: null };
+    });
+    window.addEventListener('pointermove', e => {
+      if (!drag || !ptrs.has(e.pointerId)) return;
+      ptrs.set(e.pointerId, [e.clientX, e.clientY]);
+      if (ptrs.size === 2) {   // 두 손가락 확대
+        const [p, q] = [...ptrs.values()], d = Math.hypot(p[0] - q[0], p[1] - q[1]);
+        if (drag.d0) { const [x, y] = svgPt(drag.sv, { clientX: (p[0] + q[0]) / 2, clientY: (p[1] + q[1]) / 2 }); zoomAt(d / drag.d0, x, y); }
+        drag.d0 = d; moved = true; return;
+      }
+      const dx = e.clientX - drag.cx, dy = e.clientY - drag.cy;
+      if (!moved && Math.hypot(dx, dy) < 4) return;
+      moved = true; drag.sv.parentNode.classList.add('drag');
+      mz.x = drag.x + dx / drag.sc; mz.y = drag.y + dy / drag.sc; zoomApply();
+    });
+    const endDrag = e => { ptrs.delete(e.pointerId); if (!ptrs.size && drag) { drag.sv.parentNode.classList.remove('drag'); drag = null; } else if (drag) { drag.d0 = null; } };
+    window.addEventListener('pointerup', endDrag); window.addEventListener('pointercancel', endDrag);
+    // 끌어서 옮긴 뒤엔 그 클릭으로 지역 창이 열리거나 닫히지 않게
+    document.addEventListener('click', e => { if (moved && e.target.closest && e.target.closest('.sk-mapw')) { moved = false; e.stopPropagation(); e.preventDefault(); } }, true);
+    document.addEventListener('dblclick', e => { const sv = e.target.closest && e.target.closest('.sk-mapw svg.ch'); if (sv) { const [x, y] = svgPt(sv, e); zoomAt(2, x, y); } });
+
     document.addEventListener('click', e => {
+      const zb = e.target.closest('[data-skz]');
+      if (zb) { const z = zb.dataset.skz; if (z === '0') { mz.k = 1; mz.x = mz.y = 0; zoomApply(); } else zoomAt(z === 'in' ? 1.5 : 1 / 1.5); return; }
       const rwx = e.target.closest('[data-skrwx]');
-      if (rwx) { st.rwx = rwx.dataset.skrwx; if (lastRg && openRg) showRegion(openRg); return; }
+      if (rwx) { st.rwx = rwx.dataset.skrwx; if (lastRg && openRg) reopen(); return; }
+      const spt = e.target.closest('[data-spot]');
+      if (spt) { showSpot(spt.dataset.spot); return; }
       const rg = e.target.closest('[data-rg]'), mp = e.target.closest('[data-skmap]'), wk = e.target.closest('[data-skwk]');
       if (rg) showRegion(rg.dataset.rg);
       else if (e.target.closest('[data-skclose]') || (openRg && !e.target.closest('.sk-drawer') && e.target.closest('.panel'))) closeRg();
@@ -477,11 +590,12 @@
 
     SK.page('where', {
       need,
+      after: zoomApply,   // 다시 그린 뒤에도 확대 상태·이름표 유지
       foot: '출처: 제주관광빅데이터플랫폼 인기관광지 검색 순위(월별 연령대별 Top 30) · 한국관광 데이터랩 중심 관광지(내비게이션 동선) · BC카드 읍면동 매출 · 지도 = 관광지 실제 좌표 + 통계청 2013 시도 경계',
       page: (S, M) => {
         W = M.W; PT = ptxt(M); MM = M;
         const changed = curS !== S; curS = S;
-        if (changed && openRg) setTimeout(() => showRegion(openRg), 0);   // 계절을 바꾸면 열린 지역도 다시 조회
+        if (changed && openRg) setTimeout(reopen, 0);   // 계절을 바꾸면 열린 지역도 다시 조회
         return page(S, M);
       }
     });

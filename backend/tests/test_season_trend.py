@@ -340,3 +340,23 @@ def test_region_rank_and_spot_rank_all():
     assert d["search_rank"] and 1 <= d["search_rank"] <= d["region_count"]
     assert all(s["rank_all"] >= 1 for s in d["spots"]) and d["spots"][0]["rank_all"] <= d["spots"][-1]["rank_all"]
     assert get("/api/season/region", region_name="일도1동", season="여름", start="2022-01", end="2025-12")["search_rank"] is None
+
+
+def test_region_has_data_for_every_dong():
+    # 2026-12-22: 검색 Top 30 관광지가 없는 동네도 내비 도착 순위·관광지(동선 중심 또는 비짓제주)가 있음
+    for rg in ["일도2동", "서홍동", "이도1동"]:
+        d = get("/api/season/region", region_name=rg, season="여름", start="2022-01", end="2025-12")
+        assert d["arrivals"]["rank"] and d["arrivals"]["count"] == 43
+        assert all(not __import__("re").search("공항|항$|부두|터미널|호텔|리조트|마트|면세점", x["name"]) for x in d["center_spots"] + d["spots"])
+        assert any(m["arrivals"] for m in d["monthly"])
+
+
+def test_spot_info():
+    # 2026-12-22: 지도 기호를 누르면 관광지 정보 — 검색 Top 30 관광지 · 동선 중심 관광지(이름에 / 있어도) 모두
+    d = get("/api/season/spot", spot_name="함덕해수욕장", season="여름", start="2022-01", end="2025-12")
+    assert d["rank"] and d["region_name"] == "조천읍" and set(d["by_season"]) == {"봄", "여름", "가을", "겨울"}
+    assert len(d["by_age"]) == 5 and d["yearly"] and any(m["search"] for m in d["monthly"])
+    v = get("/api/season/spot", spot_name="아쿠아플라넷/제주", season="봄", start="2023-01", end="2025-12")
+    assert v["name"] == "아쿠아플라넷제주" and v["center"]["months"]
+    c = get("/api/season/spot", spot_name="서귀포매일올레시장", season="봄", start="2023-01", end="2025-12")
+    assert c["center"]["avg_rank"] and c["region_name"]

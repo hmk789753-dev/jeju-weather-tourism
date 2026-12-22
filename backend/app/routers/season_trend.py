@@ -19,12 +19,20 @@ import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.orm import Session
+
+from app.database import db_unavailable, get_db
 from app.db import get_conn
+from app.repositories import spot_repository
+from app.schemas.spot import SpotResponse
+from app.services import spot_service
 from app import ai_client
 from app.routers.insights import Insight, answer
 
 router = APIRouter(prefix="/api/season", tags=["계절별 관광 추이"])
 Conn = Annotated[psycopg.Connection, Depends(get_conn)]
+Db = Annotated[Session, Depends(get_db)]   # ORM 세션 (새 코드부터, docs/09)
 SeasonParam = Annotated[Literal["전체", "봄", "여름", "가을", "겨울"], Query(description="전체 | 봄 | 여름 | 가을 | 겨울")]
 
 SEASONS = ["봄", "여름", "가을", "겨울"]
@@ -333,7 +341,11 @@ class RegionResponse(BaseModel):
     spots: list[RegionSpot]
     kind_share: dict[str, float]
     weather: dict[str, float | None]
-    monthly: list[dict[str, Any]] = []   # 2026-12-22: 달마다 이 지역 검색 비중 · 기온 · 강수량 (관심 × 날씨 그래프)
+    monthly: list[dict[str, Any]] = []   # 2026-12-22: 달마다 이 지역 검색 비중 · 내비 도착 · 기온 · 강수량 (관심 × 날씨 그래프)
+    # 2026-12-22: 읍면동 43곳 모두 자료가 있게 — 검색 Top 30에 든 관광지가 없는 동네도 비어 보이지 않게
+    arrivals: dict[str, Any] | None = None   # 내비 도착 수 {total, rank, count} (읍면동 43곳 중 순위)
+    center_spots: list[dict[str, Any]] = []   # 내비 동선 중심 관광지 Top 100에 든 이 동네 관광지 (평균 순위 순)
+    center_scope: str | None = None           # 'season' = 고른 계절 달 · 'period' = 그 계절에 없어 기간 전체 달
 
 
 # ---------------------------------------------------------------------------
@@ -386,6 +398,7 @@ def where(conn: Conn, season: SeasonParam = "전체", start: StartParam = None, 
 @router.get("/region", response_model=RegionResponse, summary="지도에서 고른 읍면동: 그 계절 인기 관광지·유형·날씨")
 def region(
     conn: Conn,
+    db: Db,   # 2026-12-22: 새로 붙인 내비 도착·동선 중심 관광지는 ORM 층(spot_service)으로
     region_name: Annotated[str, Query(description="읍면동 이름", examples=["애월읍"])],
     season: SeasonParam = "전체",
     start: StartParam = None,
@@ -412,8 +425,10 @@ def region(
 
     rec_all, rec_reg = total(False), total(True)
     share = lambda part, whole: round(100 * sum(part.values()) / sum(whole.values()), 1) if sum(whole.values()) else None  # noqa: E731
-    spots = sorted(rec_reg.items(), key=lambda x: -x[1])
-    rank_all = {n: i + 1 for i, (n, _) in enumerate(sorted(rec_all.items(), key=lambda x: -x[1]))}
+    # 관광지 순위에서 교통시설(항구·부두·포구)은 뺌 — 관심(검색) 비중 계산에는 그대로 둠 (2026-12-22)
+    trans = spot_repository.popular_names_matching(db, spot_service.NOT_SPOT)
+    spots = sorted([(n, v) for n, v in rec_reg.items() if n not in trans], key=lambda x: -x[1])
+    rank_all = {n: i + 1 for i, (n, _) in enumerate(sorted([(n, v) for n, v in rec_all.items() if n not in trans], key=lambda x: -x[1]))}
     by_reg: dict[str, float] = defaultdict(float)
     for n, v in rec_all.items():
         if region_of[n] != "-":
@@ -436,11 +451,31 @@ def region(
         "spots": [{"name": n, "kind": kind_of(n), "search": round(v), "rank_in_region": i + 1, "rank_all": rank_all.get(n)} for i, (n, v) in enumerate(spots[:8])],
         "kind_share": {k: round(100 * v / tot, 1) for k, v in ks.items()} if tot else {},
         "weather": {"avg_temp_c": round(float(w["t"]), 1) if w["t"] is not None else None, "rain_mm": round(float(w["rn"])) if w["rn"] is not None else None},
-        "monthly": region_monthly(conn, region_name, months, p),
+        "monthly": region_monthly(conn, region_name, months, p, nav=spot_repository.nav_monthly(db, region_name, *p)),
+        **spot_service.region_extra(db, region_name, months, p),
     }
 
 
-def region_monthly(conn, region_name: str, months: list[int], p: Period) -> list[dict]:
+@router.get("/spot", response_model=SpotResponse, summary="지도에서 누른 관광지: 계절·연령대 순위, 해마다 순위, 동선 중심 순위, 달마다 검색 × 날씨")
+def spot(
+    db: Db,
+    spot_name: Annotated[str, Query(description="관광지 이름 (검색 Top 30 또는 동선 중심 관광지 이름)", examples=["함덕해수욕장"])],
+    season: SeasonParam = "전체",
+    start: StartParam = None,
+    end: EndParam = None,
+):
+    """층 구조 (2026-12-22): 계산 services/spot_service.py · 조회 repositories/spot_repository.py (ORM)"""
+    p = period(start, end)
+    try:
+        out = spot_service.spot_info(db, spot_name, season, pick(season), p, years_of=lambda s: recent_years(s, p), kind_of=kind_of)
+    except OperationalError as e:
+        raise db_unavailable(e) from e
+    if out is None:
+        raise HTTPException(status_code=404, detail=f"'{spot_name}' 관광지를 찾지 못했습니다.")
+    return out
+
+
+def region_monthly(conn, region_name: str, months: list[int], p: Period, nav: dict[str, int] | None = None) -> list[dict]:
     """달마다 이 읍면동 검색 비중(제주 전체 검색 중 몫, 전 연령) + 그달 이 지역 기온·강수량 — 2026-12-22 관심 × 날씨 그래프용"""
     srch = conn.execute(
         """SELECT p.year_month ym, sum(p.search_count) tot,
@@ -453,12 +488,15 @@ def region_monthly(conn, region_name: str, months: list[int], p: Period) -> list
         """SELECT year_month ym, avg(avg_temp_c) t, avg(rain_mm) rn FROM weather_region_monthly
            WHERE region_name = %(r)s AND year_month BETWEEN %(s)s AND %(e)s GROUP BY 1""",
         {"r": region_name, "s": p[0], "e": p[1]})}
+    nav = nav or {}   # 달마다 내비 도착 수 (spot_repository.nav_monthly 가 읽어 넘김)
+    sh = {r["ym"]: r for r in srch}
     out = []
-    for r in sorted(srch, key=lambda x: x["ym"]):
-        if int(r["ym"][5:]) not in months or not r["tot"]:
+    for ym in sorted(set(sh) | set(nav)):   # 검색 자료(2023-03~)가 없는 달도 내비 도착은 있게
+        if int(ym[5:]) not in months:
             continue
-        w = wx.get(r["ym"]) or {}
-        out.append({"ym": r["ym"], "share": round(100 * float(r["reg"]) / float(r["tot"]), 2),
+        r, w = sh.get(ym), wx.get(ym) or {}
+        out.append({"ym": ym, "share": round(100 * float(r["reg"]) / float(r["tot"]), 2) if r and r["tot"] else None,
+                    "arrivals": int(nav[ym]) if nav.get(ym) is not None else None,
                     "temp": round(float(w["t"]), 1) if w.get("t") is not None else None,
                     "rain": round(float(w["rn"])) if w.get("rn") is not None else None})
     return out
