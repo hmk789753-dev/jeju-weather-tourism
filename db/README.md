@@ -31,6 +31,7 @@
 |---|---|
 | `0001_baseline` | **기준점.** 2026-12-21 팀 DB에 있는 테이블 61개(열 453개 · 제약조건 127개 · 인덱스 80개 · 테이블/열 설명)를 그대로 옮김 |
 | `0002_drop_rentcar` | 렌터카 표 `rentcar_operation_monthly` 삭제 (2026-12-21, 렌터카 데이터 사용 안 함). 지우기 전 34줄은 `data/backup/`에 CSV로 백업 · `downgrade()`는 표 구조만 되살림 |
+| `0003_region_gender_age` | 읍면동 성·연령 구성비 표 2개 추가 (2026-12-22 김경철): `datalab_region_gender_age_spending_share` · `_visitor_share` (데이터랩, 2020-01~2026-10, 기본키 + `dim_month`·`dim_region` 외래키). 데이터는 upgrade 후 `spending/load_cleaned_region_gender_age.py`로 적재 |
 
 - 기준점은 팀 DB 구조를 읽어서 만들었습니다.
 - [`check_baseline.py`](check_baseline.py)로 확인한 결과, 이 파일로 만든 구조가 팀 DB와 **차이 0**입니다.
@@ -95,5 +96,6 @@ db/
    ├─ script.py.mako      # 새 마이그레이션 파일 틀
    └─ versions/
       ├─ 0001_baseline.py     # 기준점: 테이블 61개
-      └─ 0002_drop_rentcar.py # 렌터카 표 삭제 → 60개
+      ├─ 0002_drop_rentcar.py # 렌터카 표 삭제 → 60개
+      └─ 0003_region_gender_age.py # 읍면동 성·연령 구성비 표 2개 추가 → 62개
 ```
