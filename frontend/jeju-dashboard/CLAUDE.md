@@ -16,11 +16,13 @@
 
 ## 코드 구조
 - 실제 수치는 팀 백엔드 API(`backend/`, 기본 `http://127.0.0.1:8000`)에서 받음. API 호출은 `api.js`의 `JejuAPI.get(path, params)`로만 (fetch 직접 쓰지 않기).
-- 예시값·서버가 꺼졌을 때 쓰는 값은 `assets/js/data.js`의 `window.JEJU`에. 다른 파일에 숫자 하드코딩하지 않기.
+- 계절 이름·문구 같은 고정 내용은 `assets/js/data.js`의 `window.JEJU`에. 다른 파일에 숫자 하드코딩하지 않기.
+- 화면에 HTML을 넣을 때는 `dom.js`의 `JejuDom.set(요소, 글자)`만 사용(`innerHTML`·`insertAdjacentHTML`·`onclick=` 쓰지 않기). 서버에서 받은 이름은 `JejuDom.esc()`로 감싸기.
+- 서버가 꺼지면 예시값을 그리지 않고 `JejuAPI.why(err)` 안내 문구만. API 주소·파일 이름은 화면에 쓰지 않기 (2026-12-22 강사 피드백).
 - 계절은 **오늘 날짜의 계절이 기본**이고, 사용자가 계절 버튼을 눌렀을 때만 바뀜. 시간이 지나면 자동으로 계절이 넘어가는 기능은 넣지 않음.
 - 분석 기간은 상단 기간 달력(`period.js`, `JejuPeriod.range` = null이면 기본 최근 3년). 자료 기간은 **2020.01.01 ~ 2026.10.31로 통일**(2026-12-21, 데이터 관리 최글라라). 메인은 연도 달력, 메뉴 4개 페이지는 **월 달력만**(일 선택 없음, 2026-12-21 강사 피드백). 고른 달은 `JejuPeriod.picked`({a,b} 'YYYY-MM'), 메뉴 페이지의 `range`는 **고른 달 그대로**(계절·1년으로 늘리지 않음), 메인(연도 달력)만 계절 단위. 기간 밖 자료로 비교하지 않음(기간 처음 → 끝). 코로나 = 2020~2023. 주소 `?from=&to=`로 유지, 적용 시 새로고침. 기간을 받는 API에는 `api.js`가 `start`·`end`를 자동으로 붙이므로 페이지에서 직접 붙이지 않기.
 - 계절 변경은 `common.js`의 `JejuApp.onSeason(fn)`으로 받음. 메인은 `main.js` 마지막에 `JejuApp.start()`, 하위 페이지는 `JejuSub.page()`가 대신 호출.
-- 하위 페이지 내용은 `assets/js/pages/페이지.js`에서 `JejuSub.page('페이지', { load(key), tiles(s, data) })`로 등록. `data`가 null이면(서버 꺼짐) data.js 예시값으로 그릴 것.
+- 하위 페이지 내용은 `assets/js/pages/페이지.js`에서 `JejuSub.page('페이지', { load(key), tiles(s, data) })`로 등록. `load`가 실패하면 `sub.js`가 안내 문구를 대신 그림.
 - 타일 = `{ col, row, cls, html(s) }`. 12칸 그리드, 3행(KPI 1행 + 2행). 부품은 `sub.js`의 `JejuSub.parts`.
 - 공통 상단 바(로고·계절 버튼·메뉴)는 5개 HTML에 똑같이 들어 있음 → 바꿀 때 5개 파일 모두 수정.
 - 아이콘 추가는 `icons.js`에 `<symbol id="i-이름" viewBox="0 0 24 24">` 추가.
