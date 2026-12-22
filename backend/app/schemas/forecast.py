@@ -11,7 +11,9 @@ class BacktestRow(BaseModel):
 
 class MonthForecast(BaseModel):
     year_month: str
-    months_ahead: int = Field(description="자료 마지막 달에서 몇 개월 뒤인지 (1~3)")
+    months_ahead: int = Field(description="자료 마지막 달에서 몇 개월 뒤인지")
+    months_from_now: int = Field(description="오늘 기준 몇 개월 뒤인지 (1 = 다음 달, 0 = 이번 달, 음수 = 지난 달)")
+    pending: bool = Field(description="이미 지났거나 이번 달인데 통계가 아직 안 나온 달 (예측값)")
     season: str
     predicted: int
     low: int = Field(description="80% 범위 아래 (10번 중 8번은 low~high 안)")
@@ -31,8 +33,10 @@ class ForecastItem(BaseModel):
 
 
 class VisitorsForecast(BaseModel):
-    base_month: str
-    target_months: list[str]
+    base_month: str = Field(description="DB 입도객 마지막 달")
+    today: str = Field(description="기준 날짜 (YYYY-MM-DD)")
+    target_months: list[str] = Field(description="오늘 기준 다음 달부터 ahead 개월 (카드)")
+    pending_months: list[str] = Field(description="마지막 자료 뒤 ~ 이번 달: 통계 발표 전이라 예측값")
     items: list[ForecastItem]
     note: str
     weather: "ForecastWeather | None" = Field(None, description="달별 평년·실제 날씨 · 기상청 전망 · 날씨 시나리오")

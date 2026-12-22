@@ -1,5 +1,6 @@
 /* 다음 3개월 입도객 예측 (메인) — 2026-12-21 홍미경
    · 히어로의 계절 칩 옆 [다음 3개월 예측] 버튼 → 가운데에 예측 상자가 열림
+   · 오늘 기준 다음 달부터 3개월 (2026-12-22): 입도객 통계가 늦게 나와 DB 마지막 달 ~ 이번 달은 '통계 발표 전'(pending) 줄로 따로
    · 달별 카드 3장: 전체 예측 · 작년 같은 달 대비 · 정확도(%) · 80% 범위 + 내국인 · 외국인
    · 아래 차트: 최근 12개월 실제(선) + 지난 예측(점) + 앞으로 3개월 예측(점선 · 범위 띠). 전체/내국인/외국인 바꾸기
    · 데이터: /api/forecast/visitors (백엔드 routers/forecast.py — 층 구조 · ORM 본보기)
@@ -92,10 +93,10 @@
       h += '<div class="fc-wxr obs"><span>' + (o.complete ? '실제' : '실제 1~' + o.days + '일') + '</span><b>' + wxLine(o) + '</b>' +
         (o.complete ? (hap.length ? hap.map(function (n) { return '<em class="down">' + NAME[n] + '</em>'; }).join('') : '<em>평소 날씨</em>') : '') + '</div>';
     }
-    var ol = W.outlook;
-    h += '<div class="fc-wxr"><span>기상청 전망</span>' + (ol ? '<b>' +
+    var ol = W.outlook;   // 기상청 3개월 전망 (kma_outlook.json 에 적었을 때만 보임)
+    if (ol) h += '<div class="fc-wxr"><span>기상청 전망</span><b>' +
       (ol.temp ? '기온 ' + esc(ol.temp) + ' ' + ol.temp_prob[ol.temp] + '%' : '') + (ol.temp && ol.rain ? ' · ' : '') +
-      (ol.rain ? '강수 ' + esc(ol.rain) + ' ' + ol.rain_prob[ol.rain] + '%' : '') + '</b>' : '<i>입력 전</i>') + '</div>';
+      (ol.rain ? '강수 ' + esc(ol.rain) + ' ' + ol.rain_prob[ol.rain] + '%' : '') + '</b></div>';
     if (W.scenarios.length) {
       h += '<ul class="fc-scn">' + W.scenarios.map(function (s) {
         return '<li title="' + esc(s.label) + ' — 2024년 이후 그런 달 ' + s.effect_months + '번의 평균 효과"><span>' + esc(s.short) + '이면</span><b>' + man(s.predicted) + '</b><em class="' +
@@ -108,6 +109,10 @@
     return h + '</div>';
   }
 
+  // 카드 = 오늘 기준 다음 달부터 (pending 이 아닌 달)
+  function cardIdx() {
+    return data.items[0].months.map(function (m, i) { return m.pending ? -1 : i; }).filter(function (i) { return i >= 0; });
+  }
   function card(i) {
     var t = data.items[0].months[i], dom = data.items[1].months[i], fo = data.items[2].months[i];
     var sub = function (name, m) {
@@ -115,7 +120,7 @@
         '</em><small>정확도 ' + m.accuracy_pct.toFixed(1) + '%</small></li>';
     };
     return '<article class="fc-card" data-s="' + SEASON_KEY[t.season] + '">' +
-      '<div class="fc-tag"><span>' + t.months_ahead + '개월 뒤</span><span class="fc-season">' + t.season + '</span></div>' +
+      '<div class="fc-tag"><span>' + (t.months_from_now === 1 ? '다음 달' : t.months_from_now + '개월 뒤') + '</span><span class="fc-season">' + t.season + '</span></div>' +
       '<div class="fc-ym">' + ymText(t.year_month) + '</div>' +
       '<div class="fc-big">' + man(t.predicted) + '<small>명</small></div>' +
       yoy(t) + accBar(t.accuracy_pct) +
@@ -166,19 +171,32 @@
     return '<svg class="fc-chart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(item.visitor_type) + ' 최근 12개월 실제와 앞으로 3개월 예측">' + g + '</svg>';
   }
 
+  // 통계 발표 전 달 (DB 마지막 달 ~ 이번 달) — 예측값이라 카드와 따로 한 줄
+  function pendingLine() {
+    var ms = data.items[0].months.filter(function (m) { return m.pending; });
+    if (!ms.length) return '';
+    return '<div class="fc-pend"><b>통계 발표 전</b>' + ms.map(function (m) {
+      return '<span>' + ymText(m.year_month) + ' <em>' + man(m.predicted) + '</em> 예측</span>';
+    }).join('') + '<small>입도객 통계가 2개월쯤 늦게 나와 아직 실제 값이 없어요</small></div>';
+  }
+
   function draw() {
     var d = data, item = d.items[kind], m1 = d.target_months[0], m3 = d.target_months[d.target_months.length - 1];
+    var td = d.today.slice(5).replace('-', '.');
     var tabs = d.items.map(function (it, i) {
       return '<button type="button" data-kind="' + i + '"' + (i === kind ? ' class="on" aria-pressed="true"' : ' aria-pressed="false"') + '>' + esc(it.visitor_type) + '</button>';
     }).join('');
     body.innerHTML =
-      '<small class="fc-kicker">' + d.base_month.replace('-', '.') + '까지 자료로 계산 · 통계 예측</small>' +
+      '<small class="fc-kicker">오늘(' + td + ') 기준 · ' + d.base_month.replace('-', '.') + '까지 자료로 계산 · 통계 예측</small>' +
       '<h3 id="fcTitle">다음 3개월 입도객 예측 <span>' + m1.replace('-', '.') + ' – ' + m3.replace('-', '.') + '</span></h3>' +
-      '<div class="fc-cards">' + [0, 1, 2].map(card).join('') + '</div>' +
-      '<div class="fc-chead"><b>최근 12개월 실제 · 앞으로 3개월 예측</b><span class="fc-seg" role="group" aria-label="구분">' + tabs + '</span></div>' +
+      pendingLine() +
+      '<div class="fc-cards">' + cardIdx().map(card).join('') + '</div>' +
+      '<div class="fc-chead"><b>최근 12개월 실제 · 통계 발표 전 + 앞으로 3개월 예측</b><span class="fc-seg" role="group" aria-label="구분">' + tabs + '</span></div>' +
       chart(item) +
       '<div class="fc-legend"><span><i class="l-act"></i>실제</span><span><i class="l-old"></i>그 달을 한 달 전에 예측했던 값</span><span><i class="l-pred"></i>예측</span><span><i class="l-band"></i>80% 범위</span></div>' +
-      '<p class="fc-note"><b>읽는 법</b> · 정확도 = 100 − 최근 12개월을 같은 방법·같은 거리(1·2·3개월 앞)로 예측해 본 평균 오차. 멀리 볼수록 낮아집니다. ' +
+      '<p class="fc-note"><b>읽는 법</b> · 오늘 기준 다음 달부터 3개월. 입도객 통계가 늦게 나와 실제로는 마지막 자료(' + d.base_month.replace('-', '.') + ')에서 ' +
+      d.items[0].months[cardIdx()[0]].months_ahead + '~' + d.items[0].months[cardIdx()[cardIdx().length - 1]].months_ahead + '개월 뒤를 예측합니다. ' +
+      '· 정확도 = 100 − 최근 12개월을 같은 방법·같은 거리로 예측해 본 평균 오차. 멀리 볼수록 낮아집니다. ' +
       '· 80% 범위 = 실제 값이 10번 중 8번 들어간 폭. ' +
       '· 방법: ' + d.items.map(function (it) { return it.visitor_type + ' ' + esc(it.method); }).join(', ') + ' (따로 예측해서 내국인 + 외국인이 전체와 조금 다를 수 있음). ' +
       '· 실제 자료가 아니라 통계로 계산한 값이며, 새 달 자료가 들어오면 자동으로 다시 계산됩니다.' +

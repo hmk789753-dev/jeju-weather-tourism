@@ -223,6 +223,10 @@ h1 .ln>span{display:block}
 .fc-msg{margin:calc(10*var(--u)) 0 0;color:rgba(255,255,255,.9)}
 .fc-msg b{margin-right:calc(6*var(--u))}
 .fc-code{display:inline-block;margin-top:calc(8*var(--u));font-size:calc(12*var(--u));opacity:.7}
+.fc-pend{display:flex;flex-wrap:wrap;align-items:baseline;gap:calc(6*var(--u)) calc(14*var(--u));margin:0 0 calc(10*var(--u));padding:calc(8*var(--u)) calc(14*var(--u));border-radius:calc(14*var(--u));background:rgba(255,255,255,.08);font-size:calc(12.5*var(--u))}
+.fc-pend>b{font-size:calc(12*var(--u));color:rgba(255,255,255,.75);font-weight:600}
+.fc-pend em{font-style:normal;font-weight:700}
+.fc-pend small{flex-basis:100%;font-size:calc(11*var(--u));color:rgba(255,255,255,.6)}
 .fc-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:calc(12*var(--u))}
 .fc-card{--sc:#9ad8ff;display:flex;flex-direction:column;gap:calc(6*var(--u));padding:calc(16*var(--u)) calc(18*var(--u));border-radius:calc(20*var(--u));
   background:rgba(255,255,255,.08);box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)}
