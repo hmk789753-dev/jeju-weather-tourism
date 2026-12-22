@@ -130,7 +130,6 @@ jeju-weather-tourism/
 ├─ db/           # 팀 DB 구조 변경 이력 (Alembic 마이그레이션, 기준점 테이블 61개)
 ├─ frontend/     # 대시보드 화면
 │  ├─ jeju-dashboard/   # 팀 대시보드 (메인 + 언제 왐서 · 누게 오맨 · 뭐에 쓰젠 · 어디 감나)
-│  ├─ who_what/         # 김경철 '누가 오나'·'무엇에 쓰나' 단독 화면
 │  ├─ tools/            # 한 파일 묶음(build_all_in_one.py) 등 도구
 │  └─ index.html        # 처음 만든 메인 와이어프레임
 ├─ data/         # 내 PC에만 두는 데이터 파일 (GitHub에 안 올라감)
