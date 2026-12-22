@@ -83,9 +83,9 @@ window.SK = (function () {
     // 2026-12-21 최글라라: 고른 기간 안의 달만 씀 (계절 단위·최소 1년으로 늘리지 않음 → 9월만 고르면 9월만)
     const P = PK || (window.JejuPeriod && (JejuPeriod.range || JejuPeriod.DEFAULT)) || { start: '2023-03', end: '2026-02' };
     const inYm = ymv => ymv >= P.start && ymv <= P.end;
-    const MON = D.monthly.filter(r => inYm(r.ym)).map(r => { const y = +r.ym.slice(0, 4), m = +r.ym.slice(5); return Object.assign({}, r, { y, m, sy: m <= 2 ? y - 1 : y, s: seasonOf(m), pd: (r.dom + r.fgn) / r.days }); });
+    const MON = D.monthly.filter(r => inYm(r.ym)).map(r => { const y = +r.ym.slice(0, 4), m = +r.ym.slice(5); return Object.assign({}, r, { y, m, sy: m <= 2 ? y - 1 : y, s: seasonOf(m), pd: r.dom + r.fgn }); });   // 2026-12-22: 월별 자료 → 한 달 입도객 그대로 (하루 평균 안 씀)
     const SEA = {};
-    MON.forEach(r => { const k = r.sy + r.s; const o = SEA[k] || (SEA[k] = { sy: r.sy, s: r.s, v: 0, f: 0, d: 0, n: 0 }); o.v += r.dom + r.fgn; o.f += r.fgn; o.d += r.days; o.n++; });
+    MON.forEach(r => { const k = r.sy + r.s; const o = SEA[k] || (SEA[k] = { sy: r.sy, s: r.s, v: 0, f: 0, d: 0, n: 0 }); o.v += r.dom + r.fgn; o.f += r.fgn; o.d += 1; o.n++; });   // d = 달 수 → pd = 월평균
     Object.values(SEA).forEach(o => { o.pd = o.v / o.d; o.fp = 100 * o.f / o.v; o.full = o.n === 3; });
     const G = (sy, s) => SEA[sy + s];
     const full = (sy, s) => !!(G(sy, s) && G(sy, s).full);
@@ -336,6 +336,74 @@ window.SK = (function () {
   };
   // 오른쪽 세로 칸 (그래서 · 자동 요약)
   const rail = html => T(3, '2 / 4', html.includes('sk-ai') ? html : html + ai(), 'sk-rail');
+
+  /* ── 관광 × 날씨 함께 보기 (2026-12-22 최글라라) ──
+     pts = [{ ym, s(계절), v(입도객·검색 비중), w(날씨 값), on(고른 계절이면 진하게) }] · 달마다 한 점 (월별 자료)
+     wxCombo: 시간 순 막대(관광) + 선(날씨) 두 축 · wxScatter: 날씨(가로) × 관광(세로) 점 + 추세선 + r */
+  const WXC = '#ffd166';   // 날씨 선·축 색 (관광 막대 = 계절색과 구분)
+  function corr(a, b) {
+    const n = a.length; if (n < 4) return null;
+    const ma = a.reduce((x, y) => x + y, 0) / n, mb = b.reduce((x, y) => x + y, 0) / n;
+    let sab = 0, saa = 0, sbb = 0; for (let i = 0; i < n; i++) { sab += (a[i] - ma) * (b[i] - mb); saa += (a[i] - ma) ** 2; sbb += (b[i] - mb) ** 2; }
+    return saa && sbb ? sab / Math.sqrt(saa * sbb) : null;
+  }
+  // r 두 개: 그대로 / 같은 달(다른 해) 평균을 뺀 뒤 = 계절 효과 뺀 관계 (같은 달이 두 해 이상인 달만)
+  function wxCorr(pts) {
+    const q = pts.filter(p => p.v != null && p.w != null), raw = corr(q.map(p => p.v), q.map(p => p.w));
+    const by = {}; q.forEach(p => { const m = +p.ym.slice(5); (by[m] = by[m] || []).push(p); });
+    const dv = [], dw = [];
+    Object.values(by).filter(xs => xs.length > 1).forEach(xs => { const mv = xs.reduce((a, p) => a + p.v, 0) / xs.length, mw = xs.reduce((a, p) => a + p.w, 0) / xs.length; xs.forEach(p => { dv.push(p.v - mv); dw.push(p.w - mw); }); });
+    return { n: q.length, raw, des: dv.length >= 6 ? corr(dv, dw) : null };
+  }
+  const rWord = r => r == null ? '계산할 달이 모자람' : Math.abs(r) < 0.2 ? '거의 관계 없음' : `${Math.abs(r) < 0.4 ? '약하게' : Math.abs(r) < 0.7 ? '뚜렷하게' : '강하게'} ${r > 0 ? '같이 움직임' : '반대로 움직임'}`;
+  // 계절 효과를 뺀 r 해석 한 문장 (기관 담당자용)
+  const wxRead = (c, wl, vl) => c.des == null ? '같은 달이 두 해 이상 있어야 계절 효과를 뺄 수 있어요 — 기간을 넓혀 보세요.'
+    : Math.abs(c.des) >= 0.2 ? `같은 달끼리 비교해도(계절 효과 뺀 r ${rTxt(c.des)}) ${wl}이 높을수록 ${vl}이 <b>${c.des > 0 ? '많았어요' : '적었어요'}</b> — 날씨 대응의 근거로 볼 수 있어요.`
+    : Math.abs(c.raw ?? 0) >= 0.4 ? `같은 달끼리 비교하면(계절 효과 뺀 r ${rTxt(c.des)}) 관계가 사라져요 — 그대로 본 관계는 대부분 <b>계절(성수기·비수기)</b> 때문이에요.`
+    : `같은 달끼리 비교해도(계절 효과 뺀 r ${rTxt(c.des)}) ${wl}에 따라 ${vl}이 거의 달라지지 않아요.`;
+  const rTxt = r => r == null ? '-' : (r > 0 ? '+' : '') + r.toFixed(2);
+  function wxCombo(pts, { w, h, vlab, vfmt, vax, wlab, wunit }) {
+    const pad = { l: 44, r: 40, t: 10, b: 22 }, iw = w - pad.l - pad.r, ih = h - pad.t - pad.b, n = pts.length, bw = iw / Math.max(n, 1);
+    const vv = pts.map(p => p.v).filter(v => v != null), ww = pts.map(p => p.w).filter(v => v != null);
+    if (!vv.length) return svg(w, h, tx(w / 2, h / 2, '기간 안 자료 없음'));
+    const vMax = Math.max(...vv) * 1.08, wMin = ww.length ? Math.min(0, Math.min(...ww)) : 0, wMax = ww.length ? Math.max(...ww) * 1.1 || 1 : 1;
+    const YV = v => pad.t + ih - ih * v / vMax, YW = v => pad.t + ih - ih * (v - wMin) / (wMax - wMin), X = i => pad.l + bw * (i + 0.5);
+    let g = '';
+    [0, 0.5, 1].forEach(k => { const v = vMax / 1.08 * k; g += gl(pad.l, w - pad.r, YV(v)) + tx(pad.l - 5, YV(v) + 4, vax(v), 'end'); });
+    [wMin, (wMin + wMax) / 2, wMax / 1.1].forEach(v => { g += tx(w - pad.r + 5, YW(v) + 4, (Math.abs(v) < 10 ? +v.toFixed(1) : Math.round(v)) + wunit, 'start', `fill:${WXC}`); });
+    pts.forEach((p, i) => {
+      if (p.v == null) return;
+      const tip = `${p.ym.replace('-', '.')} · ${p.s}\n${vlab} ${vfmt(p.v)}\n${wlab} ${p.w == null ? '-' : p.w + wunit}`;
+      g += `<rect x="${(X(i) - bw * 0.38).toFixed(1)}" y="${YV(p.v).toFixed(1)}" width="${Math.max(1, bw * 0.76).toFixed(1)}" height="${(pad.t + ih - YV(p.v)).toFixed(1)}" rx="1.5" fill="${HEX[p.s]}" opacity="${p.on ? 0.9 : 0.35}" data-tip="${esc(tip)}"/>`;
+      if (i === 0 || p.ym.slice(0, 4) !== pts[i - 1].ym.slice(0, 4)) g += tx(X(i) - bw * 0.4, h - 6, p.ym.endsWith('-01') ? p.ym.slice(0, 4) : p.ym.slice(2).replace('-', '.'), 'start', 'font-size:10.5px');   // 해가 바뀌는 첫 달
+    });
+    const wl = pts.map((p, i) => p.w == null ? null : [X(i), YW(p.w)]);
+    g += `<path d="${wl.map((q, i) => q ? (i && wl[i - 1] ? 'L' : 'M') + q[0].toFixed(1) + ',' + q[1].toFixed(1) : '').join('')}" fill="none" stroke="${WXC}" stroke-width="2.2" stroke-linejoin="round" pointer-events="none"/>`;
+    if (n <= 40) wl.forEach(q => { if (q) g += `<circle cx="${q[0].toFixed(1)}" cy="${q[1].toFixed(1)}" r="2.4" fill="${WXC}" pointer-events="none"/>`; });
+    return svg(w, h, g);
+  }
+  function wxScatter(pts, { w, h, vlab, vfmt, vax, wlab, wunit }) {
+    const q = pts.filter(p => p.v != null && p.w != null);
+    if (q.length < 2) return svg(w, h, tx(w / 2, h / 2, '점이 모자라요'));
+    const pad = { l: 44, r: 10, t: 10, b: 30 }, iw = w - pad.l - pad.r, ih = h - pad.t - pad.b;
+    const wv = q.map(p => p.w), vv = q.map(p => p.v);
+    const x0 = Math.min(...wv), x1 = Math.max(...wv), y0 = Math.min(...vv) * 0.95, y1 = Math.max(...vv) * 1.04, sx = x1 - x0 || 1, sy = y1 - y0 || 1;
+    const X = v => pad.l + iw * (v - x0) / sx, Y = v => pad.t + ih - ih * (v - y0) / sy;
+    let g = '';
+    [y0, (y0 + y1) / 2, y1].forEach(v => { g += gl(pad.l, w - pad.r, Y(v)) + tx(pad.l - 5, Y(v) + 4, vax(v), 'end'); });
+    [x0, (x0 + x1) / 2, x1].forEach(v => { g += tx(X(v), h - 14, (Math.abs(v) < 10 ? +v.toFixed(1) : Math.round(v)) + wunit, 'middle', `fill:${WXC}`); });
+    g += tx(pad.l + iw / 2, h - 1, `${wlab} →`, 'middle', `fill:${WXC};font-size:10.5px`);
+    // 추세선 (최소제곱)
+    const n = q.length, mx = wv.reduce((a, b) => a + b, 0) / n, my = vv.reduce((a, b) => a + b, 0) / n;
+    const k = wv.reduce((a, x, i) => a + (x - mx) * (vv[i] - my), 0) / (wv.reduce((a, x) => a + (x - mx) ** 2, 0) || 1);
+    g += `<line x1="${X(x0)}" y1="${Y(my + k * (x0 - mx))}" x2="${X(x1)}" y2="${Y(my + k * (x1 - mx))}" stroke="#fff" stroke-width="1.6" stroke-dasharray="5 4" opacity=".75" pointer-events="none"/>`;
+    q.forEach(p => { g += `<circle cx="${X(p.w).toFixed(1)}" cy="${Y(p.v).toFixed(1)}" r="${p.on ? 5 : 3.6}" fill="${HEX[p.s]}" opacity="${p.on ? 0.95 : 0.45}" stroke="rgba(10,34,51,.6)" stroke-width="1" data-tip="${esc(`${p.ym.replace('-', '.')} · ${p.s}\n${wlab} ${p.w}${wunit}\n${vlab} ${vfmt(p.v)}`)}"/>`; });
+    return svg(w, h, g);
+  }
+  // 날씨 고르는 버튼 (data-skwx) — 누르면 st.wxk 바뀌고 다시 그림
+  const WXK = { temp: ['평균기온', '℃'], rain: ['강수량', 'mm'], rain_days: ['비 온 날', '일'] };
+  const wxSeg = (keys = ['temp', 'rain', 'rain_days']) => `<div class="sk-seg sm">${keys.map(k => `<button data-skwx="${k}" class="${(st.wxk || 'temp') === k ? 'on' : ''}">${WXK[k][0]}</button>`).join('')}</div>`;
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-skwx]'); if (b) { st.wxk = b.dataset.skwx; SK.redraw(); } });
 
   /* ── 스크롤 페이지 부품 (누게 오맨과 같은 방식): 1줄 = 숫자 카드 4개, 2줄부터 한 줄에 칸 1~2개 ── */
   // 2026-12-21 최글라라: 숫자 카드 = 왼쪽 아이콘 칩 + 오른쪽 숫자·설명 (칸 배치는 그대로, 보여주는 방식만)
@@ -592,7 +660,7 @@ window.SK = (function () {
   let aiLast = '';
   const aiKey = (tab, ko, q) => tab + '|' + ko + '|' + (q || '');
   const AI_WHAT = {
-    when: '기간 평균·처음→끝 변화, 4계절 중 몫·순위, 비수기 깊이, 달별 하루 평균, 날씨가 나쁜 달',
+    when: '기간 평균·처음→끝 변화, 4계절 중 몫·순위, 비수기 깊이, 달별 월평균, 날씨가 나쁜 달',
     where: '지역 관심 변화·쏠림, 이 계절에만 뜨는 곳·검색 순위, 실제 동선 중심·돈 쓴 지역, 날씨별 찾는 유형'
   };
   function aiHtml(tab, ko, examples) {
@@ -691,6 +759,7 @@ window.SK = (function () {
     fmt, pct, sgn, pp, esc, seasonOf, use, st, vtl, qget, Q, qkey, withPK,
     lines, stack, groups, gbars, dbars, mlines, svg, tx, gl, hrank, rchip, donut, ring, bump, kp, cell, covidOn, big, band, itable,
     H, T, K, so, auto, ai, note, none, rail, layout, page, aiDrop,
+    corr, wxCorr, rWord, rTxt, wxRead, wxCombo, wxScatter, wxSeg, WXK, WXC,
     redraw: () => {}
   };
 })();
