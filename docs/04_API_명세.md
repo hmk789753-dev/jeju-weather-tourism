@@ -861,7 +861,7 @@
 |---|---|
 | 담당 | 홍미경 (`backend/app/routers/forecast.py` → `services/forecast_service.py` · `forecast_methods.py` · 날씨 `forecast_weather.py` · `app/kma_client.py`, 테스트 `backend/tests/test_forecast.py`) |
 | Method / URL | `GET /api/forecast/visitors` |
-| 설명 | **오늘 기준 다음 달부터 3개월**(`target_months`) 입도객을 전체·내국인·외국인으로 **달별** 예측. 달마다 정확도(%)와 80% 범위. 입도객 통계가 2개월쯤 늦게 나와 DB 마지막 달(`base_month`) 뒤 ~ 이번 달은 `pending_months`(통계 발표 전, 예측값)로 따로 줌. 부를 때마다 DB 최신 자료·오늘 날짜로 다시 계산 |
+| 설명 | **오늘 기준 다음 달부터 3개월**(`target_months`) 입도객을 전체·내국인·외국인으로 **달별** 예측. 달마다 정확도(%)와 예상 범위(최근 12번 시험 중 9번). 입도객 통계가 2개월쯤 늦게 나와 DB 마지막 달(`base_month`) 뒤 ~ 이번 달은 `pending_months`(통계 발표 전, 예측값)로 따로 줌. 부를 때마다 DB 최신 자료·오늘 날짜로 다시 계산 |
 | 요청 파라미터 | `ahead` (1~3, 기본 3): 오늘 기준 몇 개월 뒤까지. 기간 달력(`start`·`end`)과는 상관없음. 마지막 자료에서 6개월 넘게 지나면 `503` (새 자료 적재 필요) |
 | 사용 테이블 | `visitor_island_monthly`, `weather_station_monthly`(읽기만) |
 | 외부 API | 기상청 ASOS 일자료 (공공데이터포털, 키 `.env`의 `DATA_GO_KR_KEY`) — 이미 시작된 달의 실제 날씨. 키가 없거나 실패하면 `observed`만 비고 예측은 그대로 |
