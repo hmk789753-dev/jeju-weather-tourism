@@ -10,6 +10,8 @@ data/*
 *.zip
 *.geojson
 output/
+# DB 백업 (pg_dump)
+*.dump
 
 # 파이썬
 __pycache__/
