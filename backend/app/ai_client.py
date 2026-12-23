@@ -20,6 +20,7 @@ from app.logging_setup import logger
 
 AI_BASE_URL = os.getenv("AI_BASE_URL", "").strip().rstrip("/")
 AI_TIMEOUT_SEC = float(os.getenv("AI_TIMEOUT_SEC", "60"))
+HEALTH_TIMEOUT = httpx.Timeout(2, connect=1)   # 연결 1초 + 읽기 2초 = 약 3초. timeout=3 은 연결과 읽기를 따로 세어 6초까지 갈 수 있음 (2026-12-23 강사 피드백)
 AI_OFF = "지금은 AI 해설을 받을 수 없습니다. 잠시 후 다시 이용해 주세요."
 
 # #13: AI 서버 답이 약 1,000자에서 잘려 JSON이 깨짐 → 답 길이를 줄이게 함 (summary 2~3문장, 항목 최대 3개·60자 이내)
@@ -225,10 +226,10 @@ def unverified(result: dict, facts: list[str]) -> list[str]:
 
 
 def health() -> bool:
-    """AI 서버가 살아 있는지 3초 안에 확인."""
+    """AI 서버가 살아 있는지 약 3초 안에 확인."""
     if not AI_BASE_URL:
         return False
     try:
-        return httpx.get(f"{AI_BASE_URL}/health", timeout=3).status_code == 200
+        return httpx.get(f"{AI_BASE_URL}/health", timeout=HEALTH_TIMEOUT).status_code == 200
     except httpx.HTTPError:
         return False

@@ -283,7 +283,8 @@ def part_facts(db: Session, part: str, s: str, compare: bool, kind: str | None, 
     if part == "wkind":
         search, wx = repo.search_rows(db, p, "전체"), repo.weather_monthly(db, p)
         facts, rels = part_svc.wkind_facts(kind, search, wx, p)
-        return facts, part_svc.n_kind_months(search, wx), part_svc.plain(part, s, compare, {}, rels)
+        months = part_svc.n_kind_months(search, wx) if rels else 0   # 1~12월이 다 없으면 관계를 계산할 수 없음 → 0달로 두어 AI에게 묻지 않음
+        return facts, months, part_svc.plain(part, s, compare, {}, rels)
     wc = correlation_service.weather_correlation(db, p)
     months = part_svc.n_months(part, s, compare, wc)
     if part in part_svc.WHEN_PARTS:

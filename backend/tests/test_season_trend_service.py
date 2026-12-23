@@ -211,6 +211,21 @@ def test_wkind_without_correlation():
     assert part_svc.plain("wkind", "봄", False, {}, rels) is None
 
 
+def test_wkind_needs_all_twelve_months(monkeypatch):
+    # 1~12월이 다 없으면 관계를 계산할 수 없음 → 0달로 세어 AI에게 묻지 않음
+    from app.routers import season_trend as router
+
+    months = [f"2024-{m:02d}" for m in range(1, 13)]
+    rows = [{"ym": ym, "age": "전체", "name": "함덕해수욕장", "n": 10 + i} for i, ym in enumerate(months)]
+    wx = {ym: {"temp": i, "rain": 10 * i, "gust_avg": 20 + i % 5} for i, ym in enumerate(months)}
+    monkeypatch.setattr(router.repo, "weather_monthly", lambda db, p: wx)
+
+    def count(n):
+        monkeypatch.setattr(router.repo, "search_rows", lambda db, p, *a: rows[:n])
+        return router.part_facts(None, "wkind", "봄", False, "해변·바다", ("2024-01", "2024-12"))[1]
+    assert count(12) == 12 and count(11) == 0
+
+
 def test_months_in_keeps_only_that_season_in_period():
     # 카드 매출은 이 달들만 읽음 (한 계절만 볼 때 4계절을 다 읽지 않게)
     assert months_in("겨울", ("2024-01", "2025-01")) == ["2024-01", "2024-02", "2024-12", "2025-01"]
