@@ -119,7 +119,7 @@ JEJU_DATAHUB_KEY=    # 제주데이터허브 키: 입도객 (매달 자동 갱�
 
 - 서버가 꺼져 있으면 예시값이 나옵니다. API가 켜져 있는지는 http://127.0.0.1:8000/docs 가 열리는지로 확인합니다 (출처 문구는 화면에 쓰지 않음). 자세한 오류 원인은 화면이 아니라 `backend/logs/app.log`에 남습니다.
 - 테스트: `backend/`에서 `python -m pytest tests -q` (2026-12-23 기준 260개 이상, DB가 없으면 DB가 필요한 테스트만 건너뜀)
-- DB 구조(테이블 71개 = 기준점 61 − 렌터카 1 + 성·연령 2 + 이미 있던 표 기록 6 − 지운 표 1 + 업종별 성·연령·관광수요 3 + 한파 1)는 Alembic 마이그레이션으로 관리: `pip install -r db/requirements.txt` → `db/`에서 `alembic history` · `python check_baseline.py` ([db/README.md](db/README.md))
+- DB 구조(테이블 71개)는 Alembic 마이그레이션으로 관리: `pip install -r db/requirements.txt` → `db/`에서 `alembic history` · `python check_baseline.py` ([db/README.md](db/README.md))
 - 새 달 자료: `etl/update_monthly.py`가 매달 5일 입도객 · 날씨를 공공 API에서 받아 팀 DB에 추가합니다 (홍미경 PC 작업 스케줄러). 나머지 자료는 손으로 적재합니다 ([etl/README.md](etl/README.md))
 - 자주 나는 오류와 해결은 [이슈 관리 · 트러블슈팅](docs/07_이슈_관리.md)
 
@@ -146,7 +146,7 @@ JEJU_DATAHUB_KEY=    # 제주데이터허브 키: 입도객 (매달 자동 갱�
 | 최글라라 | 날씨 데이터 · 팀 DB 구축 · 운영, 백엔드 공통(예외 · 로깅 · AI), 계절 API, 언제 왐서 · 어디 감나 화면 | `weather/`, `etl/` | [보기](docs/members/최글라라/README.md) |
 | 홍미경 | 지역 데이터(입도객 · 해수욕장 · 연안 · 관광지 검색), 대시보드 틀 · 메인 · API 연결 · 기간 달력 | `region/`, `frontend/jeju-dashboard/` | [보기](docs/members/홍미경/README.md) |
 | 김경철 | 소비 데이터, FastAPI 뼈대 · 소비 API, 누게 오맨 · 뭐에 쓰젠 화면 | `spending/` | [보기](docs/members/김경철/README.md) |
-| 강경식 | 렌트카 데이터 수집 · 업로드 (2026-12-21 기획 변경으로 화면에서는 쓰지 않음) | `rentcar/` | [보기](docs/members/강경식/README.md) |
+| 강경식 | 데이터랩 자료 검토 (12-11) | - | [보기](docs/members/강경식/README.md) |
 | 강문수 | 결석 (12-11부터 계속, 역할 배분 안 함) | - | [보기](docs/members/강문수/README.md) |
 
 기능(API)별 · 날짜별 담당은 [docs/05_역할_분담표.md](docs/05_역할_분담표.md)에 적습니다.
@@ -158,7 +158,6 @@ jeju-weather-tourism/
 ├─ weather/      # 날씨 데이터 수집·정리·DB 업로드 (최글라라)
 ├─ region/       # 지역 데이터 수집·정리·DB 업로드 (홍미경)
 ├─ spending/     # 소비 데이터 수집·정리·DB 업로드 (김경철)
-├─ rentcar/      # 렌트카 데이터 (2026-12-21 사용 안 함, 표 삭제)
 ├─ backend/      # FastAPI 백엔드 (API 명세: docs/04_API_명세.md)
 ├─ etl/          # 공용 적재 스크립트 (임시표 → UPSERT, 데이터랩 수집)
 ├─ db/           # 팀 DB 구조 변경 이력 (Alembic 마이그레이션 0001~0006, 테이블 71개)
@@ -211,7 +210,7 @@ git pull origin main
 ### 브랜치·커밋
 - **main에서 직접 작업하지 않습니다.** 각자 브랜치에서 작업하고 PR로 올리면, 다른 사람 1명이 보고 main에 합칩니다 ([작업 가이드](docs/10_팀원_작업_가이드.md)).
 - **충돌은 main이 아니라 PR 브랜치에서 풉니다.** main 가져오기 → 충돌 풀기 → 테스트 · 네 메뉴 확인 → 푸시 → 합치기 순서입니다.
-- 커밋 메시지 앞에 종류를 붙입니다: `docs:` 문서, `weather:` `region:` `spending:` `rentcar:` 담당 코드, `fix:` 수정
+- 커밋 메시지 앞에 종류를 붙입니다: `docs:` 문서, `weather:` `region:` `spending:` 담당 코드, `fix:` 수정
 - 다른 사람 폴더(`docs/members/<다른 이름>/`, 다른 사람 회고, 다른 담당 코드 폴더)는 수정하지 않습니다. 고칠 게 있으면 본인에게 알려 주세요.
 
 ### GitHub에 올리지 않는 것
