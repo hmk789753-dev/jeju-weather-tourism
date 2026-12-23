@@ -183,21 +183,33 @@ def parse_ai_result(text: str) -> dict:
     return {"summary": text, "risks": [], "actions": [], "parsed": False, "truncated": False}
 
 
-NUM = re.compile(r"(\d[\d,]*(?:\.\d+)?)\s*(만|억)?")
-UNIT = re.compile(r"(\d[\d,]*(?:\.\d+)?)\s*(만|억)?\s*(%p|%|배|명|원|회|건|대|℃|도|mm|m/s)")   # 단위가 붙은 숫자만 확인 (연도·월·'2가지' 는 제외)
+# 단위가 붙은 숫자만 확인 (연도·월·순위·'2가지' 는 제외)
+UNIT = re.compile(r"(\d[\d,]*(?:\.\d+)?)\s*(만|억)?\s*(%p|%|배|명|원|회|건|대|℃|도|mm|m/s)")
+# 근거에서 '26.2→22.3%', '25.1만 → 24.0만 원', '5~10%' 처럼 단위를 뒤에만 적은 앞 숫자
+PAIR = re.compile(r"(\d[\d,]*(?:\.\d+)?)\s*(만|억)?\s*(?:→|~|–)\s*[+-]?(?=(\d[\d,]*(?:\.\d+)?)\s*(만|억)?\s*(%p|%|배|명|원|회|건|℃|도|mm|m/s))")
+TIMES = re.compile(r"×\s*(\d[\d,]*(?:\.\d+)?)")   # '×4.77' = 4.77배
+BARE = re.compile(r"(\d[\d,]*(?:\.\d+)?)\s*(만|억)(?!\s*(?:명|원|회|건))")   # '2,224억' 처럼 단위를 줄여 적은 근거 → 사람·돈·횟수로만 인정
 SCALE = {"만": 1e4, "억": 1e8, None: 1.0, "": 1.0}
+SAME_UNIT = {"도": "℃"}   # 쓰는 말만 다르고 같은 단위
 
 
 def unverified(result: dict, facts: list[str]) -> list[str]:
-    """AI 답에 나온 숫자 중 근거 문장에서 찾지 못한 것 (화면에 '확인 필요'로 표시). 반올림한 숫자는 같은 것으로 봅니다."""
+    """AI 답에 나온 숫자 중 근거 문장에서 찾지 못한 것 (화면에 '확인 필요'로 표시).
+
+    숫자와 단위가 모두 같아야 통과합니다: 근거가 12명인데 답이 12%면 '확인 필요' (2026-12-23 강사 피드백).
+    반올림한 숫자는 같은 것으로 봅니다."""
     val = lambda n, u: float(n.replace(",", "")) * SCALE[u]  # noqa: E731
-    known = [val(n, u) for f in facts for n, u in NUM.findall(f)]
+    unit = lambda x: SAME_UNIT.get(x, x)  # noqa: E731
+    known = [(val(n, u), unit(x)) for f in facts for n, u, x in UNIT.findall(f)]
+    known += [(val(n, u or (u2 if x in "명원" else "")), unit(x)) for f in facts for n, u, _, u2, x in PAIR.findall(f)]
+    known += [(val(n, None), "배") for f in facts for n in TIMES.findall(f)]
+    known += [(val(n, u), x) for f in facts for n, u in BARE.findall(f) for x in "명원회건"]
     out: list[str] = []
     for text in [result["summary"], *result["risks"], *result["actions"]]:
         for m in UNIT.finditer(text):
-            n, u, _ = m.groups()
+            n, u, x = m.groups()
             half = 0.5 * 10 ** -len(n.partition(".")[2]) * SCALE[u] + 1e-9   # 적은 자릿수에서 반올림할 때 생기는 차이
-            if not any(abs(val(n, u) - k) <= half for k in known) and m.group(0) not in out:
+            if not any(unit(x) == ku and abs(val(n, u) - k) <= half for k, ku in known) and m.group(0) not in out:
                 out.append(m.group(0))
     return out
 
