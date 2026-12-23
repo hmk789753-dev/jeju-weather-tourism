@@ -2,25 +2,21 @@
 
 - spot_info: 지도에서 누른 관광지 — 계절·연령대·해마다 검색 순위, 동선 중심 순위, 달마다 검색 × 날씨
 - region_extra: 지역 창 보강 — 내비 도착 순위(읍면동 43곳 모두), 그 동네 동선 중심 관광지
-- 기간 안 계절연도(years_of)·관광지 유형 규칙(kind_of)은 아직 routers/season_trend.py 에 있어 라우터가 넘겨줍니다
-  (season_trend.py 를 층으로 나누는 PR 에서 서비스로 옮길 예정).
+- 기간 안 계절연도는 season_period.py, 관광지 유형 규칙은 season_where_service.py 것을 씁니다.
 """
 import re
 from collections import defaultdict
-from collections.abc import Callable
 from typing import Any
 
 from sqlalchemy.orm import Session
 
-from app.repositories import spot_repository as repo
+from app.repositories import season_trend_repository, spot_repository as repo
 from app.services.season_calc import SEASONS, season_of, season_year
+from app.services.season_period import Period, pick, recent_years
+from app.services.season_where_service import AGES, kind_of
 
 # 관광지 순위에서 뺄 곳: 공항·항구·부두·여객터미널·선착장, 대형마트, 면세점 (관심 비중 계산에는 그대로 둠)
 NOT_SPOT = "공항|항$|항/|항제|부두|터미널|여객|선착장|마트|홈플러스|면세점"
-AGES = ("20대", "30대", "40대", "50대", "60대이상")
-
-Period = tuple[str, str]
-YearsOf = Callable[[str], list[int]]   # 계절 → 기간 안 계절연도
 
 
 def norm_name(n: str | None) -> str:
@@ -60,25 +56,25 @@ def _order(t: dict[str, float], name: str) -> list[str]:
     return [n for n, v in sorted(t.items(), key=lambda x: -x[1]) if v > 0 and (n == name or not re.search(NOT_SPOT, n))]
 
 
-def spot_info(db: Session, spot_name: str, season: str, ss: list[str], p: Period, years_of: YearsOf, kind_of: Callable[[str], str]) -> dict[str, Any] | None:
+def spot_info(db: Session, spot_name: str, season: str, p: Period) -> dict[str, Any] | None:
     """관광지 하나의 정보. 검색 Top 30 에도 동선 중심 Top 100 에도 없는 이름이면 None."""
     key = norm_name(spot_name)
     ps = next((r for r in repo.popular_spots(db) if norm_name(r["spot_name"]) == key), None)
     cn = next((n for n in repo.center_names(db) if norm_name(n) == key), None)
     if ps is None and cn is None:
         return None
-    name = ps["spot_name"] if ps else cn
+    name, ss = ps["spot_name"] if ps else cn, pick(season)
     mm = month_codes([m for m in range(1, 13) if season_of(m) in ss])
     out: dict[str, Any] = {"name": name, "season": season, "kind": kind_of(name)}
     region_name, sigungu = (ps["region_name"], ps["sigungu"]) if ps else (None, None)
 
     if ps:   # 검색 순위
-        agg = _search_agg(repo.search_rows(db, *p))
+        agg = _search_agg(season_trend_repository.search_rows(db, p))
 
         def ranked(sl: list[str], age: str) -> tuple[int, int | None, int]:   # (검색 수, 순위, 관광지 수)
             t: dict[str, float] = defaultdict(float)
             for s in sl:
-                for sy in years_of(s):
+                for sy in recent_years(s, p):
                     for n, v in agg[(sy, s, age)].items():
                         t[n] += v
             order = _order(t, name)
@@ -89,7 +85,7 @@ def spot_info(db: Session, spot_name: str, season: str, ss: list[str], p: Period
         out["by_age"] = [dict(zip(("age", "search", "rank", "count"), (a, *ranked(ss, a)))) for a in AGES]
         yl = []
         for s in ss:
-            for sy in years_of(s):
+            for sy in recent_years(s, p):
                 order = _order(agg[(sy, s, "전체")], name)
                 if order:
                     yl.append({"year": sy, "season": s, "rank": order.index(name) + 1 if name in order else None})

@@ -5,7 +5,6 @@ from sqlalchemy.orm import Session
 
 from app.models import (
     DatalabCenterSpotMonthly as Center,
-    DimMonth,
     DimRegion,
     NavigationArrivalRegionMonthly as Nav,
     PopularSpot,
@@ -38,17 +37,6 @@ def center_names(db: Session) -> list[str]:
 
 
 # ── 검색 수 ──────────────────────────────────────────────────
-def search_rows(db: Session, start: str, end: str) -> list[dict]:
-    """기간 안 달마다 연령대별 관광지 검색 수 → {ym, y, m, age, name, n} (순위 계산용, 모든 관광지)."""
-    stmt = (
-        select(Search.year_month.label("ym"), DimMonth.year.label("y"), DimMonth.month.label("m"),
-               Search.age_group.label("age"), Search.spot_name.label("name"), Search.search_count.label("n"))
-        .join(DimMonth, DimMonth.year_month == Search.year_month)
-        .where(Search.year_month.between(start, end))
-    )
-    return [dict(r._mapping) for r in db.execute(stmt)]
-
-
 def spot_search_monthly(db: Session, name: str, start: str, end: str) -> dict[str, float]:
     """한 관광지의 달마다 검색 수 (연령 전체)."""
     stmt = (
