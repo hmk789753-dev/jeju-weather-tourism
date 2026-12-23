@@ -18,7 +18,7 @@ load_dotenv(Path(__file__).resolve().parents[2] / ".env")
 
 def connect() -> psycopg.Connection:
     # PGHOST, PGPORT, PGDATABASE, PGUSER, PGPASSWORD 환경 변수를 psycopg가 그대로 사용
-    return psycopg.connect(row_factory=dict_row, connect_timeout=5)
+    return psycopg.connect(row_factory=dict_row, connect_timeout=3)   # DB PC가 꺼졌을 때 안내가 빨리 나오게 5초 → 3초 (2026-12-22 강사 피드백 3-4)
 
 
 def get_conn() -> Iterator[psycopg.Connection]:

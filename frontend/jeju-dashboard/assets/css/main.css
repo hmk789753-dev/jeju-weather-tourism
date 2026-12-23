@@ -60,30 +60,33 @@ h1 .ln>span{display:block}
 .row .r svg{font-size:calc(30*var(--u))}
 .row .r b{font-size:calc(30*var(--u));font-weight:400;letter-spacing:calc(-.8*var(--u))}
 
-/* intro choreography */
-.intro .chip{animation:wipeRight .8s var(--e-out) .44s both}
-.intro h1 .ln:nth-child(1)>span{animation:lineUp 1.05s var(--e-out) .56s both}
-.intro h1 .ln:nth-child(2)>span{animation:lineUp 1.05s var(--e-out) .67s both}
-.intro .blurb{animation:wipeDown .9s var(--e-soft) .90s both}
-.intro .card{animation:slideR .95s var(--e-out) both}
-.intro .card:nth-child(1){animation-delay:.80s}.intro .card:nth-child(2){animation-delay:.92s}
-.intro .card:nth-child(3){animation-delay:1.03s}.intro .card:nth-child(4){animation-delay:1.14s}
-.intro .place{animation:riseIn .6s var(--e-out) 1.04s both}
-.intro .big-temp{animation:riseIn .7s var(--e-out) 1.12s both}
-.intro .big-sub{animation:riseIn .6s var(--e-out) 1.2s both}
-.intro .metrics{animation:riseIn .6s var(--e-out) 1.28s both}
-.intro .row .l,.intro .row .r{animation:riseIn .6s var(--e-out) both}
-.intro .card:nth-child(2) .l{animation-delay:1.12s}.intro .card:nth-child(2) .r{animation-delay:1.2s}
-.intro .card:nth-child(3) .l{animation-delay:1.22s}.intro .card:nth-child(3) .r{animation-delay:1.28s}
-.intro .card:nth-child(4) .l{animation-delay:1.3s}.intro .card:nth-child(4) .r{animation-delay:1.36s}
-.intro .fhead{animation:riseIn .6s var(--e-out) 1.2s both}
-.intro .temps .t{animation:riseIn .6s var(--e-out) both;animation-delay:calc(1.26s + var(--i) * .03s)}
-.intro .wline{animation:drawLine 1.6s var(--e-pen) 1.5s both}
-.intro #wclipr{animation:wipeX 1.42s var(--e-pen) 1.72s both}
-.intro .band{animation:fadeIn .8s var(--e-soft) 1.9s both}
-.intro .dot{animation:popIn .5s var(--e-out) both;animation-delay:calc(2.3s + var(--k) * .08s)}
-.intro .days span{animation:riseIn .55s var(--e-out) both;animation-delay:calc(2.1s + var(--i) * .03s)}
-.intro .foot{animation:fadeIn .8s var(--e-soft) 2.3s both}
+/* intro choreography — 2026-12-23 빨리 보이게: ① 월별 입도객 추이 → ② 제주 계절 평균 → ③ 인기 장소 (모두 약 1.7초 안에)
+   (.t · .days span · .band · .dot 은 데이터가 온 뒤(약 0.4초) 만들어지므로, 지연 시간은 만들어진 때부터 셈) */
+.intro .chip{animation:wipeRight .6s var(--e-out) .1s both}
+.intro h1 .ln:nth-child(1)>span{animation:lineUp .8s var(--e-out) .15s both}
+.intro h1 .ln:nth-child(2)>span{animation:lineUp .8s var(--e-out) .22s both}
+.intro .blurb{animation:wipeDown .7s var(--e-soft) .35s both}
+/* ① 월별 입도객 추이 */
+.intro .fhead{animation:riseIn .5s var(--e-out) .1s both}
+.intro .temps .t{animation:riseIn .45s var(--e-out) both;animation-delay:calc(var(--i) * .02s)}
+.intro .days span{animation:riseIn .45s var(--e-out) both;animation-delay:calc(.05s + var(--i) * .02s)}
+.intro .wline{animation:drawLine 1s var(--e-pen) .35s both}
+.intro #wclipr{animation:wipeX .9s var(--e-pen) .45s both}
+.intro .band{animation:fadeIn .5s var(--e-soft) .2s both}
+.intro .dot{animation:popIn .45s var(--e-out) both;animation-delay:calc(.7s + var(--k) * .06s)}
+/* ② 제주 계절 평균 (큰 카드) → ③ 인기 장소 카드 3개 */
+.intro .card{animation:slideR .7s var(--e-out) both}
+.intro .card:nth-child(1){animation-delay:.5s}.intro .card:nth-child(2){animation-delay:.7s}
+.intro .card:nth-child(3){animation-delay:.78s}.intro .card:nth-child(4){animation-delay:.86s}
+.intro .place{animation:riseIn .5s var(--e-out) .6s both}
+.intro .big-temp{animation:riseIn .55s var(--e-out) .65s both}
+.intro .big-sub{animation:riseIn .5s var(--e-out) .7s both}
+.intro .metrics{animation:riseIn .5s var(--e-out) .75s both}
+.intro .row .l,.intro .row .r{animation:riseIn .5s var(--e-out) both}
+.intro .card:nth-child(2) .l{animation-delay:.8s}.intro .card:nth-child(2) .r{animation-delay:.85s}
+.intro .card:nth-child(3) .l{animation-delay:.88s}.intro .card:nth-child(3) .r{animation-delay:.93s}
+.intro .card:nth-child(4) .l{animation-delay:.96s}.intro .card:nth-child(4) .r{animation-delay:1.01s}
+.intro .foot{animation:fadeIn .6s var(--e-soft) 1s both}
 
 /* season swap (quick re-play) */
 .swap .chip{animation:wipeRight .6s var(--e-out) both}

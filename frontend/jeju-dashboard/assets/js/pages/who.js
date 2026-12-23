@@ -55,7 +55,7 @@
 
   // 고른 기간에 자료가 없을 때 쓰는 문구 (두 탭 공통) · none(글, 이유) = 빈 칸
   var NODATA = '해당 기간의 데이터는 없습니다';
-  var none = function (t, why) { return '<div class="empty"><b>' + t + '</b>' + (why ? '<code>' + why + '</code>' : '') + '</div>'; };
+  var none = function (t, why) { why = String(why || '').replace(/(\s*·\s*)?\/api\/\S*/g, ''); return '<div class="empty"><b>' + t + '</b>' + (why ? '<code>' + why + '</code>' : '') + '</div>'; };
 
   var pp = function (n) { return (n > 0 ? '+' : '') + P.f1(n) + '%p'; };
 
@@ -92,7 +92,7 @@
   function mapTile(ko, d, org, sp) {
     var C = JejuCharts, crow = foreignRows(d, ko), cy = sp.now.season_year, by = sp.by;   // by = 비교 기준 해 (기간 첫해)
     return { col: 12, row: '2', cls: 'more', html: function () {
-        if (!window.JEJU_MAP) return P.head('어디서 제주로 오나? — ' + ko, '') + P.empty('지도 파일(korea_map.js)을 불러오지 못했습니다', 'assets/js/korea_map.js');
+        if (!window.JEJU_MAP) return P.head('어디서 제주로 오나? — ' + ko, '') + P.empty('지도를 불러오지 못했습니다');
         var dom = org.map(function (o) {
           var at = REGION_AT[o.name] || {};
           return { name: o.name, lon: at.lon, lat: at.lat, bend: at.bend, dx: at.dx, dy: at.dy, anchor: at.anchor, share: o.share[ko],
@@ -215,7 +215,7 @@
         return P.head('한눈에 — ' + ko, '위 그래프 숫자 요약') + '<ul class="jc-sum">' + li.map(function (t) { return '<li>' + t + '</li>'; }).join('') + '</ul>';
       } },
       { col: 12, row: '5', cls: 'more', html: function () {
-        return '<div class="jc-note"><b>해석할 때 주의</b> · 입도객 수 기준이며 원인을 단정하지 않습니다. · 겨울은 12월 + 다음 해 1·2월, 연도는 12월이 속한 해입니다. · 비교는 고른 기간(' + PT() + ') 안에서 석 달이 다 찬 처음 계절 → 마지막 계절입니다(그 계절이 하나뿐이면 비교하지 않고, 기간 밖 자료는 쓰지 않음). 두 해 이상 떨어지면 연평균 증감률을 함께 적습니다. 옅은 막대는 코로나 기간(2020~2023)이며, 비교 기준이 그 안이면 숫자 카드에 표시합니다. · 출발 권역은 통신 기반 방문 건수(사람 수 아님)입니다. · 자료는 2020.01 – 2026.10만 씁니다. · 출발 권역·원그래프 비중은 고른 기간(' + PT() + ')의 해당 계절 합계 기준입니다.<br>출처: 제주관광공사 입도객(국적·목적·형태·연령·거주지) · 지도: 통계청 2013 행정구역 경계(southkorea-maps, 단순화) · API /api/visitors/season/*</div>';
+        return '<div class="jc-note"><b>해석할 때 주의</b> · 입도객 수 기준이며 원인을 단정하지 않습니다. · 겨울은 12월 + 다음 해 1·2월, 연도는 12월이 속한 해입니다. · 비교는 고른 기간(' + PT() + ') 안에서 석 달이 다 찬 처음 계절 → 마지막 계절입니다(그 계절이 하나뿐이면 비교하지 않고, 기간 밖 자료는 쓰지 않음). 두 해 이상 떨어지면 연평균 증감률을 함께 적습니다. 옅은 막대는 코로나 기간(2020~2023)이며, 비교 기준이 그 안이면 숫자 카드에 표시합니다. · 출발 권역은 통신 기반 방문 건수(사람 수 아님)입니다. · 자료는 2020.01 – 2026.10만 씁니다. · 출발 권역·원그래프 비중은 고른 기간(' + PT() + ')의 해당 계절 합계 기준입니다.<br>출처: 제주관광공사 입도객(국적·목적·형태·연령·거주지) · 지도: 통계청 2013 행정구역 경계(southkorea-maps, 단순화)</div>';
       } }
     ];
   }
@@ -232,7 +232,7 @@
   /* ── 서버가 꺼져 있을 때: data.js 예시값 · 새 화면과 같은 자리 구성 (지도·원그래프는 서버를 켜야 나옴) ── */
   function fallback(s, why) {
     var dom = s.visitors - s.foreignN, fp = s.foreignN / s.visitors * 100;
-    var off = function (what, api) { return '<div class="empty"><b>' + (why || what) + '</b><code>' + api + '</code></div>'; };
+    var off = function (what, api) { return '<div class="empty"><b>' + (why || what) + '</b></div>'; };
     return [
       P.kpi('users', s.ko + ' 월평균 입도객', P.f1(s.visitors), '만 명', s.ko + ' · ' + s.range + ' · 예시값'),
       P.kpi('globe', s.ko + ' 외국인 월평균', P.f1(s.foreignN), '만 명', '전체의 ' + P.f1(s.foreign) + '% · 예시값'),
@@ -261,5 +261,5 @@
     ask: function (q, ko) { JejuCharts.askAI('who', ko, q); }
   });
 
-  JejuSub.page('who', { load: load, tiles: tiles, long: true });
+  JejuSub.page('who', { load: function (k) { return load(k).then(JejuDom.plain); }, tiles: tiles, long: true });
 })();

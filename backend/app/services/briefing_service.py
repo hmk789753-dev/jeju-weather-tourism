@@ -28,8 +28,8 @@ OUTDOOR_HEAT_DAYS = 1.0   # 폭염일이 이보다 적은 달
 
 # 날씨 위험 (평년 = 최근 10년 같은 달, forecast_weather 와 같은 값)
 RISK_RULES = (  # (종류, 조건, 글자)
-    ("wind", lambda w: w["gust"] >= 30, lambda w: f"강풍 (평년 최대 순간풍속 {w['gust']:.1f} m/s)"),
-    ("rain", lambda w: w["rd"] >= 12, lambda w: f"비 잦음 (평년 {w['rd']:.1f}일)"),
+    ("wind", lambda w: w["gust_max"] >= 30, lambda w: f"강풍 (평년 최대 순간풍속 {w['gust_max']:.1f} m/s)"),
+    ("rain", lambda w: w["rain_days"] >= 12, lambda w: f"비 잦음 (평년 {w['rain_days']:.1f}일)"),
     ("heat", lambda w: w["heat"] >= 2, lambda w: f"폭염 (평년 {w['heat']:.1f}일)"),
     ("cold", lambda w: w["temp"] <= 8, lambda w: f"추위 (평년 평균기온 {w['temp']:.1f}℃)"),
 )
@@ -63,7 +63,7 @@ def month_profile(rows: Sequence[VisitorIslandMonthly], weather: Sequence[Weathe
         w = [wm[ym] for ym in yms if ym in wm]
         crowd = round((st.mean(vis[ym] for ym in yms) / avg - 1) * 100, 1)
         p = {"month": m, "crowd_pct": crowd,
-             "rain_days": round(st.mean(x["rd"] for x in w), 1) if w else None,
+             "rain_days": round(st.mean(x["rain_days"] for x in w), 1) if w else None,
              "temp_c": round(st.mean(x["temp"] for x in w), 1) if w else None,
              "heatwave_days": round(st.mean(x["heat"] for x in w), 1) if w else None}
         p.update(festival_kind(p))

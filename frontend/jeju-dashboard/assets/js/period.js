@@ -120,11 +120,11 @@ window.JejuPeriod = (function () {
     var host = document.getElementById('period');
     if (!host) return;
     host.classList.add(MODE);
-    host.innerHTML =
+    JejuDom.set(host,
       '<button type="button" class="period-btn" aria-haspopup="dialog" aria-expanded="false" title="분석 기간 고르기">' +
         '<svg class="ic"><use href="#i-cal"/></svg><span class="pl"></span><svg class="ic chev"><use href="#i-chev"/></svg></button>' +
       // .card 를 쓰지 않음: 메인의 '.intro .card' 등장 애니메이션(0.9초 늦게 나타남)이 달력에도 걸려서
-      '<div class="period-pop" role="dialog" aria-label="분석 기간 고르기" hidden></div>';
+      '<div class="period-pop" role="dialog" aria-label="분석 기간 고르기" hidden></div>');
     var btn = host.querySelector('.period-btn'), pop = host.querySelector('.period-pop');
     btn.querySelector('.pl').textContent = label();
 
@@ -179,7 +179,7 @@ window.JejuPeriod = (function () {
 
     function render() {
       var v = MODE === 'year' ? renderYear() : renderMonth();
-      pop.innerHTML = (v.head || '') + v.grid +
+      JejuDom.set(pop, (v.head || '') + v.grid +
         '<div class="pp-sum">' + v.sum + '</div>' +
         '<p class="pp-note">' + (MODE === 'year'
           ? '연도 하나 = 그해 봄(3월)부터 이듬해 겨울(2월)까지 · 자료 2020.01 – 2026.10 · 코로나 2020–2023. 달 단위는 메뉴 페이지(언제 왐서 등)의 월 달력에서 고를 수 있어요.'
@@ -189,7 +189,7 @@ window.JejuPeriod = (function () {
           return '<button type="button" data-pre="' + i + '"' + (on ? ' class="on"' : '') + '>' + p.label + '</button>';
         }).join('') + '</div>' +
         '<div class="pp-act"><button type="button" class="pp-cancel">닫기</button>' +
-        '<button type="button" class="pp-ok"' + (sel.b != null ? '' : ' disabled') + '>적용</button></div>';
+        '<button type="button" class="pp-ok"' + (sel.b != null ? '' : ' disabled') + '>적용</button></div>');
     }
 
     function open(v) {

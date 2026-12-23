@@ -166,7 +166,7 @@
     var t = unit === '%p' ? pp(v) : (v > 0 ? '+' : v < 0 ? '−' : '±') + Math.abs(v) + '%';
     return '<em class="dv' + (v > 0 ? ' up' : '') + '">' + t + '</em>';
   };
-  function setHTML(el, h) { if (window.JejuDom) JejuDom.set(el, h); else el.innerHTML = h; }   // #37 뒤에는 JejuDom 만
+  function setHTML(el, h) { JejuDom.set(el, h); }   // 화면 넣기는 dom.js 로만 (#37)
 
   function sideTile(b, s) {
     return { col: 5, row: '2 / 4', cls: 'bf-fest bf-side', html: function () { return sideHtml(b, s); } };

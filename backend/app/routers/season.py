@@ -1051,11 +1051,13 @@ def season_insight(
     if preview:
         out = answer(f"season-{tab}", params, data, prompt, True)
     else:   # 공통 answer() 와 같은 모양 · 원문에서 basis 를 따로 읽으려고 직접 부름
+        db.close()   # 숫자는 다 모았으니 AI를 기다리는 동안 DB 연결을 잡고 있지 않게 먼저 돌려줌 (2026-12-22 강사 피드백 4-3)
         text = ai_client.generate(prompt)
         out = {"topic": f"season-{tab}", "params": params, "data": data, "prompt": prompt,
                "result": ai_client.parse_ai_result(text), "is_mock": text.startswith("[MOCK]")}
         ev_n = len(facts) - 1
         out["result"]["basis"] = [n for n in _basis(text) if 1 <= n <= ev_n]
+        out["result"]["unverified"] = ai_client.unverified(out["result"], facts)
     out["facts"] = facts
     out["evidence"] = _evidence(tab, facts, data)
     out["period"] = {"start": start, "end": end, "label": _plab(start, end), "compare": data.get("compare")}

@@ -127,7 +127,7 @@ def patch_js(rel, t, page, day):
           if (S && !err.status && /[?&]start=/.test(k) && !document.getElementById('snap-miss')) {
             var bn = document.createElement('div'); bn.id = 'snap-miss';
             bn.style.cssText = 'position:fixed;left:50%;bottom:calc(14*var(--u));transform:translateX(-50%);z-index:50;padding:calc(10*var(--u)) calc(18*var(--u));border-radius:calc(14*var(--u));background:rgba(10,34,51,.82);backdrop-filter:blur(10px);color:#fff;font-size:calc(13*var(--u));line-height:1.5;text-align:center;max-width:92vw';
-            bn.innerHTML = '서버(백엔드)가 꺼져 있어 이 기간 값은 이 파일에 없어요.<br>저장된 기간: <b>최근 3년 · 코로나 전 · 전체</b> — 다른 기간은 백엔드를 켜면 바로 계산돼요.';
+            JejuDom.set(bn, '서버가 꺼져 있어 이 기간 값은 이 파일에 없어요.<br>저장된 기간: <b>최근 3년 · 코로나 전 · 전체</b>');
             (document.body || document.documentElement).appendChild(bn);
           }
           delete cache[u];""")

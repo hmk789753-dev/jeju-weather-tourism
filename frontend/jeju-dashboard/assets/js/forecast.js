@@ -24,7 +24,7 @@
   var btn = document.createElement('button');
   btn.type = 'button'; btn.className = 'fc-open';
   btn.setAttribute('aria-haspopup', 'dialog');
-  btn.innerHTML = '<svg class="ic"><use href="#i-chart"/></svg>다음 3개월 예측<svg class="ic"><use href="#i-arrow"/></svg>';
+  JejuDom.set(btn, '<svg class="ic"><use href="#i-chart"/></svg>다음 3개월 예측<svg class="ic"><use href="#i-arrow"/></svg>');
   var row = document.createElement('div');
   row.className = 'hero-top';
   chip.parentNode.insertBefore(row, chip);
@@ -33,7 +33,7 @@
   /* ── 상자 ── */
   var wrap = document.createElement('div');
   wrap.className = 'fc-wrap'; wrap.hidden = true;
-  wrap.innerHTML = '<section class="fc-box" role="dialog" aria-modal="true" aria-labelledby="fcTitle"><button type="button" class="fc-x" aria-label="닫기">×</button><div class="fc-body"></div></section>';
+  JejuDom.set(wrap, '<section class="fc-box" role="dialog" aria-modal="true" aria-labelledby="fcTitle"><button type="button" class="fc-x" aria-label="닫기">×</button><div class="fc-body"></div></section>');
   document.body.appendChild(wrap);
   var body = wrap.querySelector('.fc-body');
   var data = null, loading = null, kind = 0, demo = false;   // demo: 예시값으로 그리는 중   // kind: 차트에 그릴 구분 (0 전체 · 1 내국인 · 2 외국인)
@@ -59,14 +59,14 @@
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
 
   function load() {
-    body.innerHTML = '<h3 id="fcTitle">다음 3개월 입도객 예측</h3><p class="fc-msg"><span class="sd-spin"></span>최근 자료로 예측을 계산하는 중…</p>';
+    JejuDom.set(body, '<h3 id="fcTitle">다음 3개월 입도객 예측</h3><p class="fc-msg"><span class="sd-spin"></span>최근 자료로 예측을 계산하는 중…</p>');
     if (loading) return;
     loading = JejuAPI.get('/api/forecast/visitors', { ahead: 3 }).then(function (d) {
       data = d; demo = !!(JejuAPI.isDemo && JejuAPI.isDemo()); loading = null; if (!wrap.hidden) draw();
     }, function (err) {
       loading = null;
-      body.innerHTML = '<h3 id="fcTitle">다음 3개월 입도객 예측</h3><p class="fc-msg"><b>예측을 불러오지 못했습니다.</b> ' +
-        esc(err && err.detail ? err.detail : '잠시 뒤 다시 시도해 주세요.') + '</p>';
+      JejuDom.set(body, '<h3 id="fcTitle">다음 3개월 입도객 예측</h3><p class="fc-msg"><b>예측을 불러오지 못했습니다.</b> ' +
+        esc(JejuAPI.why(err)) + '</p>');
     });
   }
 
@@ -187,8 +187,8 @@
     var tabs = d.items.map(function (it, i) {
       return '<button type="button" data-kind="' + i + '"' + (i === kind ? ' class="on" aria-pressed="true"' : ' aria-pressed="false"') + '>' + esc(it.visitor_type) + '</button>';
     }).join('');
-    body.innerHTML =
-      (demo ? '<p class="fc-demo"><b>예시값</b>서버에 연결되지 않아 ' + d.today.replace(/-/g, '.') + '에 저장해 둔 예측을 보여 줍니다 · backend 서버를 켜고 새로고침하면 오늘 기준으로 다시 계산돼요</p>' : '') +
+    JejuDom.set(body,
+      (demo ? '<p class="fc-demo"><b>예시값</b>서버에 연결되지 않아 ' + d.today.replace(/-/g, '.') + '에 저장해 둔 예측을 보여 줍니다 · 서버가 다시 켜지면 오늘 기준으로 다시 계산돼요</p>' : '') +
       '<small class="fc-kicker">' + (demo ? '예시값 · ' : '') + '오늘(' + td + ') 기준 · ' + d.base_month.replace('-', '.') + '까지 자료로 계산 · 통계 예측</small>' +
       '<h3 id="fcTitle">다음 3개월 입도객 예측 <span>' + m1.replace('-', '.') + ' – ' + m3.replace('-', '.') + '</span></h3>' +
       pendingLine() +
@@ -204,6 +204,6 @@
       '· 실제 자료가 아니라 통계로 계산한 값이며, 새 달 자료가 들어오면 자동으로 다시 계산됩니다.' +
       (d.weather ? ' <b>날씨</b> · 평년 = 최근 10년 같은 달 평균(관측소 4곳), 실제 = 기상청 관측(ASOS). ' +
         '시나리오 = 그런 날씨였던 달에 전체 입도객이 평소보다 달랐던 만큼(' + esc(d.weather.effect_basis || '') + ')을 예측에 곱한 참고값 — 효과가 1~2%로 작아 80% 범위 안입니다. ' +
-        '10년 중 절반 넘게 그랬던 날씨(겨울 강풍 등)는 그 달의 보통이라 뺐습니다.' : '') + '</p>';
+        '10년 중 절반 넘게 그랬던 날씨(겨울 강풍 등)는 그 달의 보통이라 뺐습니다.' : '') + '</p>');
   }
 })();

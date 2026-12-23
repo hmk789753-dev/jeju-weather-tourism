@@ -6,7 +6,7 @@
   outlook   : 기상청 3개월 전망 (API 가 없어 app/kma_outlook.json 에 손으로 적음)
   scenarios : '비 많은 달' 등이 오면 전체 입도객이 몇 % 달라지나 → 예측값에 곱한 숫자
               효과 = 코로나 뒤(2024-01 ~) 달 중 그 날씨였던 달과 아닌 달의 '같은 달 평균 대비 1일 입도객' 차이
-              (판정 기준은 routers/season_trend.py 의 Q11 WEATHER_CONDITIONS 그대로)
+              (판정 기준은 services/season_weather_service.py 의 WEATHER_CONDITIONS 그대로, 2026-12-23 #28 병합 뒤 자리 옮김)
               가능성 = 최근 10년 같은 달 중 그 날씨였던 해 수 (절반 넘게 그랬으면 그 달의 보통이라 뺌 — 예: 겨울 강풍)
 효과는 1~2% 정도로 작고 달 수가 적어 '참고용 시나리오'입니다. 예측값 자체는 바꾸지 않습니다.
 """
@@ -18,7 +18,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from app.models import VisitorIslandMonthly, WeatherStationMonthly
-from app.routers.season_trend import WEATHER_CONDITIONS
+from app.services.season_weather_service import WEATHER_CONDITIONS
 from app.services.forecast_methods import days_in
 
 EFFECT_START = "2024-01"          # 코로나(2020-01 ~ 2023-12) 뒤 달로만 효과 계산
@@ -38,8 +38,8 @@ def by_month(rows: Sequence[WeatherStationMonthly]) -> dict[str, dict]:
     for r in rows:
         g[r.year_month].append(r)
     f = lambda v: float(v or 0)
-    return {ym: {"rd": st.mean(f(r.rain_days) for r in rs), "rn": st.mean(f(r.rain_mm) for r in rs),
-                 "gust": max(f(r.max_gust_ms) for r in rs), "heat": st.mean(f(r.heatwave_days) for r in rs),
+    return {ym: {"rain_days": st.mean(f(r.rain_days) for r in rs), "rain": st.mean(f(r.rain_mm) for r in rs),
+                 "gust_max": max(f(r.max_gust_ms) for r in rs), "heat": st.mean(f(r.heatwave_days) for r in rs),
                  "temp": st.mean(f(r.avg_temp_c) for r in rs)} for ym, rs in g.items()}
 
 
@@ -49,7 +49,7 @@ def _same_month(wm: dict[str, dict], m: int, upto: str) -> list[str]:
 
 
 def _avg(wm: dict[str, dict], yms: list[str]) -> dict:
-    return {k: st.mean(wm[ym][k] for ym in yms) for k in ("rd", "rn", "gust", "heat", "temp")}
+    return {k: st.mean(wm[ym][k] for ym in yms) for k in ("rain_days", "rain", "gust_max", "heat", "temp")}
 
 
 def normal(wm: dict[str, dict], ym: str) -> dict | None:
@@ -123,8 +123,8 @@ def attach(result: dict, visitors: Sequence[VisitorIslandMonthly], weather: Sequ
         if not yms:
             continue
         nw = _avg(wm, yms)
-        normal = {"temp_c": round(nw["temp"], 1), "rain_mm": round(nw["rn"]), "rain_days": round(nw["rd"], 1),
-                  "max_gust_ms": round(nw["gust"], 1), "heatwave_days": round(nw["heat"], 1),
+        normal = {"temp_c": round(nw["temp"], 1), "rain_mm": round(nw["rain"]), "rain_days": round(nw["rain_days"], 1),
+                  "max_gust_ms": round(nw["gust_max"], 1), "heatwave_days": round(nw["heat"], 1),
                   "years": f"{yms[0][:4]}–{yms[-1][:4]}"}
         scen = []
         for name in SCENARIOS:
@@ -140,7 +140,7 @@ def attach(result: dict, visitors: Sequence[VisitorIslandMonthly], weather: Sequ
         obs = observed.get(ym)
         happened = adjusted = None
         if obs and obs.get("complete"):
-            w = {"rd": obs["rain_days"], "rn": obs["rain_mm"], "gust": obs["max_gust_ms"], "heat": obs["heatwave_days"]}
+            w = {"rain_days": obs["rain_days"], "rain": obs["rain_mm"], "gust_max": obs["max_gust_ms"], "heat": obs["heatwave_days"]}
             happened = [n for n in SCENARIOS if WEATHER_CONDITIONS[n][1](w, nw)]
             f = 1.0
             for s in scen:
