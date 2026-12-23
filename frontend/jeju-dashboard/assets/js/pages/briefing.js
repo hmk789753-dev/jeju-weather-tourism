@@ -353,7 +353,8 @@
   }
 
   /* ── ③ 30일 붐빌 곳 · 분산 안내 (한국관광공사 관광지 집중률 예측, 2026-12-23) ──
-     칸 = 하루, 진할수록 그 관광지가 가장 붐빌 때(100)에 가까움 (한 가지 색의 진하기 = 크기, 40 이하는 가장 옅게). 80 이상은 테두리로 표시 */
+     칸 = 하루, 4단계 (70 미만 · 70대 · 80대 · 90 이상). 한산할수록 어둡게, 붐빌수록 진한 강조색 — 유리 배경 위에서도 보이게 (12-23 진하게). 80 이상(붐비는 날)은 흰 테두리 */
+  var LV = function (v) { return v >= 90 ? 3 : v >= 80 ? 2 : v >= 70 ? 1 : 0; };
   var WD = ['일', '월', '화', '수', '목', '금', '토'];
   function crowdTile(b) {
     var c = b.crowd;
@@ -364,7 +365,7 @@
     var rows = c.spots.map(function (p) {
       var cells = p.rates.map(function (v, i) {
         var d = c.dates[i], dt = new Date(d + 'T00:00:00');
-        return v == null ? '<i class="na"></i>' : '<i class="' + (v >= 80 ? 'hi' : '') + '" style="--a:' + (0.06 + 0.9 * Math.max(0, Math.min(1, (v - 40) / 60))).toFixed(2) + '"' +
+        return v == null ? '<i class="na"></i>' : '<i class="l' + LV(v) + '"' +
           ' title="' + esc(p.name) + ' ' + (dt.getMonth() + 1) + '/' + dt.getDate() + '(' + WD[dt.getDay()] + ') 집중률 ' + Math.round(v) + '"></i>';
       }).join('');
       return '<div class="r"><b title="' + esc(p.api_name) + '">' + esc(p.name) + '<small>' + esc(p.city) + '</small></b><div class="c">' + cells + '</div>' +
@@ -373,7 +374,8 @@
     return { col: 12, row: '4', cls: 'bf-crowd', html: function () {
       return P.head(no.crowd + ' 30일 붐빌 곳 · 분산 안내', '관광공사 예측 ' + esc(c.start.slice(5).replace('-', '.')) + ' ~ ' + esc(c.end.slice(5).replace('-', '.')) + ' · 인기관광지 ' + c.matched + '곳 중') +
         '<div class="bf-heat"><div class="r h"><b></b><div class="c">' + head + '</div><span class="k"></span></div>' + rows + '</div>' +
-        '<div class="bf-hl"><span>40 이하</span><i></i><span>100 = 그 관광지가 가장 붐빌 때</span><em><i class="hi"></i>80 이상 = 붐비는 날</em></div>' +
+        '<div class="bf-hl"><span><i class="l0"></i>70 미만</span><span><i class="l1"></i>70대</span><span><i class="l2"></i>80대</span><span><i class="l3"></i>90 이상</span>' +
+          '<em>100 = 그 관광지가 가장 붐빌 때 · 흰 테두리(80 이상) = 붐비는 날</em></div>' +
         '<p class="bf-rule">붐비는 날이 많은 곳은 VisitJeju · 관광안내소에서 혼잡한 날짜를 미리 알리고, 근처 한산한 관광지를 함께 추천해 나누세요. 집중률은 관광지마다 자기 최고 붐빔 대비 값이라 관광지끼리 방문객 수를 비교하는 숫자는 아닙니다. 출처: 한국관광공사 관광지 집중률 방문자 추이 예측.</p>';
     } };
   }
