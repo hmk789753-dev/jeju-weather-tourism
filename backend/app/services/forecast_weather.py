@@ -52,6 +52,12 @@ def _avg(wm: dict[str, dict], yms: list[str]) -> dict:
     return {k: st.mean(wm[ym][k] for ym in yms) for k in ("rd", "rn", "gust", "heat", "temp")}
 
 
+def normal(wm: dict[str, dict], ym: str) -> dict | None:
+    """ym 달의 평년 날씨 (그 달 전 같은 달 최근 10년 평균). 자료가 없으면 None. — 기관 브리핑(briefing_service)도 씀"""
+    yms = _same_month(wm, int(ym[5:]), ym)
+    return _avg(wm, yms) if yms else None
+
+
 def effects(visitors: Sequence[VisitorIslandMonthly], wm: dict[str, dict], attr: str = "total_visitors") -> dict[str, dict]:
     """날씨 조건마다 입도객 효과(%p): 그 날씨였던 달 − 아닌 달 (각각 같은 달 평균 대비 1일 입도객 %)."""
     pdv = {r.year_month: float(getattr(r, attr)) / days_in(r.year_month) for r in visitors

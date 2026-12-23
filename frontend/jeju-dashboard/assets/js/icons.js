@@ -19,6 +19,8 @@
     '<symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.5 3.5 5.3 3.5 8.5S14.5 18 12 20.5C9.5 18 8.5 15.2 8.5 12S9.5 6 12 3.5z"/></symbol>',
     '<symbol id="i-wave" viewBox="0 0 24 24"><path d="M2.5 9c2.4 0 2.4-2 4.8-2s2.4 2 4.7 2 2.4-2 4.7-2 2.4 2 4.8 2"/><path d="M2.5 15c2.4 0 2.4-2 4.8-2s2.4 2 4.7 2 2.4-2 4.7-2 2.4 2 4.8 2"/></symbol>',
     '<symbol id="i-mount" viewBox="0 0 24 24"><path d="M2.5 19.5 9 8l4 6.5 2.5-3.5 6 8.5z"/><path d="m7 11.5 2 1.5 2-1.5"/></symbol>',
+    // 기관 브리핑 (2026-12-23): 클립보드 + 체크
+    '<symbol id="i-brief" viewBox="0 0 24 24"><rect x="5" y="4.5" width="14" height="16.5" rx="2.5"/><path d="M9 4.5V3.5h6v1M8.8 12.5l2.2 2.2 4.2-4.4"/></symbol>',
     '<symbol id="i-cal" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></symbol>',
     '<symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8.5" r="3.3"/><path d="M3 19.5c.6-3.4 3-5.3 6-5.3s5.4 1.9 6 5.3"/><path d="M15.5 5.6a3 3 0 0 1 0 5.8M17.5 14.6c1.9.6 3.1 2.3 3.5 4.9"/></symbol>',
     '<symbol id="i-wallet" viewBox="0 0 24 24"><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H18v3"/><rect x="4" y="8" width="16.5" height="11.5" rx="2.5"/><path d="M16 13.8h1.5"/></symbol>',
