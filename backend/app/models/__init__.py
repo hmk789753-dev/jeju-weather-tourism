@@ -23,7 +23,7 @@ from app.models.visitor_segment import (
     VisitorGenderAgeMonthly,
     VisitorOriginSigunguMonthly,
 )
-from app.models.weather import WeatherColdwaveDaily, WeatherMonsoon, WeatherStationDaily, WeatherStationMonthly
+from app.models.weather import WeatherColdwaveDaily, WeatherMonsoon, WeatherStation, WeatherStationDaily, WeatherStationMonthly
 
 __all__ = [
     "BccardIndustrySpendingMonthly", "CardRegionIndustrySales", "DatalabDemandIndexMonthly", "DatalabDemandIndicatorMonthly",
@@ -36,7 +36,7 @@ __all__ = [
     "DatalabCenterSpotMonthly", "DimRegion", "NavigationArrivalRegionMonthly", "PopularSpot", "PopularSpotMonthly",
     "VisitjejuPlace", "WeatherRegionMonthly",
     # 2026-12-22 최글라라: 날씨 × 입도객 상관분석
-    "WeatherColdwaveDaily", "WeatherMonsoon", "WeatherStationDaily", "WeatherStationMonthly",
+    "WeatherColdwaveDaily", "WeatherMonsoon", "WeatherStation", "WeatherStationDaily", "WeatherStationMonthly",
     # 2026-12-23 홍미경: 기관 브리핑 (야간 · 일별 입도객 · 데이터랩 인기관광지)
     "DatalabPopularSpotMonthly", "NightPoiRank", "NightSpendingRatioMonthly", "NightVisitorMonthly", "NightVisitorRegion",
     "VisitorIslandDaily",
