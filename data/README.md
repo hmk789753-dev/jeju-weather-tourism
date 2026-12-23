@@ -19,3 +19,4 @@ data/
 
 ## 데이터 출처·적재 방식
 - 최글라라가 적재한 테이블(날씨, 제주관광빅데이터플랫폼 21개, 데이터랩 2024~2026 소비)의 출처와 다시 실행하는 방식(임시표 → UPSERT)은 [`etl/README.md`](../etl/README.md)
+- 김경철이 적재한 테이블(데이터랩 야간관광·관광소비·외래객·읍면동 성연령, 카드)의 원본 위치(`data/raw/spending/`)·정제·적재 순서는 [`spending/README.md`](../spending/README.md)

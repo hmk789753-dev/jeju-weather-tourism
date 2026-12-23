@@ -59,7 +59,7 @@ def test_segments_origin():
 @pytest.mark.parametrize("params", [{"start": "2026-03", "end": "2023-02"}, {"start": "2019-03", "end": "2020-02"}, {"start": "2025-03", "end": "2026-11"}])
 def test_season_period_in_data_range(params):
     for url in ["/api/visitors/season/segments", "/api/spending/season", "/api/spending/season/consumer",
-                "/api/spending/season/per-visitor"]:
+                "/api/spending/season/per-visitor", "/api/spending/season/age", "/api/spending/season/industry-age", "/api/visitors/season/national"]:
         assert client.get(url, params=params).status_code == 422
 
 
@@ -73,8 +73,40 @@ def test_season_any_months():
 def test_season_period_any_month():
     """기간 달력이 월 단위라 아무 달이나 받음 (예: '전체' 2020-01 ~ 2026-10)."""
     for url in ["/api/visitors/season/segments", "/api/spending/season", "/api/spending/season/consumer",
-                "/api/spending/season/per-visitor"]:
+                "/api/spending/season/per-visitor", "/api/spending/season/age", "/api/spending/season/industry-age", "/api/visitors/season/national"]:
         assert client.get(url, params={"start": "2020-01", "end": "2026-10"}).status_code == 200, url
+
+
+def test_age_spending():
+    """연령별 관광 소비 비중 (2026-12-22): 다섯 칸 합 100, 여름엔 40대가 평균보다 큼."""
+    d = client.get("/api/spending/season/age").json()
+    assert [i["age_group"] for i in d["items"]] == ["20대 이하", "30대", "40대", "50대", "60대 이상"]
+    for s in ["봄", "여름", "가을", "겨울"]:
+        assert abs(sum(i["share_pct"][s] for i in d["items"]) - 100) < 0.3
+    forty = next(i for i in d["items"] if i["age_group"] == "40대")
+    assert forty["diff_pp"]["여름"] > 0
+    part = client.get("/api/spending/season/age", params={"start": "2024-07", "end": "2024-09"}).json()
+    assert part["months_per_season"] == {"봄": 0, "여름": 2, "가을": 1, "겨울": 0}
+
+
+def test_age_spending_by_city():
+    """제주시·서귀포시로 나눠도 합 100, 제주 전체 값은 두 시 사이에 있음. 없는 시 이름은 422."""
+    get = lambda **k: client.get("/api/spending/season/age", params=k)
+    whole, a, b = (get(**k).json()["items"] for k in ({}, {"sigungu": "제주시"}, {"sigungu": "서귀포시"}))
+    for s in ["봄", "여름", "가을", "겨울"]:
+        assert all(abs(sum(i["share_pct"][s] for i in x) - 100) < 0.3 for x in (a, b))
+        assert all(min(p["share_pct"][s], q["share_pct"][s]) - 0.1 <= w["share_pct"][s] <= max(p["share_pct"][s], q["share_pct"][s]) + 0.1 for w, p, q in zip(whole, a, b))
+    assert a != b and get(sigungu="서울시").status_code == 422
+
+
+def test_industry_age():
+    """업종마다 누가 쓰나 (2026-12-23): 두 시 × 업종 8개, 연령 합 100, 골프장은 두 시 모두 50대 몫이 가장 큼."""
+    d = client.get("/api/spending/season/industry-age").json()
+    assert d["months"] == 36 and [r["sigungu_name"] for r in d["regions"]] == ["제주시", "서귀포시"]
+    for r in d["regions"]:
+        assert len(r["items"]) == 8 and all(abs(sum(i["share_pct"].values()) - 100) < 0.3 for i in r["items"])
+        golf = next(i for i in r["items"] if i["industry_mid"] == "골프장")
+        assert max(golf["share_pct"], key=golf["share_pct"].get) == "50대" and golf["diff_pp"]["50대"] > 10
 
 
 def test_visitor_trend():
@@ -167,7 +199,8 @@ def test_who_insight_matches_screen():
     text = "\n".join(d["facts"])
     assert "2023 겨울" in text and "코로나 기간 포함(2023)" in text and "연평균" in text and "년 같은 달" in text and "기간 안 월 최고·최저" in text
     assert "(2023 " in text and "2025 겨울" in text and "비중(최근 3년, 큰 순)" in text  # 기본 기간의 겨울 = 2023 → 2025
-    assert "코로나 전" not in text and "2019 대비" not in text and "지수" not in text
+    assert "코로나 전" not in text and "2019 대비" not in text and "계절 지수" not in text
+    assert "전국과 비교(" in text and "추세(" in text and "평소와 다른 달" in text   # 2026-12-23
     assert [f[0] for f in d["facts"][1:]] == sorted(f[0] for f in d["facts"][1:])  # ①②③ 화면 순서
     assert "① 어디서 오나" in d["prompt"] and "처음 계절 → 마지막 계절" in d["prompt"]
 
@@ -218,6 +251,32 @@ def test_what_insight_matches_screen():
     assert "① 얼마나 쓰나" in d["prompt"] and "처음 계절 → 마지막 계절" in d["prompt"]
 
 
+def test_what_insight_standout_industries():
+    """이 계절에 평소보다 많이·적게 쓰는 업종: 화면 API(/api/spending/season?by=mid)의 지수와 같은 값, 외국인은 집계 변화(2026-03) 뒤가 들면 뺌."""
+    ask = lambda **k: client.get("/api/insights/season", params={"tab": "what", "season": "겨울", "preview": "true", **k}).json()
+    d = ask()
+    ev = [e for e in d["evidence"] if "업종 계절 차이" in e["text"]]
+    assert [e["opt"] for e in ev] == [{"vt": "dom"}, {"vt": "fo"}] and all(e["unit"] == "chg" and e["chart"] == "ind" for e in ev)
+    for e, vt in zip(ev, ("내국인", "외국인")):
+        idx = {i["industry_mid"]: i for i in client.get("/api/spending/season", params={"visitor_type": vt, "by": "mid"}).json()["items"]}
+        assert e["bars"] and all(idx[b["name"]]["reliable"] and abs(idx[b["name"]]["index"]["겨울"] - 100 - b["v"]) < 0.11 for b in e["bars"])
+    text = "\n".join(ask(start="2024-03", end="2026-10")["facts"])
+    assert "내국인 업종 계절 차이" in text and "외국인 업종 계절 차이" not in text
+
+
+def test_what_insight_demand_vs_national():
+    """관광지·맛집 찾는 정도(지수): 화면 API(/api/visitors/season/national)와 같은 값 · 계절이 하나뿐이면 처음 → 끝 없음."""
+    ask = lambda **k: client.get("/api/insights/season", params={"tab": "what", "season": "여름", "preview": "true", **k}).json()
+    d = ask()
+    e = next(e for e in d["evidence"] if "관광지·맛집 찾는 정도" in e["text"])
+    i = next(i for i in client.get("/api/visitors/season/national").json()["items"] if i["name"] == "관광자원수요")
+    assert (e["chart"], e["bars"]) == ("sum", None) and d["data"]["demand"]["diff"] == i["diff"]["여름"]
+    assert f"차이 {i['diff']['여름']:+.1f}점" in e["text"] and "2023 여름" in e["text"] and "2025 여름" in e["text"]
+    assert "꼭 한 문장" in d["prompt"] and "-0.0점" not in "".join(ask(season="겨울")["facts"])
+    one = next(f for f in ask(start="2020-03", end="2021-02")["facts"] if "관광지·맛집 찾는 정도" in f)
+    assert "→" not in one
+
+
 def test_season_insight_needs_token(monkeypatch):
     monkeypatch.setenv("AI_TEAM_TOKEN", "")
     r = client.get("/api/insights/season", params={"tab": "what", "season": "봄"})
@@ -228,7 +287,7 @@ def test_season_insight_follows_period():
     """AI 근거도 화면처럼 고른 기간(start·end)을 따름 · 석 달이 다 찬 계절이 없으면 404 '해당 기간의 데이터는 없습니다'."""
     d = client.get("/api/insights/season", params={"tab": "who", "season": "여름", "preview": "true", "start": "2024-03", "end": "2025-02"}).json()
     text = "\n".join(d["facts"])
-    assert "2024 여름" in text and "2024.03~2025.02" in text and "최근 3년" not in text and "2023" not in text   # 기간 밖 해 없음
+    assert "2024-06~2024-08" in text and "2024.03~2025.02 여름 평균" in text and "최근 3년" not in text and "2023" not in text   # 기간 밖 해 없음 · 국적 = 기간 평균 (2026-12-22)
     w = client.get("/api/insights/season", params={"tab": "what", "season": "여름", "preview": "true", "start": "2020-03", "end": "2021-02"}).json()
     assert "2020-06~2020-08" in "\n".join(w["facts"])
     r = client.get("/api/insights/season", params={"tab": "what", "season": "가을", "preview": "true", "start": "2025-12", "end": "2026-08"})
@@ -258,7 +317,8 @@ def test_season_ai_prompt_is_short():
 
 def test_ai_evidence_for_screen():
     """AI 인사이트 근거: 번호 붙은 근거 문장 + 화면 그래프 연결 + 작은 막대 + 기간 · AI 답의 basis 번호 읽기."""
-    from app.routers.season import _basis
+    from app.routers.season import _basis, _whole_sentences
+    assert _whole_sentences("비중이 80.7%로 줄었다. 하루 평균은 3.") == "비중이 80.7%로 줄었다." and _whole_sentences("끝난 문장이다.") == "끝난 문장이다."
     d = client.get("/api/insights/season", params={"tab": "who", "season": "봄", "preview": "true"}).json()
     ev = d["evidence"]
     assert [e["n"] for e in ev] == list(range(1, len(d["facts"]))) and "- [1] " in d["prompt"] and '"basis"' in d["prompt"]
@@ -267,6 +327,97 @@ def test_ai_evidence_for_screen():
     assert d["period"]["label"] == "최근 3년" and d["period"]["compare"]["base"] == 2023 and d["period"]["compare"]["now"] == 2025
     w = client.get("/api/insights/season", params={"tab": "what", "season": "봄", "preview": "true"}).json()["evidence"]
     wf = [e for e in w if e["chart"] == "wf"]
-    assert len(wf) == 2 and wf[0]["unit"] == "chg" and [b["name"] for b in wf[0]["bars"]][:3] == ["입도객", "1인당", "결제액"]
+    assert [e["opt"] for e in wf] == [{"trView": "year"}] * 3 and "추세(" in wf[0]["text"] and wf[0]["bars"] is None
+    wf = wf[1:]   # 소비 분해 (내국인·외국인)
+    assert wf[0]["unit"] == "chg" and [b["name"] for b in wf[0]["bars"]][:3] == ["입도객", "1인당", "결제액"]
     assert any(e["chart"] == "cty" and e["bars"] for e in w) and any(e["opt"] == {"vt": "fo"} for e in w)
     assert _basis('{"basis": [2, 5,7], "summary": "x"') == [2, 5, 7] and _basis('{"summary": "x"}') == []
+
+
+def test_spending_flow():
+    """늘고 있나 줄고 있나 (관광수요 지수 세부지표): 연령 6개 + 외지인 소비 비중 · 기간을 바꾸면 비교 해가 바뀜 · 계절이 하나뿐이면 null · AI 근거와 같은 말."""
+    d = client.get("/api/spending/season/flow").json()
+    by = {i["name"]: i for i in d["items"]}
+    assert list(by) == ["20대 소비", "30대 소비", "40대 소비", "50대 소비", "60대 소비", "70대 소비", "외지인 소비 비중"]
+    w = by["20대 소비"]["flow"]["봄"]
+    assert (w["base_year"], w["target_year"], w["direction"]) == (2023, 2025, -1)
+    full = {i["name"]: i for i in client.get("/api/spending/season/flow", params={"start": "2020-01", "end": "2026-10"}).json()["items"]}
+    assert (full["20대 소비"]["flow"]["봄"]["base_year"], full["20대 소비"]["flow"]["봄"]["target_year"]) == (2020, 2026)
+    one = client.get("/api/spending/season/flow", params={"start": "2020-03", "end": "2021-02"}).json()["items"]
+    assert all(v is None for i in one for v in i["flow"].values())
+    q = client.get("/api/insights/season", params={"tab": "what", "season": "봄", "preview": "true"}).json()
+    e = next(e for e in q["evidence"] if "연령대별 소비 흐름" in e["text"])
+    assert e["chart"] == "who" and f"20대 {w['text']}" in e["text"] and "2023→2025 봄" in e["text"]
+    t = next(e for e in q["evidence"] if "관광객 소비가 차지하는 정도" in e["text"])
+    assert t["chart"] == "sum" and f"봄 {by['외지인 소비 비중']['avg']['봄']:.1f}" in t["text"]
+
+
+def test_season_analysis():
+    """추세 · 평소와 다른 달 · 두 해 비교: 화면 숫자와 같은 값, 고른 기간 안에서만, AI 를 부르지 않음."""
+    ask = lambda **k: client.get("/api/insights/season/analysis", params={"tab": "who", "season": "봄", **k})  # noqa: E731
+    d = ask().json()
+    tr = {(p["season_year"], p["season"]): p for p in client.get("/api/visitors/season/trend", params={"start": "2023-03", "end": "2026-02"}).json()}
+    dom = next(t for t in d["trend"] if t["name"] == "내국인")
+    assert [p["season_year"] for p in dom["points"]] == [2023, 2024, 2025] and all(abs(p["value"] - tr[p["season_year"], "봄"]["domestic_daily"]) < 1 for p in dom["points"])
+    assert dom["direction"] == -1 and [h["kind"] for h in d["headlines"]] == ["trend", "anomaly", "compare"]
+    assert all(abs(i["diff_pct"]) >= 10 and i["year_month"][5:] in ("03", "04", "05") for i in d["unusual"]["items"])
+    feb = next(i for i in ask(season="겨울").json()["unusual"]["items"] if i["year_month"] == "2025-02" and i["who"] == "내국인")
+    assert feb["diff_pct"] < 0 and any("설(1월 29일)" in x for x in feb["together"])
+    c = ask(base=2024, target=2025).json()["compare"]
+    assert (c["base"], c["target"], c["years"], c["covid"]) == (2024, 2025, [2023, 2024, 2025], [])
+    w = client.get("/api/insights/season/analysis", params={"tab": "what", "season": "봄"}).json()["compare"]
+    dec = next(i for i in client.get("/api/spending/season/decompose", params={"base_year": 2023, "target_year": 2025}).json()["items"] if i["season"] == "봄" and i["visitor_type"] == "내국인")
+    by = {r["name"]: r["change"] for r in w["rows"]}
+    assert by["내국인 하루 소비, 물가 빼면"] == dec["real_spending_change_pct"] and by["내국인 1인당 소비"] == dec["per_capita_change_pct"]
+    one = ask(start="2020-03", end="2021-02").json()   # 봄이 하나뿐 → 비교·추세·판단 없음
+    assert one["compare"] is None and one["headlines"] == [] and "3번 이상" in one["unusual"]["note"]
+    assert ask(base=2025, target=2024).status_code == 422 and ask(base=2020, target=2025).status_code == 404   # 기간 밖 해
+    assert ask(start="2025-12", end="2026-02").status_code == 404
+
+
+def test_season_insight_modes_and_question():
+    """분석 종류마다 필요한 근거만 · 질문이면 다른 계절과 질문에 나온 달까지."""
+    ask = lambda **k: client.get("/api/insights/season", params={"tab": "what", "season": "가을", "preview": "true", **k})  # noqa: E731
+    full = len(ask().json()["facts"])
+    for mode, word in (("trend", "추세("), ("anomaly", "평소와 다른 달"), ("compare", "두 해 비교(")):
+        d = ask(mode=mode).json()
+        assert word in d["facts"][1] and len(d["facts"]) < full and [e["n"] for e in d["evidence"]] == list(range(1, len(d["facts"])))
+    assert "두 해 비교(2024 가을 → 2025 가을)" in "\n".join(ask(mode="compare", base=2024).json()["facts"])
+    assert ask(mode="compare", start="2020-03", end="2021-02").status_code == 404
+    q = ask(question="2025년 2월과 2019-02 는 왜 달라?").json()
+    text = "\n".join(q["facts"])
+    assert "네 계절 비교(" in text and "질문한 달 2025년 2월: 내국인 방문객" in text and "2019년 2월은 고른 기간" in text
+    assert "이 자료로는 알 수 없습니다" in q["prompt"]
+
+
+def test_spending_total_excludes_airline():
+    """관광 소비 총액·1인당·분해·AI 분석은 모두 항공운송을 뺀 같은 값 (2026-12-23) · 업종 비중에는 그대로 있음."""
+    q = {"start": "2024-09", "end": "2024-11", "visitor_type": "내국인"}
+    get = lambda **k: sum(r["spending_krw"] for r in client.get("/api/spending/tour/industry/monthly", params={**q, **k}).json())  # noqa: E731
+    net = get(industry_large="전체") - get(industry_mid="항공운송")
+    tr = client.get("/api/spending/season/trend", params={"visitor_type": "내국인", "start": "2024-09", "end": "2024-11"}).json()
+    assert abs(tr[0]["spending_krw"] - net) < 100_000 < get(industry_mid="항공운송")  # 원본 전체 행과 업종 합의 반올림 차이(천 원 단위)
+    p = next(x for x in client.get("/api/spending/season/per-visitor", params={"start": "2024-09", "end": "2024-11"}).json()["trend"])
+    a = client.get("/api/insights/season/analysis", params={"tab": "what", "season": "가을"}).json()
+    y = next(x for x in a["trend"][0]["points"] if x["season_year"] == 2024)
+    assert abs(y["value"] * 91 - net) < 100_000 and p
+    assert "항공운송(항공권 결제)을 뺀" in a["compare"]["note"] and not any("항공운송" in r["name"] for r in a["compare"]["rows"])
+    mids = [i["industry_mid"] for i in client.get("/api/spending/season", params={"visitor_type": "내국인", "by": "mid"}).json()["items"]]
+    assert "항공운송" in mids
+
+
+def test_season_industry_trend():
+    """뭐에 쓰젠 '업종별 추세': 전체는 첫 타일과 같은 값, 업종은 원본 합과 같음, 해가 하나뿐이면 비어 있음."""
+    ask = lambda **k: client.get("/api/insights/season/analysis", params={"tab": "what", "season": "가을", **k}).json()  # noqa: E731
+    d = ask()
+    for g, t in zip(d["industries"], d["trend"]):
+        assert g["who"] == t["name"] and all(abs(a["value"] - b["value"]) < 1 for a, b in zip(g["total"], t["points"]))
+        assert all(i["change"] > 0 for i in g["up"]) and all(i["change"] < 0 for i in g["down"]) and len(g["up"]) <= 3
+    i = d["industries"][0]["down"][0]
+    tr = client.get("/api/spending/season/trend", params={"visitor_type": "내국인", "industry_mid": i["name"], "start": "2023-03", "end": "2026-02"}).json()
+    auto = [x["daily_avg_krw"] for x in tr if x["season"] == "가을" and x["is_complete"]]
+    assert [round(p["value"]) for p in i["points"]] == auto
+    assert ask(start="2020-03", end="2021-02")["industries"] == [] and ask(tab="who")["industries"] == []
+    p = client.get("/api/insights/season", params={"tab": "what", "season": "가을", "mode": "trend", "preview": "true"}).json()
+    assert "내국인 업종별 추세(" in p["facts"][1] and "외국인 업종별 추세(" in p["facts"][2] and "업종 때문인지" in p["prompt"]
+    assert [e["opt"] for e in p["evidence"][:2]] == [{"vt": "dom"}, {"vt": "fo"}]
