@@ -8,6 +8,8 @@
    · 서버가 꺼져 있거나 8초 안에 답이 없거나 5xx 오류면 → api_example.js(저장해 둔 API 응답)에서 같은 주소의 값을 대신 돌려줌
      (2026-12-22 팀 결정: 오류가 나면 모든 페이지에 예시값). 이때 <html class="api-demo"> 가 붙어 아래 출처 줄은 숨김 (base.css)
      저장본에 없는 주소면 실패(catch) → 페이지는 data.js 예시값으로 그림. 저장본 다시 만들기: frontend/tools/make_api_example.py
+     저장본은 기본 기간(최근 3년) 값뿐 → 달력에서 다른 기간을 골랐으면 기간을 빼고 기본 기간으로 다시 열고,
+     기간 버튼 아래에 '저장된 예시값 (기간)'을 표시 (12-23 리뷰: 고른 기간 글자와 숫자가 어긋나지 않게)
    ───────────────────────────────────────────────────────────── */
 window.JejuAPI = (function () {
   var ALLOW = ['http://127.0.0.1:8000', 'http://localhost:8000',
@@ -17,6 +19,8 @@ window.JejuAPI = (function () {
   var TIMEOUT_MS = 8000;
   var cache = {};
   var demo = false;   // 예시값(api_example.js)을 한 번이라도 썼는지
+  var DEMO_PERIOD = '2023.03–2026.02';   // 저장본의 기간 = period.js 기본 기간 (make_api_example.py 가 기본 기간으로 저장)
+  var PERIOD_KEYS = ['from', 'to', 'd1', 'd2', 'm1', 'm2'];   // period.js 가 주소에 남기는 기간
 
   /* 예시값 파일은 처음 실패했을 때 한 번만 불러옴 (서버가 정상이면 내려받지 않음) */
   var exampleP = null;
@@ -33,7 +37,7 @@ window.JejuAPI = (function () {
     }
     return exampleP;
   }
-  // 기간(start·end·start_year·end_year)을 뺀 주소 — 달력에서 다른 기간을 골라도 같은 API 의 저장본(기본 기간)을 쓰려고
+  // 기간(start·end·start_year·end_year)을 뺀 주소 — 기간만 다른 저장본이 있는지 찾으려고
   function noPeriod(k) {
     var i = k.indexOf('?');
     if (i < 0) return k;
@@ -41,6 +45,39 @@ window.JejuAPI = (function () {
     ['start', 'end', 'start_year', 'end_year'].forEach(function (p) { q.delete(p); });
     var s = q.toString();
     return k.slice(0, i) + (s ? '?' + s : '');
+  }
+  // 달력에서 기본이 아닌 기간을 골랐는지 (주소에 from·to 등이 있으면 고른 것)
+  function pickedPeriod() {
+    var p = new URLSearchParams(location.search);
+    return PERIOD_KEYS.some(function (k) { return p.has(k); });
+  }
+  // 기간을 빼고 기본 기간으로 다시 열기 (계절 · ?api= 등 다른 값은 그대로)
+  function resetPeriod() {
+    var p = new URLSearchParams(location.search);
+    PERIOD_KEYS.forEach(function (k) { p.delete(k); });
+    var s = p.toString();
+    location.replace(location.pathname + (s ? '?' + s : '') + location.hash);
+  }
+  // 예시값 표시: 출처 줄 숨김(base.css) + 기간 버튼 아래 '저장된 예시값 (기간)'
+  function markDemo() {
+    document.documentElement.classList.add('api-demo');
+    var host = document.getElementById('period');
+    if (!host) {
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', markDemo);
+      return;
+    }
+    function addTag() {
+      if (host.querySelector('.api-demo-tag')) return;
+      var tag = document.createElement('span');
+      tag.className = 'api-demo-tag';
+      tag.textContent = '저장된 예시값 (' + DEMO_PERIOD + ')';
+      host.appendChild(tag);
+    }
+    if (host.dataset.demoTag) return;
+    host.dataset.demoTag = '1';
+    addTag();
+    // 기간 달력(period.js)이 나중에 그려지면 안쪽을 새로 채우므로, 그때 다시 붙임 (메인은 첫 애니메이션 뒤에 그려짐)
+    new MutationObserver(addTag).observe(host, { childList: true });
   }
   function useExample(u, err) {
     // 404 처럼 '자료 없음'을 뜻하는 4xx 는 그대로 실패 (예시값으로 덮지 않음)
@@ -50,10 +87,17 @@ window.JejuAPI = (function () {
       if (v === undefined) {   // 같은 주소가 없으면 기간만 다른 저장본
         var want = noPeriod(k);
         for (var key in ex) { if (noPeriod(key) === want) { v = ex[key]; break; } }
+        // 다른 기간을 골랐으면 그 기간 글자와 기본 기간 숫자가 섞이지 않게 기본 기간으로 다시 열기
+        // (기본 기간 주소에는 from·to 가 없어서 다시 열어도 또 돌아오지 않음)
+        if (v !== undefined && pickedPeriod()) {
+          console.warn('[api] 서버 오류 → 저장된 예시값은 기본 기간뿐이라 기본 기간으로 다시 엽니다');
+          resetPeriod();
+          return new Promise(function () {});   // 다시 열리는 동안 화면을 그리지 않음
+        }
       }
       if (v === undefined) throw err;
       demo = true;
-      document.documentElement.classList.add('api-demo');
+      markDemo();
       console.warn('[api] 서버 오류 → 예시값(api_example.js) 사용:', u);
       return v;
     });

@@ -229,5 +229,11 @@ svg.ic{width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:1.7;strok
 
 /* 서버 오류로 예시값(api_example.js)을 보여 줄 때는 아래 출처 줄을 숨김 (2026-12-22 팀 결정, api.js) */
 .api-demo .foot,.api-demo .sub-foot{display:none}
+/* 서버 오류 때 기간 버튼 아래 '저장된 예시값 (기간)' — api.js markDemo (자리를 차지하지 않게 absolute) */
+.api-demo-tag{position:absolute;left:calc(6*var(--u));top:calc(100% + 6*var(--u));white-space:nowrap;pointer-events:none;
+  font-size:calc(12*var(--u));line-height:1;padding:calc(5*var(--u)) calc(10*var(--u));border-radius:calc(12*var(--u));
+  color:#fff;background:linear-gradient(135deg,rgba(255,255,255,.26),rgba(255,255,255,.12));border:1px solid rgba(255,255,255,.35);
+  -webkit-backdrop-filter:blur(calc(12*var(--u))) saturate(1.4);backdrop-filter:blur(calc(12*var(--u))) saturate(1.4)}
+.period.open .api-demo-tag{display:none}
 /* 빈 칸 아래의 서버 주소 · 파일 이름 · API 주소 글자는 보여 주지 않음 (2026-12-22 팀 결정) */
 .empty code,.fc-code{display:none}
