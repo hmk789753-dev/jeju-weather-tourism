@@ -10,44 +10,42 @@
   계절마다 날수가 89~92일로 달라서 합계가 아니라 1일 평균으로 비교합니다.
 쏠림 지수(spread): 가장 강한 계절 지수 − 가장 약한 계절 지수.
 
-층 구조 (김경철 ORM 전환 — 1단계 2026-12-21 방문객 API, 2단계 2026-12-22 소비 API, 본보기 routers/forecast.py)
+층 구조 (김경철 ORM 전환 — 1단계 2026-12-21 방문객 API, 2단계 2026-12-22 소비 API, 3단계 2026-12-23 크루즈 API, 본보기 routers/forecast.py)
   라우터(여기)  : URL · 입력 검사 · 404/503만          → routers/season.py
-  서비스        : 계절 지수 · 추이 계산                → services/visitor_season_service.py, services/spending_season_service.py,
+  서비스        : 계절 지수 · 추이 계산                → services/visitor_season_service.py, services/spending_season_service.py, services/cruise_service.py,
                                                           services/season_calc.py(공통)
-  리포지토리    : DB 읽기 (ORM select)                 → repositories/visitor_season_repository.py, repositories/spending_season_repository.py
+  리포지토리    : DB 읽기 (ORM select)                 → repositories/visitor_season_repository.py, repositories/spending_season_repository.py, repositories/cruise_repository.py
   모델          : 테이블 = 클래스                       → models/visitor_segment.py, models/spending.py, models/month.py, models/visitor.py
-  스키마        : 응답 모양(Pydantic)                   → schemas/season.py
-- 크루즈 API는 아직 psycopg(conn) — 3단계에서 옮깁니다.
+  스키마        : 응답 모양(Pydantic)                   → schemas/season.py, schemas/cruise.py
 """
 import re
 from typing import Annotated, Literal
 
-import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.common import YEAR_MONTH_PATTERN
 from app.data_range import check_month_range
 from app.database import get_db
-from app.db import get_conn
 from app.models import BccardIndustrySpendingMonthly as Bccard
 from app.models import DatalabTourSpendingIndustryMonthly as Datalab
 from app.models import IjtoForeignSpendingCountryMonthly as ForeignCard
+from app.repositories import cruise_repository as cruise_repo
 from app.repositories import spending_season_repository as spend_repo
 from app.repositories import visitor_season_repository as visitor_repo
+from app.schemas.cruise import CruiseDetailResponse, CruisePoint
 from app.schemas.season import (
     AgeSpendResponse, ConsumerResponse, CountryShareResponse, CountrySpendResponse, DecomposeResponse, FlowResponse, IndustryAgeResponse, IndustrySeasonResponse, NationalResponse, PerVisitorResponse, SeasonAnalysisResponse,
-    SeasonPoint, SegmentsResponse, SpendingSeasonPoint, VisitorSeasonPoint,
+    SegmentsResponse, SpendingSeasonPoint, VisitorSeasonPoint,
 )
+from app.services import cruise_service as cruise_svc
 from app.services import season_analysis_service as analysis_svc
 from app.services import spending_season_service as spend_svc
 from app.services import visitor_season_service as visitor_svc
-from app.services.season_calc import COVID, DATA_END, DATA_START, SEASONS, group_by_season_year, r1
+from app.services.season_calc import COVID, DATA_END, DATA_START, SEASONS
 
 router = APIRouter(tags=["계절 (누가 오나 · 무엇에 쓰나)"])
 
-Conn = Annotated[psycopg.Connection, Depends(get_conn)]
 Db = Annotated[Session, Depends(get_db)]
 
 # 기본 분석 기간: 코로나 이후 최근 3년 (2023 봄 ~ 2025 겨울)
@@ -360,16 +358,6 @@ def spending_decompose(
     return out
 
 
-CRUISE_START = "2024-01"  # 크루즈 국가별 승객은 2024-01 부터 값이 있음 (그 전은 0으로 적재돼 있어 제외)
-
-
-class CruisePoint(SeasonPoint):
-    foreign_visitors: int
-    cruise_passengers: int
-    cruise_share_pct: float | None
-    foreign_per_capita_krw: int | None
-
-
 @router.get(
     "/api/visitors/season/cruise",
     response_model=list[CruisePoint],
@@ -379,66 +367,8 @@ class CruisePoint(SeasonPoint):
         "크루즈 국가별 승객 데이터는 2024-01 부터라 그 전 계절은 나오지 않습니다 (2023 겨울은 2달만 → is_complete=false)."
     ),
 )
-def visitor_cruise(conn: Conn):
-    rows = conn.execute(
-        """SELECT v.year_month, m.year, m.month, m.days_in_month, v.foreign_visitors::float AS fv,
-                  coalesce((SELECT sum(passengers) FROM ijto_cruise_foreign_country_monthly c WHERE c.year_month = v.year_month), 0)::float AS cr,
-                  (SELECT sum(spending_krw) FROM datalab_tour_spending_industry_monthly s
-                    WHERE s.year_month = v.year_month AND s.industry_large <> '전체' AND s.industry_mid <> '항공운송' AND s.visitor_type = '외국인')::float AS fs
-           FROM visitor_island_monthly v JOIN dim_month m USING (year_month)
-           WHERE v.year_month >= %s ORDER BY 1""",
-        (CRUISE_START,),
-    ).fetchall()
-    out = []
-    for p in group_by_season_year(rows, ["fv", "cr", "fs"]):
-        out.append(CruisePoint(
-            **{k: p[k] for k in ("season_year", "season", "start_month", "end_month", "months", "is_complete")},
-            foreign_visitors=round(p["fv"]), cruise_passengers=round(p["cr"]),
-            cruise_share_pct=r1(100 * p["cr"] / p["fv"]) if p["fv"] else None,
-            foreign_per_capita_krw=round(p["fs"] / p["fv"]) if p["fv"] and p["fs"] else None,
-        ))
-    return out
-
-
-# 이름이 바뀐 같은 배 (대문자·공백 제거한 이름 → 묶을 이름)
-SHIP_ALIAS = {
-    "MEDITERRANEA": "ADORAMEDITERRANEA",   # 2024 MEDITERRANEA → 2025~ Adora Mediterranea (같은 선사 배, 이름 변경으로 봄)
-    "MILLENNIUM": "CELEBRITYMILLENNIUM",   # 2024 Millennium → 2025~ Celebrity Millennium
-}
-
-
-class CruiseMonth(BaseModel):
-    year_month: str
-    foreign_visitors: int
-    cruise_passengers: int
-
-
-class CruiseCountry(BaseModel):
-    country: str
-    cruise_passengers: int
-    foreign_visitors: int
-    cruise_share_pct: float | None
-
-
-class CruiseShip(BaseModel):
-    ship_name: str
-    passengers: int
-    foreign_passengers: int
-    months: int
-    share_pct: float
-
-
-class CruiseDetailResponse(BaseModel):
-    start: str
-    end: str
-    data_start: str
-    data_end: str
-    months: list[CruiseMonth]
-    all_months: list[CruiseMonth]
-    countries: list[CruiseCountry]
-    ship_count: int
-    ship_passengers: int
-    top_ships: list[CruiseShip]
+def visitor_cruise(db: Db):
+    return cruise_svc.season_points(cruise_repo.monthly(db))
 
 
 @router.get(
@@ -453,57 +383,15 @@ class CruiseDetailResponse(BaseModel):
         "둘 다 들어온 횟수(연인원)이며, 크루즈는 입항한 달 기준입니다."
     ),
 )
-def visitor_cruise_detail(conn: Conn, start: SeasonStart = DEFAULT_START, end: SeasonEnd = DEFAULT_END):
+def visitor_cruise_detail(db: Db, start: SeasonStart = DEFAULT_START, end: SeasonEnd = DEFAULT_END):
     check_season_period(start, end)
-    rng = conn.execute(
-        """SELECT min(year_month) a, max(year_month) b FROM visitor_island_monthly
-           WHERE year_month BETWEEN greatest(%s, %s) AND %s
-             AND year_month IN (SELECT year_month FROM ijto_cruise_foreign_country_monthly)""",
-        (start, CRUISE_START, end),
-    ).fetchone()
-    if not rng or not rng["a"]:
-        raise HTTPException(404, f"{start}~{end} 기간에 크루즈 자료가 없습니다 ({CRUISE_START}부터).")
-    a, b = rng["a"], rng["b"]
-    # 화면 그래프는 기간과 상관없이 2024-01~ 전체를 그리고 고른 계절만 강조 → 전체를 한 번에 읽고 기간 안만 잘라 씀
-    all_months = conn.execute(
-        """SELECT v.year_month, v.foreign_visitors,
-                  coalesce((SELECT sum(passengers) FROM ijto_cruise_foreign_country_monthly c WHERE c.year_month = v.year_month), 0) AS cr
-           FROM visitor_island_monthly v
-           WHERE v.year_month >= %s AND v.year_month IN (SELECT year_month FROM ijto_cruise_foreign_country_monthly) ORDER BY 1""",
-        (CRUISE_START,),
-    ).fetchall()
-    months = [r for r in all_months if a <= r["year_month"] <= b]
-    countries = conn.execute(
-        """WITH c AS (SELECT CASE WHEN country = '기타' THEN '그 외 나라' ELSE country END AS k, sum(passengers)::float AS cr
-                      FROM ijto_cruise_foreign_country_monthly WHERE year_month BETWEEN %s AND %s GROUP BY 1),
-                v AS (SELECT CASE WHEN country = '기타' THEN '그 외 나라' ELSE country END AS k, sum(visitors)::float AS vis
-                      FROM ijto_foreign_visitor_country_monthly WHERE year_month BETWEEN %s AND %s GROUP BY 1)
-           SELECT c.k, c.cr, v.vis FROM c JOIN v USING (k) ORDER BY c.cr DESC""",
-        (a, b, a, b),
-    ).fetchall()
-    # 원본 선박 이름은 해마다 대소문자·띄어쓰기가 달라(ADORA MAGIC CITY / Adora Magic City, ASUKA2 / Asuka 2) 대문자·공백 제거로 묶고,
-    # 이름이 바뀐 배는 SHIP_ALIAS 로 합침 · 화면 이름은 가장 최근 달의 표기
-    ships = conn.execute(
-        """WITH t AS (SELECT year_month, ship_name, total_passengers, foreign_passengers,
-                             coalesce((SELECT a.k FROM unnest(%s::text[], %s::text[]) AS a(f, k) WHERE a.f = upper(replace(ship_name, ' ', ''))),
-                                      upper(replace(ship_name, ' ', ''))) AS k
-                      FROM ijto_cruise_ship_monthly WHERE year_month BETWEEN %s AND %s)
-           SELECT (array_agg(ship_name ORDER BY year_month DESC))[1] AS ship_name, sum(total_passengers)::float AS p,
-                  sum(foreign_passengers)::float AS f, count(DISTINCT year_month) AS n
-           FROM t GROUP BY k ORDER BY 2 DESC""",
-        (list(SHIP_ALIAS), list(SHIP_ALIAS.values()), a, b),
-    ).fetchall()
-    tot = sum(r["p"] for r in ships) or 1
-    return CruiseDetailResponse(
-        start=start, end=end, data_start=a, data_end=b,
-        months=[CruiseMonth(year_month=r["year_month"], foreign_visitors=r["foreign_visitors"], cruise_passengers=r["cr"]) for r in months],
-        all_months=[CruiseMonth(year_month=r["year_month"], foreign_visitors=r["foreign_visitors"], cruise_passengers=r["cr"]) for r in all_months],
-        countries=[CruiseCountry(country=r["k"], cruise_passengers=round(r["cr"]), foreign_visitors=round(r["vis"]),
-                                 cruise_share_pct=r1(100 * r["cr"] / r["vis"]) if r["vis"] else None) for r in countries],
-        ship_count=len(ships), ship_passengers=round(sum(r["p"] for r in ships)),
-        top_ships=[CruiseShip(ship_name=r["ship_name"], passengers=round(r["p"]), foreign_passengers=round(r["f"]), months=r["n"],
-                              share_pct=r1(100 * r["p"] / tot)) for r in ships[:5]],
-    )
+    all_months = cruise_svc.known_months(cruise_repo.monthly(db))
+    months = [m for m in all_months if start <= m.year_month <= end]
+    if not months:
+        raise HTTPException(404, f"{start}~{end} 기간에 크루즈 자료가 없습니다 ({cruise_repo.CRUISE_START}부터).")
+    a, b = months[0].year_month, months[-1].year_month
+    return cruise_svc.detail(start, end, all_months, months, cruise_repo.passengers_by_country(db, a, b),
+                             cruise_repo.visitors_by_country(db, a, b), cruise_repo.ship_rows(db, a, b))
 
 
 # ---------------------------------------------------------------------------

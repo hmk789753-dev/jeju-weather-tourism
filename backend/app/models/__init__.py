@@ -18,6 +18,8 @@ from app.models.spot import DatalabCenterSpotMonthly, PopularSpot, PopularSpotMo
 from app.models.spot_popular import DatalabPopularSpotMonthly
 from app.models.visitor import VisitorIslandDaily, VisitorIslandMonthly
 from app.models.visitor_segment import (
+    CruiseForeignCountryMonthly,
+    CruiseShipMonthly,
     DomesticVisitorPurposeMonthly,
     DomesticVisitorTypeMonthly,
     ForeignVisitorCountryMonthly,
@@ -27,7 +29,7 @@ from app.models.visitor_segment import (
 from app.models.weather import WeatherColdwaveDaily, WeatherMonsoon, WeatherStation, WeatherStationDaily, WeatherStationMonthly
 
 __all__ = [
-    "BccardIndustrySpendingMonthly", "CardRegionIndustrySales", "DatalabDemandIndexMonthly", "DatalabDemandIndicatorMonthly",
+    "BccardIndustrySpendingMonthly", "CardRegionIndustrySales", "CruiseForeignCountryMonthly", "CruiseShipMonthly", "DatalabDemandIndexMonthly", "DatalabDemandIndicatorMonthly",
     "DatalabForeignSpendingCountryShareMonthly", "DatalabIndustryGenderAgeSpendingShare", "DatalabRegionGenderAgeSpendingShare",
     "DatalabTourSpendingIndustryDaily", "DatalabTourSpendingIndustryMonthly", "DimMonth",
     "DomesticVisitorPurposeMonthly", "DomesticVisitorTypeMonthly", "ForeignVisitorCountryMonthly",

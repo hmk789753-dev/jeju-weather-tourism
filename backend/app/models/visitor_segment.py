@@ -59,3 +59,25 @@ class VisitorOriginSigunguMonthly(Base):
     origin_sigungu_cd: Mapped[str] = mapped_column(Text, primary_key=True, comment="거주 시군구 코드")
     origin_sigungu: Mapped[str] = mapped_column(Text, comment="거주 시군구")
     visitors: Mapped[int] = mapped_column(Integer, comment="방문 관광객 수(명)")
+
+
+class CruiseForeignCountryMonthly(Base):
+    """외국인 크루즈 승객 국가별 (월, 입항한 달 기준). 2024-01 전은 0으로 적재돼 있어 쓰지 않음."""
+
+    __tablename__ = "ijto_cruise_foreign_country_monthly"
+
+    year_month: Mapped[str] = mapped_column(CHAR(7), primary_key=True, comment="연월")
+    country: Mapped[str] = mapped_column(Text, primary_key=True, comment="국가")
+    passengers: Mapped[int] = mapped_column(Integer, comment="크루즈 입국자 수(명)")
+
+
+class CruiseShipMonthly(Base):
+    """크루즈 선박별 승객 (월). 같은 배도 해마다 이름 표기가 다름 → services/cruise_service.py 에서 합침."""
+
+    __tablename__ = "ijto_cruise_ship_monthly"
+
+    year_month: Mapped[str] = mapped_column(CHAR(7), primary_key=True, comment="입항 연월")
+    ship_name: Mapped[str] = mapped_column(Text, primary_key=True, comment="선박명")
+    total_passengers: Mapped[int] = mapped_column(Integer, comment="총 승객")
+    korean_passengers: Mapped[int] = mapped_column(Integer, comment="한국인 승객")
+    foreign_passengers: Mapped[int] = mapped_column(Integer, comment="외국인 승객")
