@@ -564,6 +564,8 @@ _EV_RULES = {
     "what": [
         ("④", "kpi", "숫자 카드", None, None),
         ("평소와 다른 달", "monthly", "달마다 관광 소비 · 막대", {"trView": "month"}, None),
+        ("내국인 업종별 추세(", "ind", "어디에 쓰나 · 트리맵", {"vt": "dom"}, None),
+        ("외국인 업종별 추세(", "ind", "어디에 쓰나 · 트리맵", {"vt": "fo"}, None),
         ("추세(", "wf", "늘고 있나 줄고 있나 · 막대", {"trView": "year"}, None),
         ("업종마다 많이 쓰는 연령대", "who", "연령대 지도 · 칸을 누르면 나오는 창", None, None),
         ("하루 평균 관광 소비", "kpi", "숫자 카드", None, None),
@@ -904,7 +906,7 @@ def _analysis(db: Session, tab: str, season: str, start: str, end: str, base: in
     response_model=SeasonAnalysisResponse,
     summary="계절 데이터 분석 (추세 · 평소와 다른 달 · 두 해 비교, AI 없음)",
     description=(
-        "AI를 부르지 않고 계산만 합니다. `trend` 해마다 하루 평균과 흐름 한 마디, `unusual` 그 해 수준과 계절 높낮이로 예상한 값과 10% 넘게 다른 달과 "
+        "AI를 부르지 않고 계산만 합니다. `trend` 해마다 하루 평균과 흐름 한 마디, `industries` 처음 해보다 하루 소비가 많이 늘고 줄어든 업종(what 만), `unusual` 그 해 수준과 계절 높낮이로 예상한 값과 10% 넘게 다른 달과 "
         "그 달에 함께 나타난 것(명절·항공편·크루즈·비 온 날·국적·업종 — 원인이 아님), `compare` 같은 계절 두 해 비교, `headlines` 자동 요약 문장. "
         "같은 달이 기간 안에 3번 이상 있어야 '평소와 다른 달'을 판단합니다."
     ),
@@ -919,6 +921,8 @@ def season_analysis(
 _NOUN = {"who": "방문객", "what": "관광 소비"}
 _MODE_TASK = {
     "trend": "{s} {n}이(가) 고른 기간 동안 늘고 있는지 줄고 있는지 추세를 해설해. 중간에 방향이 바뀌었는지, 내국인과 외국인이 어떻게 다른지 짚고, 추세에 맞춰 지자체·관광공사가 할 일 2개를 제안해.",
+    "industry": "{s} 관광 소비가 달라진 것이 어떤 업종 때문인지 해설해. 금액이 가장 많이 늘어난 업종과 줄어든 업종을 내국인·외국인으로 나누어 말하고, 왜 그 업종이 달라졌는지는 근거에 없으니 지어내지 마. "
+                "전체가 늘었는지 줄었는지는 화면에 따로 있으니 짧게만 말해. 줄어든 업종을 되살리거나 늘어난 업종을 키우도록 지자체·관광공사가 할 일 2개를 제안해.",
     "anomaly": "{s} {n}에서 평소와 다른 달을 설명해. 어느 달이 예상보다 얼마나 많거나 적었는지 말하고, 이유는 '함께 나타난 것'에 적힌 것만 가능성으로 말해('~와 함께 나타났습니다', '~의 영향일 수 있습니다'). "
                "적힌 것이 없으면 이유를 알 수 없다고 말해. 다음에 같은 일이 생길 때 지자체·관광공사가 할 일 2개를 제안해.",
     "compare": "{s} {n}을(를) 근거의 두 해끼리 비교해. 가장 크게 달라진 것과 거의 그대로인 것을 나누어 말하고, 지자체·관광공사가 할 일 2개를 제안해.",
@@ -927,6 +931,8 @@ _MODE_TASK = {
 
 def _mode_facts(mode: str, facts: list[str], a: SeasonAnalysisResponse, n: str) -> list[str]:
     """분석 종류마다 필요한 근거만 (짧을수록 AI가 핵심을 놓치지 않음). n = 그 탭에서 '얼마나'를 뜻하는 번호(①/②)."""
+    if mode == "trend" and a.industries:   # 뭐에 쓰젠: 전체 추세는 첫 타일에 있어 업종별로 (2026-12-23)
+        return [facts[0], *[f"{n} {x}" for x in analysis_svc.industry_facts(a) + analysis_svc.trend_facts(a)]]
     if mode == "trend":
         keep = [f for f in facts[1:] if f.startswith(n) and ("월별" in f or "월 최고" in f or "집계 기준" in f or "하루 평균" in f)]
         return [facts[0], *[f"{n} {x}" for x in analysis_svc.trend_facts(a)], *keep]
@@ -947,7 +953,7 @@ def _question_months(q: str) -> list[str]:
     description=(
         "선택한 계절의 집계값(누가 오나: 기간 처음→끝 대비·월별 추이·집단 비중·국적·출발 권역 / 무엇에 쓰나: 계절 지수·소비 분해)을 숫자 요약으로 만들어 교육용 AI 서버에 해설을 요청합니다. "
         "원본 행은 보내지 않습니다. question 을 주면 그 질문에 답하게 합니다(다른 계절·질문에 나온 달의 숫자도 함께 보냄). "
-        "mode: summary 요약 / trend 추세 해설 / anomaly 평소와 다른 달 설명 / compare 두 해 비교(base·target). preview=true 면 AI 없이 근거 숫자와 프롬프트만 돌려줍니다."
+        "mode: summary 요약 / trend 추세 해설(what 은 업종별 추세) / anomaly 평소와 다른 달 설명 / compare 두 해 비교(base·target). preview=true 면 AI 없이 근거 숫자와 프롬프트만 돌려줍니다."
     ),
 )
 def season_insight(
@@ -986,7 +992,7 @@ def season_insight(
     data["analysis"] = _plain(analysis)
     task = (
         q + " (근거 데이터로 답할 수 없는 질문이면 지어내지 말고 '이 자료로는 알 수 없습니다'라고 말한 뒤, 근거로 말할 수 있는 가까운 내용을 알려 줘.)" if q
-        else _MODE_TASK[mode].format(s=season, n=_NOUN[tab]) if mode != "summary" else ""
+        else _MODE_TASK["industry" if mode == "trend" and analysis.industries else mode].format(s=season, n=_NOUN[tab]) if mode != "summary" else ""
     ) or (
         f"{season}에 제주를 찾는 사람을 화면 순서대로 ① 어디서 오나(외국인 국적·내국인 출발 권역) ② 얼마나 오나(기간 처음 계절 → 마지막 계절 대비·월별 추이) "
         f"③ 누가 오나(방문 목적·여행 형태·연령 비중) 짚고, 지자체·관광공사가 할 일 1~2개를 제안해."

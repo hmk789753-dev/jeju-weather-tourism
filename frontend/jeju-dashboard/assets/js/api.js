@@ -30,7 +30,7 @@ window.JejuAPI = (function () {
         if (window.JEJU_API_EXAMPLE) return ok(window.JEJU_API_EXAMPLE);
         var me = document.querySelector('script[src*="assets/js/api.js"]');
         var s = document.createElement('script');
-        s.src = (me ? me.src.replace(/api\.js.*$/, '') : 'assets/js/') + 'api_example.js?v=20261223b';
+        s.src = (me ? me.src.replace(/api\.js.*$/, '') : 'assets/js/') + 'api_example.js?v=20261223c';
         s.onload = s.onerror = function () { ok(window.JEJU_API_EXAMPLE || {}); };
         document.head.appendChild(s);
       });

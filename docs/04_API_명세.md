@@ -366,7 +366,7 @@
 | 담당 | 김경철 |
 | Method / URL | `GET /api/insights/season` |
 | 설명 | 선택한 계절의 집계값을 숫자 요약(`facts`)으로 만들어 교육용 AI 서버에 해설을 요청. `who`는 누게 오맨 화면과 같은 기준·순서(① 국적 비교 기준 계절 vs 마지막 계절·출발 권역 비중 ② 비교 기준 대비(+연평균)·월별 추이 ③ 방문 목적·여행 형태·연령 비중), `what`은 뭐에 쓰젠 화면과 같은 기준·순서(① 마지막 계절 하루 평균 관광 소비·비교 기준 대비(+연평균)·월별 추이 ② 업종별 소비 비중·나라별 외국인 카드 소비 ③ 비교 기준→마지막 계절 소비 변화를 입도객·1인당·물가로 분해), 화면과 같은 고른 기간(`start`~`end`, 기본 최근 3년) 안에서 계산. **비교 기준 = 고른 기간 안 석 달이 다 찬 그 계절의 처음 → 끝**(기간 안에 하나뿐이면 기간 밖 전년, 기준이 코로나 기간이면 근거에 표시). 원본 행은 보내지 않음. 호출·응답 정리는 팀 공통 `ai_client`·`insights.answer` 재사용 |
-| 요청 파라미터 | `tab`(who·what), `season`(봄·여름·가을·겨울), `question`(선택, 200자 이내), `preview`(true 면 AI 없이 근거 숫자와 프롬프트만), `start`·`end`(기간, 계절 단위 · 기본 2023-03~2026-02), `mode`(`summary` 요약·`trend` 추세 해설·`anomaly` 평소와 다른 달·`compare` 두 해 비교, 기본 `summary`, `question`이 있으면 무시), `base`·`target`(`compare`에서 비교할 계절연도, 비우면 고른 기간의 처음·마지막 해) |
+| 요청 파라미터 | `tab`(who·what), `season`(봄·여름·가을·겨울), `question`(선택, 200자 이내), `preview`(true 면 AI 없이 근거 숫자와 프롬프트만), `start`·`end`(기간, 계절 단위 · 기본 2023-03~2026-02), `mode`(`summary` 요약·`trend` 추세 해설(`what`은 업종별 추세)·`anomaly` 평소와 다른 달·`compare` 두 해 비교, 기본 `summary`, `question`이 있으면 무시), `base`·`target`(`compare`에서 비교할 계절연도, 비우면 고른 기간의 처음·마지막 해) |
 | 응답 | 공통 인사이트 형식(`topic`, `params`, `data`, `prompt`, `result{summary, risks, actions, parsed}`, `is_mock`) + `facts`(AI에게 보낸 근거 숫자 줄), `result.unverified`(근거에 없는 숫자, 화면에 '확인 필요'로 표시), `evidence`(근거 데이터 카드), `period` |
 | 오류 | 고른 기간에 석 달이 다 찬 그 계절이 없으면 404 '해당 기간의 데이터는 없습니다', `compare`인데 비교할 해가 하나뿐이면 404, 토큰이 없거나 AI 서버가 꺼져 있으면 503, 토큰 오류·답 오류는 502 |
 
@@ -375,7 +375,7 @@
 |---|---|
 | 담당 | 김경철 |
 | Method / URL | `GET /api/insights/season/analysis` |
-| 설명 | AI를 부르지 않고 계산만 함. `headlines` 자동 요약 문장, `trend` 해마다 하루 평균과 흐름 한 마디, `unusual` 그해 수준과 계절 높낮이로 예상한 값과 10% 넘게 다른 달과 그 달에 함께 나타난 것(`together`: 명절·항공편·크루즈·비 온 날·국적·업종, **원인이 아님**), `compare` 같은 계절 두 해 비교. 같은 달이 기간 안에 3번 이상 있어야 '평소와 다른 달'을 판단. AI 서버가 꺼져도 화면에 이 값은 나옴 |
+| 설명 | AI를 부르지 않고 계산만 함. `headlines` 자동 요약 문장, `trend` 해마다 하루 평균과 흐름 한 마디, `industries` 내국인·외국인마다 처음 해보다 하루 소비가 많이 늘어난 업종(`up`)과 줄어든 업종(`down`) 3개까지(`what`만, 전체 소비의 0.5%보다 작은 변화는 뺌, 해가 하나뿐이면 빈 목록), `unusual` 그해 수준과 계절 높낮이로 예상한 값과 10% 넘게 다른 달과 그 달에 함께 나타난 것(`together`: 명절·항공편·크루즈·비 온 날·국적·업종, **원인이 아님**), `compare` 같은 계절 두 해 비교. 같은 달이 기간 안에 3번 이상 있어야 '평소와 다른 달'을 판단. AI 서버가 꺼져도 화면에 이 값은 나옴 |
 | 요청 파라미터 | `tab`(who·what), `season`(봄·여름·가을·겨울), `start`, `end`, `base`·`target`(비교할 계절연도, 비우면 고른 기간의 처음·마지막 해) |
 | 오류 | 고른 기간에 그 계절 자료가 없거나, 고른 두 해에 석 달이 다 찬 자료가 없으면 404 |
 | 사용 테이블 | `visitor_island_monthly`, `datalab_tour_spending_industry_monthly`, `ijto_dining_price_monthly`, `ijto_foreign_visitor_country_monthly`, `weather_station_monthly`, `ijto_air_monthly`, `ijto_cruise_ship_monthly` 등 |
@@ -384,6 +384,8 @@
 // GET /api/insights/season/analysis?tab=what&season=가을
 { "headlines": [ { "kind": "trend", "text": "2023→2025 가을 관광 소비: 내국인 줄다가 다시 늘고 있어요 (79.4억 원 → 78.0억 원) · 외국인 늘고 있어요 (6.3억 원 → 11.1억 원)" } ],
   "trend": [ { "name": "내국인", "text": "줄다가 다시 늘고 있어요", "direction": 1, "points": [ { "season_year": 2023, "text": "79.4억 원", "covid": true } ] } ],
+  "industries": [ { "who": "내국인", "change_text": "-1.4억 원", "up": [ { "name": "제과음료업", "change_text": "+0.56억 원", "change_pct": 11.2, "pct_text": "+11%" } ],
+                    "down": [ { "name": "면세점", "change_text": "-1.5억 원", "change_pct": -14.8, "pct_text": "-15%" } ] } ],
   "unusual": { "judged_months": 9, "items": [ { "year_month": "2025-11", "who": "내국인", "value": "2,352억 원", "expected": "1,958억 원", "diff_pct": 20.1,
                                                "together": [ "내국인 방문객도 예상보다 +11.7%" ] } ] },
   "compare": { "base": 2023, "target": 2025, "rows": [ { "name": "내국인 하루 소비", "base": "79.4억 원", "target": "78.0억 원", "change": -1.8 } ] } }
