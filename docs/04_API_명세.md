@@ -19,9 +19,9 @@
 | 상황 | 코드 |
 |---|---|
 | 파라미터 형식 오류 (예: `year_month`가 `YYYY-MM`이 아님), 기간 순서가 거꾸로 | `422` |
-| DB 서버(choi PC)가 꺼져 있음 | `503` `{"detail": "DB에 연결하지 못했습니다. 잠시 뒤 다시 시도해 주세요."}` |
-| SQL 오류 등 DB 오류 | `500` `{"detail": "DB 조회 중 오류가 발생했습니다. 로그를 확인해 주세요."}` |
-| 그 밖에 처리하지 못한 오류 | `500` `{"detail": "서버 내부 오류입니다. 로그를 확인해 주세요."}` |
+| DB 서버(choi PC)가 꺼져 있음 | `503` `{"detail": "현재 서버가 켜져 있지 않습니다. 잠시 후 다시 이용해 주세요."}` |
+| SQL 오류 등 DB 오류 | `500` `{"detail": "일시적인 오류가 발생했습니다. 잠시 후 다시 이용해 주세요."}` |
+| 그 밖에 처리하지 못한 오류 | `500` `{"detail": "일시적인 오류가 발생했습니다. 잠시 후 다시 이용해 주세요."}` |
 
 - **DB 오류는 `app/logging_setup.py` 한 곳에서 처리합니다 (2026-12-22 강사 피드백).** psycopg · SQLAlchemy 오류 모두 같은 문구로 바꾸고, DB 주소 · 포트 · SQL 원문은 응답에 넣지 않고 로그에만 남깁니다. 라우터에서 `try / except`로 DB 오류를 잡지 않습니다.
 - 대시보드는 `503` · `500` · 연결 실패 때 저장해 둔 응답(`frontend/jeju-dashboard/assets/js/api_example.js`)으로 화면을 그립니다. `404`(자료 없음)는 그대로 '자료 없음'.
@@ -924,6 +924,39 @@
     그 날씨였던 달이 3달 미만이거나, 최근 10년 같은 달 중 한 번도 없거나 **절반 넘게** 그랬으면(겨울 강풍처럼 그 달의 보통) 뺌
   - `happened`·`adjusted` 다 끝난 달: 실제로 일어난 날씨와, 그중 시나리오에 있는 효과를 곱한 전체 예측
   - 효과가 1~2%라 80% 범위 안 → 화면에는 '참고' 시나리오로만 보여 줌
+
+## 기관 브리핑 (홍미경, 2026-12-23)
+
+### 다음 3개월 홍보 · 분산 계획 요약 (관광공사 · 도 관광 부서용)
+
+| 항목 | 내용 |
+|---|---|
+| 기능 이름 | 기관 브리핑 (화면 `briefing.html`, 상단 바 '기관 브리핑' 버튼) |
+| Method · URL | `GET /api/briefing` |
+| 요청 값 | 없음 (오늘 기준 다음 3개월) |
+| 층 구조 | `routers/briefing.py` → `services/briefing_service.py` (계산) → `repositories/visitor_repository` · `weather_repository` (ORM). 예측은 `forecast_service` 그대로 |
+| 응답 | `months[]`: 달별 예측 입도객 · 하루 평균 · **평소(최근 3년 하루 평균) 대비 붐빔 %** · 단계(붐빔 +5% 이상 / 보통 / 한산 −5% 이하) · 평년 날씨 위험(`wind` 강풍 순간풍속 30m/s 이상 · `rain` 비 온 날 12일 이상 · `heat` 폭염 2일 이상 · `cold` 평균기온 8℃ 이하) · 행사 적합도 |
+| | `festival_calendar[12]`: 1~12월 관광객 %(1년 하루 평균 대비) · 비 온 날 · 기온 → `outdoor`(야외 추천: 관광객 적음 + 비 온 날 11.5일 미만 · 10~25℃ · 폭염 1일 미만) / `indoor`(실내 · 야간: 관광객 적지만 날씨가 맞지 않음) / `busy`(이미 붐빔) |
+| | `festival_pick`: 다음 3개월 중 추천 달 (야외 > 실내, 같으면 관광객 적은 달) · `peak`: 그 뒤 처음 오는 성수기(+3% 이상)와 분산 안내 준비를 마칠 달(2개월 전) |
+| | `foreign` (④, 12-23): 달별 외국인 예측 · 하루 평균 · 전체 중 % + 같은 달(최근 3년) 국적 상위 4 → `languages` 안내 언어 비중(예측 인원 가중, '기타' 국가는 영어) |
+| | `weekdays` (⑤): 같은 달(최근 3년, 채운 날 제외) 요일별 하루 평균 대비 % · 달마다 가장 붐비는 / 한산한 요일 · `weekend_gap_pct`(금 · 토 · 일 − 월 ~ 목) |
+| | `night` (⑥): 달별 야간 방문객 1년 평균 대비 % · 관광객(외지인) 소비 중 야간 % · 최근 기간 야간 방문 많은 동네(내국인 · 외국인 3곳) · 야간 인기 장소 5곳(숙박 제외). 읽기: `repositories/briefing_repository.py`, 계산: `services/briefing_extra.py`, 모델 `models/night.py` · `VisitorIslandDaily` |
+| | `crowd` (⑦ 몰릴 곳, 12-23): **한국관광공사 관광지 집중률 예측 API**(`tour_client.py`, 키 `DATA_GO_KR_KEY`)의 앞으로 30일 날짜별 집중률(관광지마다 가장 붐빌 때 = 100) 중, 같은 달(최근 3년) 관광객(외지인) 검색이 많은 인기관광지(`datalab_popular_spot_monthly`, 숙박 · 교통 · 면세점 제외 40곳)만 → `spots`(평균 집중률 상위 6곳 · 80 이상인 날 수 · 최고 날짜 · 날짜별 값), `months`(다음 3개월 중 예측 기간과 겹치는 달의 몰릴 곳 3곳). 이름은 덧붙임(`[유네스코 …]`, `(… 국가지질공원)`) · 띄어쓰기를 빼고 맞춤. API 실패 · 키 없음이면 `null` (3초 · 6시간 캐시 · 실패 10분 기억) |
+| 주의 | 한산한 달 = 비수기 홍보, 붐비는 달 = 분산 안내의 판단 근거 (평소 대비 붐빔 %). 현장 인력 수는 계산하지 않음. 기상청 API는 부르지 않음 (평년 날씨만). 관광공사 집중률 API 첫 호출은 약 1초, 그 뒤 6시간은 캐시 |
+| 테스트 | `backend/tests/test_briefing.py` (가짜 자료로 계산 규칙 + 이름 맞추기 · 집중률 · API 실패 캐시 + 팀 DB API 2개, API 테스트는 관광공사 API를 부르지 않음) |
+
+### ② 선택한 달 살펴보기 (1~12월 자세히)
+
+| 항목 | 내용 |
+|---|---|
+| 기능 이름 | 브리핑 ①에서 달을 누르면 오른쪽 ②가 그 달로 바뀜 — 탭 [행사 적기 · 누가 오나 · 뜨는 관광지 · 날씨 달력] |
+| Method · URL | `GET /api/briefing/months` |
+| 요청 값 | 없음 (12달을 한 번에 → 화면은 받아 두고 누를 때 바로 바꿈) |
+| 응답 | `months[12]`: `who`(최근 3년 같은 달 내국인 목적 상위 5 · 형태, 연령대, 거주 시도 상위 5 — 비중과 1년 비중과의 차이 %p / 외국인 국적 상위 5 비중 — 2019 비교 없음), `spots`(관광객(외지인) 내비 검색 상위 10곳 · 1년 평균보다 그 달에 더 찾는 정도 %), `weather`(최근 10년 관측소 4곳 상순 · 중순 · 하순별 비 0.1mm 이상 · 강풍 순간 20m/s 이상 · 폭염 33℃ 이상 날 비율과 평균기온), `weather_best`(셋의 합이 가장 낮은 순 = 행사 날짜 후보) |
+| 사용 테이블 | `ijto_domestic_visitor_purpose_monthly` · `ijto_domestic_visitor_type_monthly` · `ijto_visitor_gender_age_monthly` · `ijto_visitor_origin_sigungu_monthly` · `ijto_foreign_visitor_country_monthly` · `datalab_popular_spot_monthly` · `weather_station_daily` (모두 읽기만, ORM) |
+| 층 구조 | `routers/briefing.py` → `repositories/briefing_repository.py` (`*_by_month`: 달 01~12로 묶어 합계, `weather_tendays`) → `services/briefing_extra.py` (`month_details`: 비중 · 차이 계산) |
+| 주의 | `models/weather.py` 의 `WeatherStationDaily` 는 #28(최글라라)에도 같은 이름으로 있음 → 병합할 때 열을 합침. 응답 약 0.1초 |
+| 테스트 | `backend/tests/test_briefing.py` (비중 차이 · 국적 · 관광지 · 상중하순 · 모양 + 팀 DB API 1개) |
 
 ## 양식
 

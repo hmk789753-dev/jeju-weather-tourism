@@ -9,11 +9,11 @@
 | | 내용 |
 |---|---|
 | **배경** | 제주는 계절과 날씨에 따라 관광객이 크게 오르내리지만, 날씨 · 입도객 · 소비 자료가 기관마다 흩어져 있어 한눈에 비교하기 어렵습니다. |
-| **해결하려는 문제** | "비수기가 더 깊어지고 있나?", "코로나 기간(2020~2023) 뒤 얼마나 달라졌나?", "어느 지역 관심이 줄었나?", "큰비 오는 날 관광객이 얼마나 빠지나?"를 숫자와 근거로 바로 답하기 |
+| **해결하려는 문제** | "비수기가 더 깊어지고 있나?", "코로나 기간(2020~2023) 뒤 얼마나 달라졌나?", "어느 지역 관심이 줄었나?", "비가 많은 달에 관광객이 얼마나 줄어드나?"를 숫자와 근거로 바로 답하기 |
 | **타깃 사용자** | 제주관광공사 · 제주도 관광 부서 (주 사용자), 관광협회 · 지역 상권 단체 · 연구 기관 |
 | **사용자가 얻는 것** | 계절별 월평균 입도객 · 기간 처음 → 끝 변화 · 성수기/비수기 차이, 관심이 늘고 준 지역, 날씨별 영향, 계절별 소비 업종과 "그래서 무엇을 하나" 한 줄 |
 | **목표** | 수집 → 팀 DB(PostgreSQL) → FastAPI → 대시보드 → AI 해설까지 이어지는 풀스택 분석 서비스 |
-| **기간** | 2026-12-08 ~ 12-28 (12-23 최종 제출, 12-28 발표) |
+| **기간** | 2026-12-08 ~ 12-28 (12-27 최종 제출, 12-28 발표) |
 | **팀** | 5명 ([팀원과 역할](#팀원과-역할)) |
 
 자세한 기획(타깃 · 질문 · 시나리오 · MVP · 기술 선택 이유)은 [기획서](docs/01_프로젝트_기획서.md)를 보세요.
@@ -44,7 +44,7 @@
 | 공통 | **계절 버튼**, **기간 달력**(메인은 연도, 메뉴 화면은 **월 달력** — 고른 달 그대로 계산, 자료 2020.01~2026.10 월별만, 코로나 2020~2023 표시), 서버가 꺼지면 예시값 | 기간을 받는 API에 `start`·`end` 자동 전달 |
 | AI 인사이트 | 화면의 집계값을 교육용 AI 서버에 보내 요약 · 위험 · 제안 문장 생성 | `/api/insights/season`(누게 오맨 · 뭐에 쓰젠), `/api/season/insight` · `/insight/part`(언제 왐서 · 어디 감나). 토큰은 서버 `.env`의 `AI_TEAM_TOKEN`에만 |
 
-백엔드 API는 69개입니다 (`/health` 포함, 2026-12-23 코드 기준. [API 명세](docs/04_API_명세.md), 서버를 켜면 http://127.0.0.1:8000/docs).
+백엔드 API는 70개입니다 (`/health` 포함, 2026-12-23 코드 기준. [API 명세](docs/04_API_명세.md), 서버를 켜면 http://127.0.0.1:8000/docs).
 
 ## 화면
 
@@ -60,8 +60,8 @@
 
 ```mermaid
 flowchart LR
-  A["원본 데이터<br/>기상청 · 제주관광빅데이터플랫폼<br/>한국관광 데이터랩 · VISIT JEJU"] -->|"Python 정제<br/>(weather/ region/ spending/ etl/)"| B[("PostgreSQL 18<br/>jeju_db · 테이블 71개")]
-  B -->|"SQLAlchemy ORM (층 구조)<br/>+ psycopg SQL (전환 전 라우터)"| C["FastAPI<br/>backend/ · API 69개"]
+  A["원본 데이터<br/>기상청 · 제주관광빅데이터플랫폼<br/>한국관광 데이터랩 · VISIT JEJU"] -->|"Python 정제<br/>(weather/ region/ spending/ etl/)"| B[("PostgreSQL 18<br/>jeju_db · 테이블 72개")]
+  B -->|"SQLAlchemy ORM (층 구조)<br/>+ psycopg SQL (전환 전 라우터)"| C["FastAPI<br/>backend/ · API 70개"]
   C -->|"집계값만<br/>X-Team-Token"| D["교육용 AI 서버<br/>/ai/generate"]
   D -->|"요약 · 위험 · 제안 JSON"| C
   C -->|JSON| E["대시보드<br/>frontend/jeju-dashboard/<br/>HTML · CSS · JS"]
@@ -119,7 +119,7 @@ JEJU_DATAHUB_KEY=    # 제주데이터허브 키: 입도객 (매달 자동 갱�
 
 - 서버가 꺼져 있으면 예시값이 나옵니다. API가 켜져 있는지는 http://127.0.0.1:8000/docs 가 열리는지로 확인합니다 (출처 문구는 화면에 쓰지 않음). 자세한 오류 원인은 화면이 아니라 `backend/logs/app.log`에 남습니다.
 - 테스트: `backend/`에서 `python -m pytest tests -q` (2026-12-23 기준 260개 이상, DB가 없으면 DB가 필요한 테스트만 건너뜀)
-- DB 구조(테이블 71개)는 Alembic 마이그레이션으로 관리: `pip install -r db/requirements.txt` → `db/`에서 `alembic history` · `python check_baseline.py` ([db/README.md](db/README.md))
+- DB 구조(테이블 72개)는 Alembic 마이그레이션으로 관리: `pip install -r db/requirements.txt` → `db/`에서 `alembic history` · `python check_baseline.py` ([db/README.md](db/README.md))
 - 새 달 자료: `etl/update_monthly.py`가 매달 5일 입도객 · 국가별 외국인 · 날씨를 공공 API에서 받아 팀 DB에 추가합니다 (홍미경 PC 작업 스케줄러). 나머지 자료는 손으로 적재합니다 ([etl/README.md](etl/README.md))
 - 자주 나는 오류와 해결은 [이슈 관리 · 트러블슈팅](docs/07_이슈_관리.md)
 
@@ -132,7 +132,7 @@ JEJU_DATAHUB_KEY=    # 제주데이터허브 키: 입도객 (매달 자동 갱�
 | **[트러블슈팅 보고서](docs/13_트러블슈팅_보고서.md)** | 제출용. 영향이 컸던 문제 3건의 원인 · 해결 · 재발 방지 |
 | **[발표자료](docs/presentation/README.md)** | 제출용. PDF · PPTX와 발표 안내 |
 | [01 기획서](docs/01_프로젝트_기획서.md) | 배경 · 타깃 · 질문 · 시나리오 · MVP · 기술 선택 이유 · 분석 기준 · 데이터 출처 |
-| [02 ERD](docs/02_ERD.md) | 테이블 71개 · 외래키 75개의 관계 |
+| [02 ERD](docs/02_ERD.md) | 테이블 72개 · 외래키 76개의 관계 |
 | [03 아키텍처](docs/03_아키텍처.md) | 데이터 흐름 · API 흐름 · 서버 구성 |
 | [04 API 명세](docs/04_API_명세.md) | 엔드포인트 · 파라미터 · 요청/응답 예시 |
 | [05 역할 분담표](docs/05_역할_분담표.md) | 팀원별 · 기능별 · 날짜별 담당 |
@@ -164,7 +164,7 @@ jeju-weather-tourism/
 ├─ spending/     # 소비 데이터 수집·정리·DB 업로드 (김경철)
 ├─ backend/      # FastAPI 백엔드 (API 명세: docs/04_API_명세.md)
 ├─ etl/          # 공용 적재 스크립트 (임시표 → UPSERT, 데이터랩 수집)
-├─ db/           # 팀 DB 구조 변경 이력 (Alembic 마이그레이션 0001~0006, 테이블 71개)
+├─ db/           # 팀 DB 구조 변경 이력 (Alembic 마이그레이션 0001~0007, 테이블 72개)
 ├─ frontend/     # 대시보드 화면
 │  ├─ jeju-dashboard/   # 팀 대시보드 (메인 + 언제 왐서 · 누게 오맨 · 뭐에 쓰젠 · 어디 감나)
 │  ├─ tools/            # 한 파일 묶음(build_all_in_one.py) 등 도구

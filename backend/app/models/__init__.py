@@ -2,6 +2,7 @@
 from app.models.card import CardRegionIndustrySales
 from app.models.demand import DatalabDemandIndexMonthly, DatalabDemandIndicatorMonthly
 from app.models.month import DimMonth
+from app.models.night import NightPoiRank, NightSpendingRatioMonthly, NightVisitorMonthly, NightVisitorRegion
 from app.models.region import DimRegion, MarineRegionCoastalType, NavigationArrivalRegionMonthly, RegionWeatherStation, WeatherRegionMonthly
 from app.models.spending import (
     BccardIndustrySpendingMonthly,
@@ -13,7 +14,8 @@ from app.models.spending import (
     IjtoForeignSpendingCountryMonthly,
 )
 from app.models.spot import DatalabCenterSpotMonthly, PopularSpot, PopularSpotMonthly, VisitjejuPlace
-from app.models.visitor import VisitorIslandMonthly
+from app.models.spot_popular import DatalabPopularSpotMonthly
+from app.models.visitor import VisitorIslandDaily, VisitorIslandMonthly
 from app.models.visitor_segment import (
     DomesticVisitorPurposeMonthly,
     DomesticVisitorTypeMonthly,
@@ -35,4 +37,7 @@ __all__ = [
     "VisitjejuPlace", "WeatherRegionMonthly",
     # 2026-12-22 최글라라: 날씨 × 입도객 상관분석
     "WeatherColdwaveDaily", "WeatherMonsoon", "WeatherStationDaily", "WeatherStationMonthly",
+    # 2026-12-23 홍미경: 기관 브리핑 (야간 · 일별 입도객 · 데이터랩 인기관광지)
+    "DatalabPopularSpotMonthly", "NightPoiRank", "NightSpendingRatioMonthly", "NightVisitorMonthly", "NightVisitorRegion",
+    "VisitorIslandDaily",
 ]

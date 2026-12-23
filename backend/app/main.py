@@ -13,6 +13,7 @@ from app import logging_setup
 from app.routers import season_trend  # 계절별 관광 추이 (최글라라). 김경철 season.py 와 다른 파일
 from app.db import get_conn
 from app.routers import forecast  # 다음 달 입도객 예측 (홍미경)
+from app.routers import briefing  # 기관 브리핑: 다음 3개월 준비 (홍미경)
 from app.routers import analysis, analysis_spending, insights, region, season, spending, visitors, weather
 
 app = FastAPI(
@@ -38,6 +39,7 @@ app.include_router(region.router)
 app.include_router(insights.router)
 app.include_router(season_trend.router)
 app.include_router(forecast.router)
+app.include_router(briefing.router)
 
 
 @app.get("/health", tags=["공통"], summary="서버·DB 연결 확인")
