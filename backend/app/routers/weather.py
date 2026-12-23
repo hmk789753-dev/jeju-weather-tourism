@@ -8,7 +8,7 @@
   weather_station_daily    관측소 × 날짜 날씨 (API 에서는 안 씀)
   weather_monsoon          관측소 × 연도 장마
 
-제주 전체 단위 데이터(입도객, 렌터카 등)와 비교할 때는 /jeju/monthly(관측소 4곳 평균)를 씁니다.
+제주 전체 단위 데이터(입도객 등)와 비교할 때는 /jeju/monthly(관측소 4곳 평균)를 씁니다.
 """
 from datetime import date
 from typing import Annotated
@@ -160,7 +160,7 @@ def region_monthly(
         {"start": start, "end": end, "region": region_name, "sigungu": sigungu},
     ).fetchall()
     if region_name and not rows:
-        raise HTTPException(status_code=404, detail=f"읍면동 '{region_name}' 이(가) 없습니다. /api/weather/regions 참고")
+        raise HTTPException(status_code=404, detail=f"읍면동 '{region_name}' 이(가) 없습니다.")
     return rows
 
 
@@ -212,7 +212,7 @@ class JejuMonthly(MonthlyValues, JejuMonthlyKeys):
     response_model=list[JejuMonthly],
     summary="제주 전체 월 날씨 (관측소 4곳 평균)",
     description=(
-        "입도객·렌터카처럼 제주 전체 단위 데이터와 `year_month` 로 비교할 때 씁니다. "
+        "입도객처럼 제주 전체 단위 데이터와 `year_month` 로 비교할 때 씁니다. "
         "모든 값은 관측소 4곳의 평균이고, 최고·최저기온만 4곳 중 최댓값·최솟값입니다."
     ),
 )

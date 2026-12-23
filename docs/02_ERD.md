@@ -6,7 +6,7 @@
 > **2026-12-16 추가:** 데이터랩 일별 관광 소비 테이블 6개(2018~2023 김경철 3개, 2024~2026 최글라라 3개) 반영 → 테이블 36개 모두 기본키 있음, **외래키 총 33개**.
 > **2026-12-16 오후 추가:** 제주관광빅데이터플랫폼 자료 21개 테이블(`ijto_*` 20개, `skt_floating_population_monthly`) 신설. 모두 `dim_month`, 읍면동이 있는 3개는 `dim_region`에도 연결 → **테이블 57개 모두 기본키 있음, 외래키 총 57개**.
 > 같은 날 11:14 홍미경이 인기관광지 테이블 2개(`popular_spot`, `popular_spot_monthly`)를 올림 (`dim_month`·`dim_region`·`popular_spot` 외래키 6개) → **현재 테이블 59개, 외래키 63개** (2026-12-16 DB에서 확인). 이 2개의 관계도·분류는 홍미경이 추가 예정.
-> **2026-12-17 추가 (최글라라):** 한국관광 데이터랩 인기관광지 테이블 2개(`datalab_popular_spot_monthly` 32,100행 2018-01~2026-11, `datalab_paid_attraction_monthly` 7,527행 2018-01~2025-12) 적재. 둘 다 `dim_month` 외래키 1개씩 → **테이블 61개 모두 기본키 있음, 외래키 총 65개** (2026-12-17 DB에서 확인).
+> **2026-12-17 추가 (최글라라):** 한국관광 데이터랩 인기관광지 테이블 2개(`datalab_popular_spot_monthly` 32,100행 2018-01~2026-11, `datalab_paid_attraction_monthly` 7,527행 2018-01~2025-12 → **2026-12-21 삭제**) 적재. 둘 다 `dim_month` 외래키 1개씩 → **테이블 61개 모두 기본키 있음, 외래키 총 65개** (2026-12-17 DB에서 확인).
 > **2026-12-21 삭제 (홍미경, 최글라라 동의):** 렌터카 표 `rentcar_operation_monthly`를 쓰지 않기로 해서 마이그레이션 `0002_drop_rentcar`로 지움 → **테이블 60개, 외래키 64개**. 아래 본문의 렌터카 언급은 당시 기록입니다.
 > **2026-12-21 ~ 22 (마이그레이션 0003 · 0004):** 김경철 `0003_region_gender_age` — 읍면동 성·연령 구성비 표 2개(`datalab_region_gender_age_visitor_share`, `..._spending_share`, 외래키 3개씩). 최글라라 `0004_existing_tables` — 이미 팀 DB에 있던 표 6개(`datalab_center_spot_monthly` 중심 관광지, `datalab_foreign_*` 외국인 방문·소비 5개)를 기록에 넣고, 중심 관광지로 바꾸며 지운 `datalab_paid_attraction_monthly`를 기록에서도 삭제 → **표 67개, 외래키 70개** (2026-12-22 DB에서 확인, Alembic 기록표 `alembic_version` 제외). `check_baseline.py`로 팀 DB와 차이 0.
 > 적용 전 백업: DB 관리자 PC `C:\Users\ICT01\jeju_db_backup\jeju_db_before_fk_20261215.dump` (pg_dump). 이력은 `data_update_log`에 기록.

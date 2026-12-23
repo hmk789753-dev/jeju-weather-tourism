@@ -29,10 +29,15 @@ backend/
 │  ├─ common.py        # 공통 파라미터 규칙 (year_month, region_name, 기본 기간)
 │  ├─ logging_setup.py # 공통: 요청 로그, 오류 처리 (422·500)
 │  ├─ ai_client.py     # 교육용 AI 서버 호출, 응답 JSON 정리
-│  └─ routers/
+│  ├─ models/        # DB 표 하나 = 클래스 하나 (ORM)
+│  ├─ repositories/  # DB 읽기만
+│  ├─ services/      # 계산만 (DB를 모름)
+│  ├─ schemas/       # 응답 모양
+│  └─ routers/       # 주소 · 요청 검사만 (층 규칙: docs/09)
 │     ├─ spending.py   # 소비 (김경철)
 │     ├─ weather.py    # 날씨 (최글라라)
 │     ├─ analysis.py   # 날씨 × 관광 결합 분석 (최글라라)
+│     ├─ season_trend.py  # 언제 왐서 · 어디 감나 (최글라라)
 │     ├─ visitors.py   # 입도객 (데이터 홍미경)
 │     ├─ region.py     # 읍면동·해수욕장·장소·연안 (데이터 홍미경)
 │     └─ insights.py   # AI 인사이트 (최글라라)
@@ -47,9 +52,11 @@ backend/
 레포 루트 `.env`에 아래를 추가합니다 (`.env.example` 참고).
 ```
 AI_TEAM_TOKEN=team?                      # 강사님이 준 팀 토큰
-AI_BASE_URL=http://172.18.31.50:8001     # 생략하면 이 값
+AI_BASE_URL=                             # AI 서버 주소 (디스코드에서 확인 · 공개 저장소라 적지 않음)
 ```
-- AI 서버는 강의실 유선망(172.18.31.x)에서만 닿습니다. 확인: http://127.0.0.1:8000/api/insights/ai-health
+- AI 서버는 강의실 유선망에서만 닿습니다. 확인: http://127.0.0.1:8000/api/insights/ai-health
+- 둘 중 하나라도 비어 있으면 AI 해설만 안내 문구로 바뀌고 나머지 화면은 정상입니다.
+- 같은 질문의 온전한 답은 백엔드가 켜져 있는 동안 기억해 다시 묻지 않습니다. 답 속 숫자가 근거에 없으면 화면에 '확인 필요'로 나옵니다.
 - AI 서버가 꺼져 있어도 `?preview=true`를 붙이면 AI에게 보낼 집계값과 프롬프트를 볼 수 있습니다.
 
 ## 점검 방법

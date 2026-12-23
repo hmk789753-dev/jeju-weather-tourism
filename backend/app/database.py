@@ -8,13 +8,23 @@ from collections.abc import Iterator
 from pathlib import Path
 
 from dotenv import load_dotenv
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
+
+from app.db import ensure_db_up
 
 load_dotenv(Path(__file__).resolve().parents[2] / ".env")
 
 # 주소에 접속 정보를 넣지 않으면 psycopg 가 PG* 환경 변수를 그대로 사용 (db/migrations/env.py 와 같은 방식)
-engine = create_engine("postgresql+psycopg://", pool_pre_ping=True, connect_args={"connect_timeout": 5})
+engine = create_engine("postgresql+psycopg://", pool_pre_ping=True, connect_args={"connect_timeout": 3})
+
+
+@event.listens_for(engine, "do_connect")
+def _check_first(*_) -> None:
+    """새로 연결하기 전에 DB가 켜져 있는지 짧게 확인 (app/db.py 와 같은 확인을 함께 씀 · 2026-12-23)"""
+    ensure_db_up()
+
+
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 
 

@@ -1,0 +1,63 @@
+"""관측소 월별 날씨 ORM 모델 (2026-12-22 최글라라, 언제 왐서 상관분석용 · 쓰는 열만).
+열 정의는 db/migrations/versions/0001_baseline.py 와 같음."""
+from datetime import date
+from decimal import Decimal
+
+from sqlalchemy import CHAR, Date, Integer, Numeric
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.database import Base
+
+
+class WeatherStationMonthly(Base):
+    """관측소 4곳(제주·고산·성산·서귀포)의 달 날씨."""
+
+    __tablename__ = "weather_station_monthly"
+
+    station_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    year_month: Mapped[str] = mapped_column(CHAR(7), primary_key=True)
+    avg_temp_c: Mapped[Decimal | None] = mapped_column(Numeric)
+    avg_max_temp_c: Mapped[Decimal | None] = mapped_column(Numeric)
+    avg_min_temp_c: Mapped[Decimal | None] = mapped_column(Numeric)
+    min_temp_c: Mapped[Decimal | None] = mapped_column(Numeric)
+    rain_mm: Mapped[Decimal | None] = mapped_column(Numeric)
+    rain_days: Mapped[Decimal | None] = mapped_column(Numeric)
+    avg_wind_ms: Mapped[Decimal | None] = mapped_column(Numeric)
+    max_gust_ms: Mapped[Decimal | None] = mapped_column(Numeric)
+    avg_humidity_pct: Mapped[Decimal | None] = mapped_column(Numeric)
+    sunshine_hr: Mapped[Decimal | None] = mapped_column(Numeric)
+    heatwave_days: Mapped[Decimal | None] = mapped_column(Numeric)
+    tropical_night_days: Mapped[Decimal | None] = mapped_column(Numeric)
+
+
+class WeatherStationDaily(Base):
+    """관측소 하루 날씨. 화면에는 달로 센 값만 씀 (영하인 날 수)."""
+
+    __tablename__ = "weather_station_daily"
+
+    station_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    obs_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    year_month: Mapped[str] = mapped_column(CHAR(7))
+    min_temp_c: Mapped[Decimal | None] = mapped_column(Numeric)
+
+
+class WeatherMonsoon(Base):
+    """해마다 장마 시작·종료일 (기상청 통계)."""
+
+    __tablename__ = "weather_monsoon"
+
+    station_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    year: Mapped[int] = mapped_column(Integer, primary_key=True)
+    start_date: Mapped[date] = mapped_column(Date)
+    end_date: Mapped[date] = mapped_column(Date)
+
+
+class WeatherColdwaveDaily(Base):
+    """제주(184) 겨울 하루 체감온도 (기상청 한파 자료, 2020-12~ 겨울 달만). 열 정의는 0006_weather_coldwave.py"""
+
+    __tablename__ = "weather_coldwave_daily"
+
+    station_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    obs_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    year_month: Mapped[str] = mapped_column(CHAR(7))
+    min_windchill_c: Mapped[Decimal | None] = mapped_column(Numeric)   # 따뜻한 날은 빈칸

@@ -1,7 +1,7 @@
 """누게 오맨(계절 방문객) 서비스 (2026-12-21 김경철). DB를 모릅니다 — 리포지토리가 읽어 온 행으로 계산만."""
-from app.schemas.season import SegmentItem, SegmentsResponse
+from app.schemas.season import NationalItem, NationalPoint, NationalResponse, SegmentItem, SegmentsResponse
 from app.services.season_calc import (
-    SEASONS, add_shares, add_yoy, clip, group_by_season_year, in_months, r1, season_shares, seasonal_index, sv,
+    SEASONS, add_shares, add_yoy, clip, group_by_season_year, in_months, r1, season_of, season_shares, seasonal_index, sv,
 )
 
 SEGMENT_DESC = {
@@ -13,6 +13,36 @@ SEGMENT_DESC = {
     "visitor_type": "내국인 / 외국인 입도객",
     "origin": "내국인 관광객 거주 권역 6개 (통신 기반 방문 건수라 사람 수가 아님 → 비중·지수로만)",
 }
+
+
+# 전국과 비교할 관광수요 지수 대분류. '관광 수요 강도'는 뺌: 숙박 자료가 2023-07~2024-03 에 끊겨(spending/CLEANING.md) 해마다 비교할 수 없음
+DEMAND_CATEGORIES = ["관광 이동거리", "관광 다양성", "관광자원수요"]
+DEMAND_BASIS = "한국관광 데이터랩 관광수요 지수 (여러 자료를 합친 점수, 사람 수·금액·km 아님), 전국평균은 데이터랩 제공값"
+
+
+def national(start: str, end: str, rows: list[dict]) -> NationalResponse:
+    """rows: 월별 {k, year_month, year, month, days_in_month, jeju, national} → 계절마다 달 평균과 전국 차이 + 계절연도별 차이."""
+    months = {s: len({r["year_month"] for r in rows if season_of(r["month"]) == s}) for s in SEASONS}
+    items = []
+    for k in DEMAND_CATEGORIES:
+        mine = [r for r in rows if r["k"] == k]
+        if not mine:
+            continue
+        mean = {f: {s: _mean([r[f] for r in mine if season_of(r["month"]) == s]) for s in SEASONS} for f in ("jeju", "national")}
+        trend = []
+        for p in group_by_season_year(mine, ["jeju", "national"]):
+            j, n = p["jeju"] / p["months"], p["national"] / p["months"]
+            trend.append(NationalPoint(**{f: p[f] for f in ("season_year", "season", "start_month", "end_month", "months", "is_complete")},
+                                       jeju=r1(j), national=r1(n), diff=r1(j - n)))
+        items.append(NationalItem(
+            name=k, jeju=sv(mean["jeju"]), national=sv(mean["national"]),
+            diff=sv({s: mean["jeju"][s] - mean["national"][s] for s in SEASONS if mean["jeju"][s] is not None}), trend=trend,
+        ))
+    return NationalResponse(start=start, end=end, basis=DEMAND_BASIS, months_per_season=months, items=items)
+
+
+def _mean(xs: list[float]) -> float | None:
+    return sum(xs) / len(xs) if xs else None
 
 
 def segments(dim: str, start: str, end: str, rows: list[dict], months: dict[str, int]) -> SegmentsResponse:
