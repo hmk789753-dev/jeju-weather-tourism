@@ -13,8 +13,23 @@
 | **타깃 사용자** | 제주관광공사 · 제주도 관광 부서 (주 사용자), 관광협회 · 지역 상권 단체 · 연구 기관 |
 | **사용자가 얻는 것** | 계절별 월평균 입도객 · 기간 처음 → 끝 변화 · 성수기/비수기 차이, 관심이 늘고 준 지역, 날씨별 영향, 계절별 소비 업종과 "그래서 무엇을 하나" 한 줄 |
 | **목표** | 수집 → 팀 DB(PostgreSQL) → FastAPI → 대시보드 → AI 해설까지 이어지는 풀스택 분석 서비스 |
+| **기간** | 2026-12-08 ~ 12-28 (12-23 최종 제출, 12-28 발표) |
+| **팀** | 5명 ([팀원과 역할](#팀원과-역할)) |
 
 자세한 기획(타깃 · 질문 · 시나리오 · MVP · 기술 선택 이유)은 [기획서](docs/01_프로젝트_기획서.md)를 보세요.
+
+### 사용한 기술
+
+| 구분 | 기술 | 쓴 곳 |
+|---|---|---|
+| 데이터 수집 · 정제 | Python (지역 자료는 pandas) | `weather/`, `region/`, `spending/`, `etl/` |
+| DB | PostgreSQL 18, Alembic (구조 변경 이력) | 팀 DB `jeju_db`, `db/` |
+| 백엔드 | FastAPI, SQLAlchemy 2 ORM · psycopg 3 | `backend/` |
+| 프론트엔드 | HTML · CSS · JavaScript (프레임워크 없음), 차트는 SVG | `frontend/jeju-dashboard/` |
+| AI | 교육용 AI 서버 (`/ai/generate`) | `backend/app/ai_client.py` |
+| 테스트 · 협업 | pytest, Git · GitHub (PR · Issues) | `backend/tests/` |
+
+고른 이유는 [기획서 7. 기술 선택 이유](docs/01_프로젝트_기획서.md#7-기술-선택-이유)에 있습니다.
 
 ## 주요 기능
 
@@ -70,7 +85,7 @@ flowchart LR
 ## 실행 방법
 
 ```powershell
-# 1. 저장소 받기
+# 1. 저장소 받기 (처음 한 번)
 git clone https://github.com/hmk789753-dev/jeju-weather-tourism.git
 cd jeju-weather-tourism
 
@@ -98,11 +113,14 @@ KAKAO_REST_API_KEY=  # 관광지 좌표 찾기 (region/geocode_spots.py, 데이�
 KAKAO_JS_KEY=        # 카카오맵 (선택)
 AI_TEAM_TOKEN=       # 강사님이 준 팀 토큰 (AI 인사이트)
 AI_BASE_URL=         # AI 서버 주소 (디스코드에서 확인, 비우면 AI 해설만 안 나옴)
+DATA_GO_KR_KEY=      # 공공데이터포털 키: 기상청 날씨 (3개월 예측 · 매달 자동 갱신, 비워도 예측은 나옴)
+JEJU_DATAHUB_KEY=    # 제주데이터허브 키: 입도객 (매달 자동 갱신 때만)
 ```
 
 - 서버가 꺼져 있으면 예시값이 나옵니다. API가 켜져 있는지는 http://127.0.0.1:8000/docs 가 열리는지로 확인합니다 (출처 문구는 화면에 쓰지 않음). 자세한 오류 원인은 화면이 아니라 `backend/logs/app.log`에 남습니다.
-- 테스트: `backend/`에서 `python -m pytest tests -q` (2026-12-23 기준 245개, DB가 없으면 DB가 필요한 테스트만 건너뜀)
+- 테스트: `backend/`에서 `python -m pytest tests -q` (2026-12-23 기준 260개 이상, DB가 없으면 DB가 필요한 테스트만 건너뜀)
 - DB 구조(테이블 71개 = 기준점 61 − 렌터카 1 + 성·연령 2 + 이미 있던 표 기록 6 − 지운 표 1 + 업종별 성·연령·관광수요 3 + 한파 1)는 Alembic 마이그레이션으로 관리: `pip install -r db/requirements.txt` → `db/`에서 `alembic history` · `python check_baseline.py` ([db/README.md](db/README.md))
+- 새 달 자료: `etl/update_monthly.py`가 매달 5일 입도객 · 날씨를 공공 API에서 받아 팀 DB에 추가합니다 (홍미경 PC 작업 스케줄러). 나머지 자료는 손으로 적재합니다 ([etl/README.md](etl/README.md))
 - 자주 나는 오류와 해결은 [이슈 관리 · 트러블슈팅](docs/07_이슈_관리.md)
 
 ## 문서
@@ -171,30 +189,24 @@ jeju-weather-tourism/
 └─ .gitignore
 ```
 
-> 대시보드는 백엔드를 켠 뒤(`backend/README.md`) `frontend/jeju-dashboard/index.html` 을 브라우저로 엽니다.
+## 협업 규칙
 
-## 시작하기 (각자 내 PC에서)
+### 작업 시작하기 (팀원)
+
+저장소 받기와 `.env` 만들기는 위 [실행 방법](#실행-방법) 1 · 2번과 같습니다. 그다음 최신 `main`에서 작업할 브랜치를 만듭니다.
 
 ```powershell
-# 1. 처음 한 번: 저장소 받기
-git clone https://github.com/hmk789753-dev/jeju-weather-tourism.git
-cd jeju-weather-tourism
-
-# 2. 내 브랜치 만들기 (이미 있으면 git switch <내 브랜치>)
-git switch -c <내 브랜치>      # 예: choi, hong, kkc
-
-# 3. DB 접속 정보: .env.example 을 복사해 .env 를 만들고 비밀번호 채우기 (비밀번호는 디스코드 DM)
-copy .env.example .env
+git switch main
+git pull origin main
+git switch -c <브랜치 이름>      # 예: choi-main-cleanup (이름-주제)
 ```
 
-작업을 시작하기 전에 main의 최신 내용을 내 브랜치로 가져옵니다.
+이미 만든 브랜치에서 이어 할 때는 먼저 `main`의 최신 내용을 가져옵니다.
 
 ```powershell
-git switch <내 브랜치>
+git switch <브랜치 이름>
 git pull origin main
 ```
-
-## 협업 규칙
 
 ### 브랜치·커밋
 - **main에서 직접 작업하지 않습니다.** 각자 브랜치에서 작업하고 PR로 올리면, 다른 사람 1명이 보고 main에 합칩니다 ([작업 가이드](docs/10_팀원_작업_가이드.md)).

@@ -133,7 +133,31 @@ python etl/collect_datalab_center.py
 python etl/load_datalab_center.py --by choi --note "데이터랩 중심 관광지 2020~2026"
 ```
 
-### 5. 기준표
+### 5. 매달 자동 갱신 — 공공 API (`etl/update_monthly.py`, 홍미경, 2026-12-22)
+- CSV를 내려받지 않고 API로 **끝난 달까지의 새 달만** 추가합니다. 이미 DB에 있는 달은 바꾸지 않습니다
+- 실행: 홍미경 PC의 윈도우 작업 스케줄러가 매달 5일에 돌립니다. 그 PC가 켜져 있고 팀 DB에 연결돼야 합니다
+- 키: 레포 루트 `.env`의 `DATA_GO_KR_KEY`(기상청) · `JEJU_DATAHUB_KEY`(제주데이터허브)
+
+| 자료 | 출처 | 테이블 |
+|---|---|---|
+| 입도객 | 제주데이터허브 API (통계가 2개월쯤 늦게 올라옴) | `visitor_island_monthly` |
+| 국가별 외국인 입도객 | 제주데이터허브 API | `ijto_foreign_visitor_country_monthly` |
+| 날씨 | 기상청 ASOS API | `weather_station_daily`, `weather_station_monthly`, `weather_region_monthly` |
+
+확인만 하기 (DB를 바꾸지 않음):
+```powershell
+python etl/update_monthly.py
+```
+이미 있는 달을 API로 다시 계산해 DB와 비교하기:
+```powershell
+python etl/update_monthly.py --check 2026-08 2026-10
+```
+새 달을 팀 DB에 추가하기:
+```powershell
+python etl/update_monthly.py --upload --by <이름> --note "2026-11 자동 갱신"
+```
+
+### 6. 기준표
 - `dim_month`(연월), `dim_region`(제주 읍면동 43곳, 행정동 코드 `adm_cd`): 팀 공통 키를 맞추려고 만든 표.
 
 ### 다른 팀원 테이블
