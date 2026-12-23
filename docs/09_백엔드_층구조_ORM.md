@@ -94,6 +94,7 @@ return list(db.scalars(stmt))
 - 기존 `app/db.py`(psycopg)는 모든 라우터를 옮길 때까지 그대로 둡니다. 두 방식이 한동안 같이 돕니다.
 - 접속 정보는 둘 다 레포 루트 `.env`의 `PG*` 값입니다. 코드에 비밀번호를 쓰지 않습니다.
 - **DB 오류는 라우터에서 잡지 않습니다** (2026-12-22 강사 피드백). [`app/logging_setup.py`](../backend/app/logging_setup.py)가 한 곳에서 ORM 연결 실패 → 503, 그 밖의 DB 오류 → 500으로 바꾸고, 응답에는 짧은 문구만 넣습니다 (DB 주소·포트·SQL 원문은 로그에만). 라우터에 `try / except OperationalError`를 쓰지 마세요.
+- **503은 'DB 꺼짐'에만 씁니다** (2026-12-23). 화면(`api.js`)은 'DB 꺼짐' 문구가 온 503을 받으면 30초 동안 모든 메뉴를 예시값으로 바꿉니다. 그래서 **자료가 없으면 404, 계산할 자료가 모자라면 422**로 돌려줍니다 (예: `/api/forecast/visitors`의 `NotEnoughData` → 422, PR #56).
 
 ## 7. 진행 현황
 
