@@ -48,6 +48,18 @@ def test_region_change_first_to_last_year():
     assert [(x["region_name"], x["change_pp"]) for x in r["rising"] + r["falling"]] == [("애월읍", 50.0), ("성산읍", -50.0)]
 
 
+def test_region_change_ties_keep_the_same_order():
+    # 변화 폭이 같으면 지금 비중이 큰 동네 → 이름 순 (예전에는 서버를 켤 때마다 순서가 바뀌었음)
+    first = {"애월읍": 40, "성산읍": 35, "조천읍": 10, "대정읍": 5, "남원읍": 5, "구좌읍": 5}
+    last = {"한경면": 5, "표선면": 5, "대정읍": 10, "남원읍": 10, "구좌읍": 10, "조천읍": 15, "성산읍": 20, "애월읍": 25}
+    rows = [search(f"{y}-{m}", rg, n) for y, d in ((2024, first), (2025, last)) for m in ("03", "04", "05") for rg, n in d.items()]
+    r = where_svc.region_change(where_svc.group_search(rows, {rg: rg for rg in last}, P), "봄", 6)
+    assert {x["change_pp"] for x in r["rising"]} == {5.0} and {x["change_pp"] for x in r["falling"]} == {-15.0}
+    assert [x["region_name"] for x in r["rising"]] == ["조천읍", "구좌읍", "남원읍", "대정읍", "표선면", "한경면"]
+    assert [x["region_name"] for x in r["falling"]] == ["애월읍", "성산읍"]
+    assert [x["region_name"] for x in r["regions"]] == ["애월읍", "성산읍", "조천읍", "구좌읍", "남원읍", "대정읍", "표선면", "한경면"]
+
+
 def test_region_change_needs_two_years():
     with pytest.raises(NoData):
         where_svc.region_change(where_svc.group_search(two_springs()[:6], REGIONS, P), "봄", 5)

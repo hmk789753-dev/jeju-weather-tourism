@@ -209,8 +209,9 @@ def region_change(sr: Search, season: str, limit: int) -> dict[str, Any]:
         return _shares({k: v for k, v in sr.region_total([(ys[i], s) for s, ys in span.items()]).items() if k != "-"})
 
     b, r = share(0), share(-1)
+    # 변화 폭이 같으면 지금 비중이 큰 동네 먼저, 그다음 이름 순 (서버를 다시 켜도 순서가 같게)
     items = sorted(({"region_name": k, "share_pct": round(r.get(k, 0), 1), "base_share_pct": round(b.get(k, 0), 1),
-                     "change_pp": round(r.get(k, 0) - b.get(k, 0), 1)} for k in set(b) | set(r)), key=lambda x: -x["change_pp"])
+                     "change_pp": round(r.get(k, 0) - b.get(k, 0), 1)} for k in set(b) | set(r)), key=lambda x: (-x["change_pp"], -x["share_pct"], x["region_name"]))
     top3 = lambda d: round(sum(sorted(d.values(), reverse=True)[:3]), 1)  # noqa: E731
     return {
         "params": {"season": season, "recent": recent_label(sr.p), "limit": limit},
