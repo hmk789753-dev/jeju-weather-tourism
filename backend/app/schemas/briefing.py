@@ -47,6 +47,79 @@ class Peak(BaseModel):
     prepare_by: str = Field(description="인력 · 안전 준비를 마칠 달 (성수기 2개월 전)")
 
 
+class CountryShare(BaseModel):
+    country: str
+    share_pct: float = Field(description="같은 달(최근 3년) 외국인 중 비중 (%)")
+    language: str
+
+
+class ForeignMonth(BaseModel):
+    year_month: str
+    predicted: int = Field(description="외국인 예측 (명)")
+    daily_avg: int
+    share_of_total_pct: float | None = Field(description="전체 입도객 중 외국인 (%)")
+    yoy_pct: float | None
+    top_countries: list[CountryShare]
+
+
+class LanguageShare(BaseModel):
+    language: str
+    share_pct: float = Field(description="다음 3개월 외국인 중 이 언어로 안내할 비중 (%) — 예측 인원 가중")
+
+
+class Foreign(BaseModel):
+    months: list[ForeignMonth]
+    languages: list[LanguageShare]
+
+
+class WeekdayPct(BaseModel):
+    weekday: str
+    avg: int = Field(description="하루 평균 입도객")
+    pct: float = Field(description="그 기간 하루 평균 대비 (%)")
+    days: int
+
+
+class WeekdayMonth(BaseModel):
+    year_month: str
+    busiest: str
+    busiest_pct: float
+    quietest: str
+    quietest_pct: float
+
+
+class Weekdays(BaseModel):
+    overall: list[WeekdayPct] = Field(description="다음 3개월과 같은 달(최근 3년) 모두의 요일 모양")
+    months: list[WeekdayMonth]
+    weekend_gap_pct: float | None = Field(description="금 · 토 · 일 평균 − 월 ~ 목 평균 (%p)")
+    days: int
+
+
+class NightMonth(BaseModel):
+    year_month: str
+    vs_year_pct: float | None = Field(description="그 달 야간 방문객(하루 평균)이 1년 평균보다 몇 %")
+    spending_ratio_pct: float | None = Field(description="관광객(외지인) 소비 중 야간 비율 (%)")
+
+
+class NightRegion(BaseModel):
+    region_name: str
+    sigungu_name: str | None
+    night_ratio_pct: float | None
+
+
+class NightPlace(BaseModel):
+    name: str | None
+    category: str | None
+    sigungu_name: str | None
+
+
+class Night(BaseModel):
+    months: list[NightMonth]
+    spending_ratio_year_pct: float | None
+    regions: dict[str, list[NightRegion]] = Field(description="내국인 · 외국인별 야간 방문 비율 상위 동네")
+    regions_period: str | None
+    places: list[NightPlace] = Field(description="최근 기간 야간 인기 관광지 (숙박 제외)")
+
+
 class Briefing(BaseModel):
     today: str
     base_month: str = Field(description="입도객 자료 마지막 달")
@@ -56,4 +129,7 @@ class Briefing(BaseModel):
     festival_pick: FestivalPick | None = Field(description="다음 3개월 중 행사 추천 달")
     festival_calendar: list[MonthProfile] = Field(description="1~12월 행사 적합도")
     peak: Peak | None
+    foreign: Foreign | None = Field(None, description="④ 외국인 수요 · 안내 언어")
+    weekdays: Weekdays | None = Field(None, description="⑤ 요일별 붐빔")
+    night: Night | None = Field(None, description="⑥ 야간 관광")
     note: str

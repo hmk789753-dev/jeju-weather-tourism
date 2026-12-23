@@ -51,6 +51,30 @@
 .bf-lg .k-outdoor i{background:var(--accent)}.bf-lg .k-indoor i{border:calc(2*var(--u)) solid var(--accent);box-sizing:border-box}.bf-lg .k-busy i{background:rgba(255,255,255,.35)}
 .bf-lg .nxl i{height:1px;border-bottom:1px solid #fff;border-radius:0}
 .bf-rule{margin:0;font-size:calc(11*var(--u));line-height:1.5;opacity:.75}
+/* 아래로 스크롤하는 구역 ④ ⑤ ⑥ (long: true) — 첫 화면 2 · 3줄은 스크롤 없던 때와 비슷한 높이 */
+body[data-page="briefing"] .tiles.long{grid-template-rows:calc(124*var(--u)) calc(262*var(--u)) calc(262*var(--u))}
+.bf-more{gap:calc(9*var(--u))}
+.bf-line{display:grid;grid-template-columns:calc(34*var(--u)) 1fr;gap:calc(8*var(--u));font-size:calc(12.5*var(--u));align-items:baseline}
+.bf-line b{font-size:calc(15*var(--u));font-weight:600}
+.bf-line strong{font-weight:700;font-size:calc(14*var(--u))}
+.bf-line em{display:block;font-style:normal;font-size:calc(11.5*var(--u));opacity:.78;margin-top:calc(2*var(--u))}
+.bf-sub{font-size:calc(12*var(--u));font-weight:600;opacity:.9;margin-top:calc(4*var(--u))}
+.bf-more .hbars{flex:none;gap:calc(5*var(--u))}
+.bf-more .hb .tr i{background:var(--accent)}
+.bf-week{display:grid;grid-template-columns:repeat(7,1fr);gap:calc(6*var(--u));height:calc(150*var(--u))}
+.bf-w{display:flex;flex-direction:column;align-items:center;gap:calc(4*var(--u))}
+.bf-w em{font-style:normal;font-size:calc(11*var(--u));opacity:.85;white-space:nowrap}
+.bf-w .bar{position:relative;flex:1;width:calc(18*var(--u))}
+.bf-w .bar::before{content:"";position:absolute;left:calc(-6*var(--u));right:calc(-6*var(--u));top:50%;height:1px;background:rgba(255,255,255,.35)}
+.bf-w .bar i{position:absolute;left:0;right:0;border-radius:calc(4*var(--u));background:rgba(255,255,255,.4)}
+.bf-w.up .bar i{background:var(--accent)}
+.bf-w b{font-size:calc(13*var(--u));font-weight:600}
+.bf-w.we b{color:var(--accent)}
+.bf-kvl{display:flex;flex-direction:column;gap:calc(2*var(--u));font-size:calc(12.5*var(--u))}
+.bf-kvl small{font-size:calc(11.5*var(--u));opacity:.78}
+.bf-kvl em{font-style:normal;opacity:.75;font-size:calc(11*var(--u))}
+.bf-tags{display:flex;flex-wrap:wrap;gap:calc(6*var(--u))}
+.bf-rule b{font-weight:700;opacity:1}
 @media (max-width:860px){
   .bf-ops .tile-h,.bf-fest .tile-h{flex-direction:column;align-items:flex-start;gap:calc(4*var(--u))}
   .bf-ops .tile-h small,.bf-fest .tile-h small{white-space:normal}

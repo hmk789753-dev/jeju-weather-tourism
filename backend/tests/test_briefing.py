@@ -71,3 +71,66 @@ def test_api_briefing(team_db):
     d = r.json()
     assert len(d["months"]) == 3 and len(d["festival_calendar"]) == 12
     assert all(m["level"] in ("붐빔", "보통", "한산") for m in d["months"])
+
+
+# ── ④ 외국인 · ⑤ 요일 · ⑥ 야간 (services/briefing_extra, 2026-12-23) — DB 없이 가짜 읽기 함수로 ──
+from decimal import Decimal  # noqa: E402
+
+from app.models import NightPoiRank, NightSpendingRatioMonthly, NightVisitorMonthly, NightVisitorRegion  # noqa: E402
+from app.services import briefing_extra as bx  # noqa: E402
+
+
+def test_same_months():
+    assert bx.same_months("2027-01", [2023, 2024, 2025]) == ["2023-01", "2024-01", "2025-01"]
+
+
+def test_foreign_languages_weighted():
+    rows = _rows(years=4, grow=1.0, start=2023)
+    fc = forecast_service.visitors_forecast(rows, today=DEC15)
+    asked = []
+
+    def countries(yms):
+        asked.append(yms)
+        return [{"country": "중국", "visitors": 60}, {"country": "대만", "visitors": 20}, {"country": "기타", "visitors": 10},
+                {"country": "미국", "visitors": 10}]
+    d = bx.foreign(fc, [2024, 2025, 2026], countries)
+    assert asked[0] == ["2024-01", "2025-01", "2026-01"]
+    jan = d["months"][0]
+    assert [c["country"] for c in jan["top_countries"]] == ["중국", "대만", "미국"]          # '기타'는 순위에서 뺌
+    assert jan["top_countries"][0]["share_pct"] == 60.0                                    # 분모엔 '기타' 포함
+    langs = {x["language"]: x["share_pct"] for x in d["languages"]}
+    assert langs == {"중국어(간체)": 60.0, "중국어(번체)": 20.0, "영어": 20.0}               # 기타 → 영어
+
+
+def test_weekdays_pct_and_gap():
+    def reader(yms):
+        base = {"월": 100, "화": 80, "수": 100, "목": 100, "금": 110, "토": 110, "일": 100}   # 평균 100
+        return [{"weekday": w, "avg": float(v), "days": 4} for w, v in base.items()]
+    d = bx.weekdays(["2027-01"], [2025], reader)
+    pct = {x["weekday"]: x["pct"] for x in d["overall"]}
+    assert [x["weekday"] for x in d["overall"]] == list(bx.WEEK)
+    assert pct["화"] == -20.0 and pct["토"] == 10.0
+    assert d["months"][0]["busiest"] in ("금", "토") and d["months"][0]["quietest"] == "화"
+    assert d["weekend_gap_pct"] == round((10 + 10 + 0) / 3 - (0 - 20 + 0 + 0) / 4, 1)     # 금·토·일 − 월~목
+
+
+def test_night_month_vs_year():
+    vis = [NightVisitorMonthly(year_month=f"2025-{m:02d}", visitor_type="내국인", night_visitor_cnt=(200 if m == 1 else 100) * 31)
+           for m in range(1, 13)]
+    ratio = [NightSpendingRatioMonthly(year_month="2025-01", visitor_type="외지인", night_spending_ratio=Decimal("30.5"))]
+    reg = [NightVisitorRegion(year_month_start="2026-01", year_month_end="2026-10", visitor_type="외국인", region_name="연동",
+                              sigungu_name="제주시", night_visitor_ratio=Decimal("58.3"), rank=1)]
+    poi = [NightPoiRank(id=1, poi_name="동문재래시장", category_mid="쇼핑", sigungu_name="제주시")]
+    d = bx.night(["2027-01"], [2025], vis, ratio, reg, poi)
+    assert d["months"][0]["vs_year_pct"] > 50                       # 1월이 1년 평균보다 훨씬 많음 (하루 평균으로 비교)
+    assert d["months"][0]["spending_ratio_pct"] == 30.5
+    assert d["regions"]["외국인"][0]["region_name"] == "연동" and d["regions_period"] == "2026-01 ~ 2026-10"
+    assert d["places"][0]["name"] == "동문재래시장"
+
+
+def test_api_briefing_extra(team_db):
+    from app.main import app
+    d = TestClient(app).get("/api/briefing").json()
+    assert len(d["foreign"]["months"]) == 3 and d["foreign"]["languages"]
+    assert [x["weekday"] for x in d["weekdays"]["overall"]] == list(bx.WEEK)
+    assert len(d["night"]["months"]) == 3 and all(p["category"] != "숙박" for p in d["night"]["places"])

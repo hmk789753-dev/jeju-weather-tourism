@@ -1,6 +1,7 @@
 /* ─────────────────────────────────────────────────────────────
    기관 브리핑 (briefing.html) — 관광 정책 담당자용 '다음 3개월 준비' (담당: 홍미경, 2026-12-23)
    · 화면: 숫자 카드 4 → ① 운영 · 인력 준비(달별 붐빔 · 날씨 위험 · 몰릴 곳 · 성수기 준비) + ② 축제 · 행사 적기(추천 달 · 1년 달력)
+           → (아래로 스크롤) ④ 외국인 수요 · 안내 언어 ⑤ 요일별 붐빔 ⑥ 야간 관광 (2026-12-23)
    · 데이터: /api/briefing (backend/app/routers/briefing.py — 예측 · 평소 대비 붐빔 · 평년 날씨 · 행사 적합도 계산)
              /api/season/spots (계절별 검색 상위 관광지 → '사람이 몰릴 곳')
    · 계절 버튼: 아래 1년 달력에서 그 계절의 달을 강조 (브리핑 숫자는 계절과 상관없이 '오늘 기준 다음 3개월')
@@ -109,6 +110,60 @@
     } };
   }
 
+  /* ── ④ 외국인 수요 · 안내 언어 ── */
+  function foreignTile(b) {
+    var f = b.foreign;
+    var rows = f.months.map(function (m) {
+      var top = m.top_countries.slice(0, 3).map(function (c) { return esc(c.country) + ' ' + Math.round(c.share_pct) + '%'; }).join(' · ');
+      return '<div class="bf-line"><b>' + M(m.year_month) + '</b><span>하루 <strong>' + fmt(m.daily_avg) + '</strong>명 · 전체의 ' + f1(m.share_of_total_pct) + '%' +
+        (m.yoy_pct == null ? '' : ' · 작년 ' + sgn(m.yoy_pct) + '%') + '<em>' + top + '</em></span></div>';
+    }).join('');
+    var langs = f.languages.slice(0, 5).map(function (l, i) { return { n: l.language, v: l.share_pct, label: f1(l.share_pct), on: i === 0 }; });
+    return { col: 4, row: '4', cls: 'bf-more', html: function () {
+      return P.head('④ 외국인 수요 · 안내 언어', '같은 달 최근 3년 국적 비중') + rows +
+        '<div class="bf-sub">안내 언어 (다음 3개월 외국인 중 %)</div>' + P.hbars(langs, Math.max.apply(null, langs.map(function (l) { return l.v; })), '%') +
+        '<p class="bf-rule">통역 · 안내소 · 외국어 안내물을 이 비중으로 준비하세요. 국적 \'기타\'는 영어로 셈.</p>';
+    } };
+  }
+
+  /* ── ⑤ 요일별 붐빔 ── */
+  function weekTile(b) {
+    var w = b.weekdays, lim = Math.max.apply(null, w.overall.map(function (x) { return Math.abs(x.pct); })) || 1;
+    var cols = w.overall.map(function (x) {
+      var h = Math.abs(x.pct) / lim * 48, wk = x.weekday === '토' || x.weekday === '일' || x.weekday === '금';
+      return '<div class="bf-w' + (wk ? ' we' : '') + (x.pct >= 0 ? ' up' : ' dn') + '" title="' + x.weekday + '요일 하루 평균 ' + fmt(x.avg) + '명">' +
+        '<em>' + sgn(x.pct) + '%</em><span class="bar"><i style="' + (x.pct >= 0 ? 'bottom:50%' : 'top:50%') + ';height:' + h + '%"></i></span><b>' + x.weekday + '</b></div>';
+    }).join('');
+    var lines = w.months.map(function (m) {
+      return '<div class="bf-line"><b>' + M(m.year_month) + '</b><span>가장 붐빔 <strong>' + m.busiest + '</strong> ' + sgn(m.busiest_pct) + '% · 가장 한산 <strong>' + m.quietest + '</strong> ' + sgn(m.quietest_pct) + '%</span></div>';
+    }).join('');
+    return { col: 4, row: '4', cls: 'bf-more', html: function () {
+      return P.head('⑤ 요일별 붐빔', '같은 달 최근 3년 ' + w.days + '일 · 하루 평균 대비') +
+        '<div class="bf-week">' + cols + '</div>' + lines +
+        '<p class="bf-rule">금 · 토 · 일이 월 ~ 목보다 <b>' + (w.weekend_gap_pct == null ? '--' : sgn(w.weekend_gap_pct)) + '%p</b> 붐빔 → 주말에 안내 · 안전 인력을 더 두고, 가장 한산한 요일에 교육 · 휴무를 배치하세요. (입도객 = 그날 제주에 들어온 사람)</p>';
+    } };
+  }
+
+  /* ── ⑥ 야간 관광 ── */
+  function nightTile(b) {
+    var n = b.night;
+    var lines = n.months.map(function (m) {
+      return '<div class="bf-line"><b>' + M(m.year_month) + '</b><span>야간 방문객 1년 평균 대비 <strong>' + (m.vs_year_pct == null ? '--' : sgn(m.vs_year_pct) + '%') + '</strong>' +
+        ' · 관광객 소비 중 야간 ' + (m.spending_ratio_pct == null ? '--' : f1(m.spending_ratio_pct) + '%') + '</span></div>';
+    }).join('');
+    var reg = ['내국인', '외국인'].filter(function (k) { return n.regions[k]; }).map(function (k) {
+      return '<div class="bf-kvl"><small>' + k + ' 야간 방문 많은 동네</small><span>' + n.regions[k].map(function (r) { return esc(r.region_name) + ' <em>' + Math.round(r.night_ratio_pct) + '%</em>'; }).join(' · ') + '</span></div>';
+    }).join('');
+    var indoor = b.months.filter(function (m) { return m.festival && m.festival.kind === 'indoor'; }).map(function (m) { return M(m.year_month); });
+    var places = n.places.map(function (p) { return '<span class="bf-tag">' + use('pin') + esc(p.name) + '</span>'; }).join('');
+    return { col: 4, row: '4', cls: 'bf-more', html: function () {
+      return P.head('⑥ 야간 관광', '동네 · 장소 기간 ' + esc(n.regions_period || '')) + lines + reg +
+        '<div class="bf-sub">' + (indoor.length ? indoor.join(' · ') + ' 실내 · 야간 행사 후보 장소' : '야간 인기 장소 (숙박 제외)') + '</div>' +
+        '<div class="bf-tags">' + places + '</div>' +
+        '<p class="bf-rule">관광객 소비의 약 ' + (n.spending_ratio_year_pct == null ? '--' : Math.round(n.spending_ratio_year_pct)) + '%가 밤에 일어납니다. 동네 % = 그 동네 방문 중 야간 비율.</p>';
+    } };
+  }
+
   function offline() {
     return [{ col: 12, row: '1 / 4', html: function () {
       return '<div class="empty"><b>서버에 연결되지 않아 브리핑을 만들 수 없습니다</b><span>잠시 뒤 다시 시도해 주세요.</span></div>';
@@ -117,11 +172,16 @@
 
   JejuSub.page('briefing', {
     load: load,
+    long: true,   // 첫 화면(1~3줄)은 그대로, ④ ⑤ ⑥ 은 유리 박스 안에서 아래로 스크롤
     tiles: function (s, b) {
       if (!b) return offline();
       var meta = document.getElementById('briefMeta');
       if (meta) meta.innerHTML = '오늘 ' + esc(b.today.replace(/-/g, '.')) + ' 기준 다음 3개월<br>자료 ' + esc(YM(b.base_month)) + '까지 · 평소 = ' + esc(b.usual_years) + ' 하루 평균';
-      return kpis(b).concat([opsTile(b), festTile(b, s)]);
+      var t = kpis(b).concat([opsTile(b), festTile(b, s)]);
+      if (b.foreign) t.push(foreignTile(b));
+      if (b.weekdays) t.push(weekTile(b));
+      if (b.night) t.push(nightTile(b));
+      return t;
     }
   });
 })();

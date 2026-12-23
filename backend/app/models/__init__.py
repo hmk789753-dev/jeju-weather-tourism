@@ -2,7 +2,8 @@
 from app.models.card import CardRegionIndustrySales
 from app.models.month import DimMonth
 from app.models.region import MarineRegionCoastalType, RegionWeatherStation
-from app.models.visitor import VisitorIslandMonthly
+from app.models.night import NightPoiRank, NightSpendingRatioMonthly, NightVisitorMonthly, NightVisitorRegion
+from app.models.visitor import VisitorIslandDaily, VisitorIslandMonthly
 from app.models.visitor_segment import (
     DomesticVisitorPurposeMonthly,
     DomesticVisitorTypeMonthly,
@@ -16,4 +17,5 @@ __all__ = [
     "CardRegionIndustrySales", "DimMonth", "DomesticVisitorPurposeMonthly", "DomesticVisitorTypeMonthly",
     "ForeignVisitorCountryMonthly", "MarineRegionCoastalType", "RegionWeatherStation", "VisitorGenderAgeMonthly",
     "VisitorIslandMonthly", "VisitorOriginSigunguMonthly", "WeatherStationMonthly",
+    "NightPoiRank", "NightSpendingRatioMonthly", "NightVisitorMonthly", "NightVisitorRegion", "VisitorIslandDaily",
 ]
