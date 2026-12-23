@@ -119,5 +119,5 @@ return list(db.scalars(stmt))
 | 1 | `season.py`의 AI 해설 코드(근거 번호 붙이기 · 프롬프트 · `basis` 읽기)를 지우고 `services/insight_service.py`의 `numbered_prompt` · `answer_with_evidence`를 쓰기 (`season_trend.py`는 2026-12-22에 바꿈) | 두 벌이라 한쪽만 고치면 답 형식이 달라짐 (이슈 T6과 같은 종류) |
 | 2 | AI 해설에서 숫자 모으기(DB)와 AI 부르기를 나눠, DB 연결을 먼저 돌려주기. `insights.py` · `season_trend.py`는 AI를 부르기 직전에 연결을 닫게 함(2026-12-22), **`season.py`가 남음** | AI를 기다리는 최대 60초 동안 DB 연결을 잡고 있음 |
 | 3 | ~~`insights.py`가 부르는 `analysis.visitors_monthly`·`correlation`을 `repositories/analysis_repository.py`로 옮기기~~ ✅ 2026-12-22 | 라우터가 다른 라우터 함수를 부르면 URL 파라미터 변경이 AI 해설까지 깨뜨림 |
-| 4 | `spending.py` → 나머지 순서로 한 라우터씩 전환 (§4 순서, `api_snapshot.py`로 전후 비교) | SQL이 많은 파일부터 |
+| 4 | 남은 라우터 5개를 하나씩 전환 (`api_snapshot.py`로 전후 비교) | SQL이 적은 파일부터: `analysis_spending` 2곳 → `season` 5 → `weather` 6 → `region` 7 → `spending` 10 (2026-12-23 강사 피드백) |
 
