@@ -120,6 +120,39 @@ class Night(BaseModel):
     places: list[NightPlace] = Field(description="최근 기간 야간 인기 관광지 (숙박 제외)")
 
 
+class CrowdSpot(BaseModel):
+    name: str = Field(description="인기관광지 이름")
+    api_name: str = Field(description="집중률 API 이름")
+    city: str
+    avg_rate: float = Field(description="앞으로 30일 평균 집중률 (가장 붐빌 때 = 100)")
+    peak_date: str
+    peak_rate: float
+    busy_days: int = Field(description="집중률 80 이상인 날 수")
+    rates: list[float | None] = Field(description="dates 순서의 날짜별 집중률")
+
+
+class CrowdTop(BaseModel):
+    name: str
+    avg_rate: float
+
+
+class CrowdMonth(BaseModel):
+    year_month: str
+    days: int = Field(description="그 달 중 예측이 있는 날 수")
+    until: str
+    top: list[CrowdTop]
+
+
+class Crowd(BaseModel):
+    start: str = Field(description="예측 첫날 (오늘)")
+    end: str = Field(description="예측 마지막 날 (약 30일 뒤)")
+    dates: list[str]
+    matched: int = Field(description="집중률 API 와 이름이 맞은 인기관광지 수")
+    spots: list[CrowdSpot]
+    months: list[CrowdMonth] = Field(description="다음 3개월 중 예측 기간과 겹치는 달의 몰릴 곳")
+    note: str
+
+
 class Briefing(BaseModel):
     today: str
     base_month: str = Field(description="입도객 자료 마지막 달")
@@ -132,4 +165,5 @@ class Briefing(BaseModel):
     foreign: Foreign | None = Field(None, description="④ 외국인 수요 · 안내 언어")
     weekdays: Weekdays | None = Field(None, description="⑤ 요일별 붐빔")
     night: Night | None = Field(None, description="⑥ 야간 관광")
+    crowd: Crowd | None = Field(None, description="몰릴 곳: 관광지 집중률 예측 (앞으로 30일, API 실패 시 null)")
     note: str

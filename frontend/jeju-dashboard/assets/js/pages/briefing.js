@@ -119,13 +119,16 @@
     var cards = b.months.map(function (m) {
       var lv = m.level === '붐빔' ? 'hi' : m.level === '한산' ? 'lo' : 'mid';
       var risks = m.risks.map(function (r) { return '<span class="ri" title="' + esc(r.label) + '">' + use(RISK_ICON[r.kind] || 'info') + '</span>'; }).join('');
-      var sp = (b.spots[m.season] || [])[0];
+      // 몰릴 곳: 관광공사 집중률 예측(앞으로 30일)과 겹치는 달은 예측, 아니면 같은 계절 인기관광지 (2026-12-23)
+      var cm = b.crowd && b.crowd.months.filter(function (x) { return x.year_month === m.year_month; })[0];
+      var sp = cm ? { name: cm.top[0].name, pred: true, tip: M(m.year_month) + ' 1~' + +cm.until.slice(8) + '일 붐빔 예측: ' + cm.top.map(function (t) { return t.name + ' ' + Math.round(t.avg_rate); }).join(' · ') }
+                  : (b.spots[m.season] || [])[0];
       var tip = m.risks.map(function (r) { return r.label; }).concat(m.festival ? [m.festival.label] : []).join(' · ');
       return '<div class="bf-card" title="' + esc(tip) + '">' +
         '<div class="t"><b>' + M(m.year_month) + '</b><span class="bf-lv lv-' + lv + '">' + esc(m.level) + ' ' + sgn(m.vs_usual_pct) + '%</span></div>' +
         '<div class="n">하루 <strong>' + fmt(m.daily_avg) + '</strong>명</div>' +
         '<div class="i">' + risks + (m.festival ? '<span class="fe k-' + m.festival.kind + '">' + esc(KIND[m.festival.kind]) + '</span>' : '') + '</div>' +
-        (sp ? '<div class="s">' + use('pin') + esc(sp.name) + ' 외 몰림</div>' : '') +
+        (sp ? '<div class="s"' + (sp.tip ? ' title="' + esc(sp.tip) + '"' : '') + '>' + use('pin') + esc(sp.name) + ' 외 몰림' + (sp.pred ? '<em>예측</em>' : '') + '</div>' : '') +
       '</div>';
     }).join('');
     var pk = b.peak;
@@ -216,6 +219,32 @@
     } };
   }
 
+  /* ── ⑦ 앞으로 30일 붐빌 곳 (한국관광공사 관광지 집중률 예측, 2026-12-23) ──
+     칸 = 하루, 진할수록 그 관광지가 가장 붐빌 때(100)에 가까움 (한 가지 색의 진하기 = 크기, 40 이하는 가장 옅게). 80 이상은 테두리로 표시 */
+  var WD = ['일', '월', '화', '수', '목', '금', '토'];
+  function crowdTile(b) {
+    var c = b.crowd;
+    var head = c.dates.map(function (d, i) {
+      var dt = new Date(d + 'T00:00:00'), day = dt.getDate(), we = dt.getDay() === 0 || dt.getDay() === 6;
+      return '<span class="' + (we ? 'we' : '') + '">' + (i === 0 || day === 1 ? (dt.getMonth() + 1) + '/' + day : day) + '</span>';
+    }).join('');
+    var rows = c.spots.map(function (p) {
+      var cells = p.rates.map(function (v, i) {
+        var d = c.dates[i], dt = new Date(d + 'T00:00:00');
+        return v == null ? '<i class="na"></i>' : '<i class="' + (v >= 80 ? 'hi' : '') + '" style="--a:' + (0.06 + 0.9 * Math.max(0, Math.min(1, (v - 40) / 60))).toFixed(2) + '"' +
+          ' title="' + esc(p.name) + ' ' + (dt.getMonth() + 1) + '/' + dt.getDate() + '(' + WD[dt.getDay()] + ') 집중률 ' + Math.round(v) + '"></i>';
+      }).join('');
+      return '<div class="r"><b title="' + esc(p.api_name) + '">' + esc(p.name) + '<small>' + esc(p.city) + '</small></b><div class="c">' + cells + '</div>' +
+        '<span class="k"><strong>' + p.busy_days + '일</strong> 붐빔 · 최고 ' + +p.peak_date.slice(5, 7) + '/' + +p.peak_date.slice(8) + '</span></div>';
+    }).join('');
+    return { col: 12, row: '5', cls: 'bf-crowd', html: function () {
+      return P.head('⑦ 앞으로 30일 붐빌 곳', '관광공사 예측 ' + esc(c.start.slice(5).replace('-', '.')) + ' ~ ' + esc(c.end.slice(5).replace('-', '.')) + ' · 인기관광지 ' + c.matched + '곳 중') +
+        '<div class="bf-heat"><div class="r h"><b></b><div class="c">' + head + '</div><span class="k"></span></div>' + rows + '</div>' +
+        '<div class="bf-hl"><span>40 이하</span><i></i><span>100 = 그 관광지가 가장 붐빌 때</span><em><i class="hi"></i>80 이상 = 붐비는 날</em></div>' +
+        '<p class="bf-rule">붐비는 날이 많은 곳부터 주차 · 셔틀 · 안전 요원을 배치하세요. 집중률은 관광지마다 자기 최고 붐빔 대비 값이라 관광지끼리 방문객 수를 비교하는 숫자는 아닙니다. 출처: 한국관광공사 관광지 집중률 방문자 추이 예측.</p>';
+    } };
+  }
+
   function offline() {
     return [{ col: 12, row: '1 / 4', html: function () {
       return '<div class="empty"><b>서버에 연결되지 않아 브리핑을 만들 수 없습니다</b><span>잠시 뒤 다시 시도해 주세요.</span></div>';
@@ -224,7 +253,7 @@
 
   JejuSub.page('briefing', {
     load: load,
-    long: true,   // 첫 화면(1~3줄)은 그대로, ④ ⑤ ⑥ 은 유리 박스 안에서 아래로 스크롤
+    long: true,   // 첫 화면(1~3줄)은 그대로, ④ ⑤ ⑥ ⑦ 은 유리 박스 안에서 아래로 스크롤
     tiles: function (s, b) {
       if (!b) return offline();
       var meta = document.getElementById('briefMeta');
@@ -233,6 +262,7 @@
       if (b.foreign) t.push(foreignTile(b));
       if (b.weekdays) t.push(weekTile(b));
       if (b.night) t.push(nightTile(b));
+      if (b.crowd && b.crowd.spots.length) t.push(crowdTile(b));
       return t;
     }
   });

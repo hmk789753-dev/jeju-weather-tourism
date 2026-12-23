@@ -64,13 +64,16 @@ def test_recent_years_needs_full_year():
     assert bs.month_profile(rows, [WeatherStationMonthly(station_id=184, year_month="2025-01")], []) == []
 
 
-def test_api_briefing(team_db):
+def test_api_briefing(team_db, monkeypatch):
+    from app import tour_client
     from app.main import app
+    monkeypatch.setattr(tour_client, "concentration", lambda: None)   # 관광공사 API 는 부르지 않음 → crowd = null
     r = TestClient(app).get("/api/briefing")
     assert r.status_code == 200
     d = r.json()
     assert len(d["months"]) == 3 and len(d["festival_calendar"]) == 12
     assert all(m["level"] in ("붐빔", "보통", "한산") for m in d["months"])
+    assert d["crowd"] is None
 
 
 # ── ④ 외국인 · ⑤ 요일 · ⑥ 야간 (services/briefing_extra, 2026-12-23) — DB 없이 가짜 읽기 함수로 ──
@@ -128,9 +131,88 @@ def test_night_month_vs_year():
     assert d["places"][0]["name"] == "동문재래시장"
 
 
-def test_api_briefing_extra(team_db):
+def test_api_briefing_extra(team_db, monkeypatch):
+    from app import tour_client
     from app.main import app
+    monkeypatch.setattr(tour_client, "concentration", lambda: None)
     d = TestClient(app).get("/api/briefing").json()
     assert len(d["foreign"]["months"]) == 3 and d["foreign"]["languages"]
     assert [x["weekday"] for x in d["weekdays"]["overall"]] == list(bx.WEEK)
     assert len(d["night"]["months"]) == 3 and all(p["category"] != "숙박" for p in d["night"]["places"])
+
+
+
+# ── 몰릴 곳: 관광지 집중률 (2026-12-23) — 인터넷 없이 가짜 응답으로 ──
+def test_match_names_strips_suffix_and_skips_unknown():
+    api = ["성산일출봉 [유네스코 세계자연유산]", "오설록 티뮤지엄", "산방산(제주)", "제주 산방산탄산온천", "카멜리아힐"]
+    got = bx.match_names(["카멜리아힐", "성산일출봉", "오설록티뮤지엄", "산방산탄산온천", "제주국제공항"], api)
+    assert got == {"카멜리아힐": "카멜리아힐", "성산일출봉": "성산일출봉 [유네스코 세계자연유산]",
+                   "오설록티뮤지엄": "오설록 티뮤지엄", "산방산탄산온천": "제주 산방산탄산온천"}
+
+
+def _conc(spec):
+    return [{"name": n, "city": "제주시", "date": d, "rate": v} for n, pts in spec.items() for d, v in pts]
+
+
+def test_crowd_ranks_popular_only_and_months():
+    rows = _conc({
+        "작은오름": [("2026-12-31", 100), ("2027-01-01", 100)],          # 인기관광지 아님 → 빠짐
+        "카멜리아힐": [("2026-12-31", 90), ("2027-01-01", 70)],
+        "동문재래시장": [("2026-12-31", 50), ("2027-01-01", 95)],
+    })
+    c = bx.crowd(rows, ["동문재래시장", "카멜리아힐"], ["2027-01", "2027-02", "2027-03"])
+    assert (c["start"], c["end"], c["matched"]) == ("2026-12-31", "2027-01-01", 2)
+    assert [s["name"] for s in c["spots"]] == ["카멜리아힐", "동문재래시장"]          # 평균 80 > 72.5
+    assert c["spots"][0]["busy_days"] == 1 and c["spots"][1]["peak_date"] == "2027-01-01"
+    assert c["spots"][0]["rates"] == [90.0, 70.0]
+    assert [m["year_month"] for m in c["months"]] == ["2027-01"]                     # 2·3월은 예측 기간 밖
+    assert c["months"][0]["top"][0] == {"name": "동문재래시장", "avg_rate": 95.0}      # 1월만 보면 시장이 1등
+
+
+def test_crowd_none_when_api_failed_or_no_match():
+    assert bx.crowd(None, ["카멜리아힐"], ["2027-01"]) is None
+    assert bx.crowd(_conc({"작은오름": [("2027-01-01", 99)]}), ["카멜리아힐"], ["2027-01"]) is None
+
+
+def test_tour_client_failure_is_cached_and_hides_key(monkeypatch, caplog):
+    import httpx
+
+    from app import tour_client as tc
+    calls = []
+
+    def boom(url, params, timeout):
+        calls.append(1)
+        raise httpx.ConnectTimeout("timeout")
+    monkeypatch.setenv("DATA_GO_KR_KEY", "FAKE-KEY-123")
+    monkeypatch.setattr(tc.httpx, "get", boom)
+    monkeypatch.setattr(tc, "_cache", {})
+    assert tc.concentration() is None
+    first = len(calls)
+    assert tc.concentration() is None
+    assert first >= 1 and len(calls) == first               # 두 번째는 실패 기억(10분) → 다시 안 부름
+    assert "FAKE-KEY-123" not in caplog.text
+
+
+def test_tour_client_pages_and_shape(monkeypatch):
+    from app import tour_client as tc
+
+    class R:
+        def __init__(self, items, total):
+            self._d = {"response": {"header": {"resultCode": "0000", "resultMsg": "OK"},
+                                    "body": {"items": {"item": items}, "totalCount": total}}}
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return self._d
+
+    def fake(url, params, timeout):
+        one = {"tAtsNm": "용두암" if params["signguCd"] == "50110" else "천지연폭포", "baseYmd": "20270101", "cnctrRate": "88.5"}
+        return R([one] * (tc.ROWS if params["pageNo"] == 1 else 1), tc.ROWS + 1)
+    monkeypatch.setenv("DATA_GO_KR_KEY", "k")
+    monkeypatch.setattr(tc.httpx, "get", fake)
+    monkeypatch.setattr(tc, "_cache", {})
+    rows = tc.concentration()
+    assert len(rows) == 2 * (tc.ROWS + 1)                   # 시마다 2쪽
+    assert rows[0] == {"name": "용두암", "city": "제주시", "date": "2027-01-01", "rate": 88.5}

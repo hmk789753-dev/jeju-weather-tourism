@@ -1,8 +1,9 @@
-"""기관 브리핑 추가 계산 (2026-12-23 홍미경) — ④ 외국인 수요 · 안내 언어 ⑤ 요일별 붐빔 ⑥ 야간 관광.
+"""기관 브리핑 추가 계산 (2026-12-23 홍미경) — ④ 외국인 수요 · 안내 언어 ⑤ 요일별 붐빔 ⑥ 야간 관광 · 몰릴 곳(관광지 집중률).
 
 DB 를 직접 읽지 않습니다. 라우터가 리포지토리 함수(읽는 법)를 넘겨 주면 필요한 달만 읽어 계산합니다 → 테스트는 가짜 함수로.
 '같은 달' = 평소 기준 해(최근 3년)의 같은 달. 예: 2027-01 → 2023-01 · 2024-01 · 2025-01.
 """
+import re
 import statistics as st
 from collections.abc import Callable, Sequence
 
@@ -109,3 +110,72 @@ def night(target_months: Sequence[str], years: Sequence[int], visitors: Sequence
     return {"months": months, "spending_ratio_year_pct": round(ratio_avg, 1) if ratio_avg else None,
             "regions": reg, "regions_period": period,
             "places": [{"name": p.poi_name, "category": p.category_mid, "sigungu_name": p.sigungu_name} for p in pois]}
+
+
+# ── 몰릴 곳: 관광지 집중률 예측(앞으로 30일) × 인기관광지 ──
+# 집중률은 관광지마다 '가장 붐빌 때 = 100' 인 상대값 → 작은 오름도 100 이 될 수 있어서, 관광객이 많이 찾는 곳(인기관광지)만 봅니다.
+BUSY_RATE = 80.0     # 이 이상이면 '붐비는 날'
+TOP_SPOTS = 6
+TOP_PER_MONTH = 3
+
+
+def _norm(name: str) -> str:
+    """이름 비교용: [유네스코 …] · (제주도 국가지질공원) 같은 덧붙임과 띄어쓰기 빼기."""
+    return re.sub(r"\[.*?\]|\(.*?\)|\s", "", name)
+
+
+def match_names(popular: Sequence[str], api_names: Sequence[str]) -> dict[str, str]:
+    """인기관광지 이름 → 집중률 API 이름. 같으면 그대로, 아니면 API 이름이 인기 이름을 품은 것 중 가장 짧은 것.
+    예) 성산일출봉 → 성산일출봉 [유네스코 세계자연유산], 오설록티뮤지엄 → 오설록 티뮤지엄. 없으면 뺌 (호텔 · 공항 등)."""
+    by_norm = {}
+    for n in api_names:
+        by_norm.setdefault(_norm(n), n)
+    out = {}
+    for p in popular:
+        q = _norm(p)
+        if q in by_norm:
+            out[p] = by_norm[q]
+            continue
+        cand = sorted((k for k in by_norm if q and q in k), key=len)
+        if cand:
+            out[p] = by_norm[cand[0]]
+    return out
+
+
+def crowd(rows: Sequence[dict] | None, popular: Sequence[str], target_months: Sequence[str]) -> dict | None:
+    """rows = 집중률 [{name, city, date, rate}] (tour_client). 인기관광지 중 앞으로 30일 붐빌 곳 + 다음 3개월 중 겹치는 달의 몰릴 곳."""
+    if not rows:
+        return None
+    rates: dict[str, dict[str, float]] = {}
+    city: dict[str, str] = {}
+    for r in rows:
+        rates.setdefault(r["name"], {})[r["date"]] = r["rate"]
+        city[r["name"]] = r["city"]
+    dates = sorted({r["date"] for r in rows})
+    names = match_names(popular, list(rates))
+    spots, seen = [], set()
+    for shown, api in names.items():
+        if api in seen:
+            continue
+        seen.add(api)
+        d = rates[api]
+        peak = max(d, key=lambda k: d[k])
+        spots.append({"name": shown, "api_name": api, "city": city[api], "avg_rate": round(st.mean(d.values()), 1),
+                      "peak_date": peak, "peak_rate": round(d[peak], 1), "busy_days": sum(1 for v in d.values() if v >= BUSY_RATE),
+                      "rates": [round(d[k], 1) if k in d else None for k in dates]})
+    if not spots:
+        return None
+    spots.sort(key=lambda s: -s["avg_rate"])
+    months = []
+    for ym in target_months:
+        idx = [i for i, k in enumerate(dates) if k.startswith(ym)]
+        if not idx:
+            continue
+        def avg(s, idx=idx):
+            v = [s["rates"][i] for i in idx if s["rates"][i] is not None]
+            return st.mean(v) if v else 0.0
+        top = sorted(spots, key=lambda s: -avg(s))[:TOP_PER_MONTH]
+        months.append({"year_month": ym, "days": len(idx), "until": dates[idx[-1]],
+                       "top": [{"name": s["name"], "avg_rate": round(avg(s), 1)} for s in top]})
+    return {"start": dates[0], "end": dates[-1], "dates": dates, "matched": len(spots), "spots": spots[:TOP_SPOTS], "months": months,
+            "note": "한국관광공사 관광지 집중률 예측 (관광지마다 가장 붐빌 때 = 100) · 관광객 검색이 많은 인기관광지만"}
