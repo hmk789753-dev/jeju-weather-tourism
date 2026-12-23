@@ -104,6 +104,42 @@ def test_question_api_with_fake_ai(monkeypatch):
     assert d["result"]["summary"] == "겨울은 토요일에 가장 붐벼요." and d["result"]["truncated"] is True
 
 
+def test_ai_panel_view_without_ai():
+    # 2026-12-23 최글라라: AI 창을 열면 AI 없이 계산한 핵심 한 줄과 주제별 막대가 바로 나옴
+    for tab, topics in {"when": ["change", "offpeak", "weather"], "where": ["region", "spot", "flow", "wkind"]}.items():
+        d = get("/api/season/insight", tab=tab, season="겨울", preview="true")
+        v = d["data"]["view"]
+        assert d["result"] is None and [h["kind"] for h in v["headlines"]] == topics
+        for k in topics:
+            assert v["topics"][k] and all(b["rows"] and b["chart"] for b in v["topics"][k])
+    # 한 해뿐인 기간: 비교를 지어내지 않음
+    P = {"start": "2024-12", "end": "2025-11", "preview": "true"}
+    one = {h["kind"]: h["text"] for h in get("/api/season/insight", tab="when", season="겨울", **P)["data"]["view"]["headlines"]}
+    assert "비교는 없어요" in one["change"] and "→" not in one["change"]
+    assert "region" not in [h["kind"] for h in get("/api/season/insight", tab="where", season="겨울", **P)["data"]["view"]["headlines"]]
+    # 자료가 없는 계절
+    none = {"start": "2026-10", "end": "2026-10", "season": "봄", "preview": "true"}
+    assert "view" not in get("/api/season/insight", tab="when", **none)["data"]
+    assert get("/api/season/insight", tab="where", **none)["data"]["view"]["headlines"] == []
+
+
+def test_ai_panel_topic(monkeypatch):
+    # 주제 탭에서 받은 해설은 그 주제의 근거만 보냄. 질문이 있으면 모든 근거 (AI는 가짜 답)
+    from app import ai_client
+    sent = []
+    monkeypatch.setattr(ai_client, "generate", lambda prompt, *a: sent.append(prompt) or '{"summary": "괜찮아요.", "basis": [1], "risks": [], "actions": []}')
+    allf = get("/api/season/insight", tab="when", season="겨울", preview="true")["facts"]
+    d = get("/api/season/insight", tab="when", season="겨울", topic="weather")
+    assert d["params"]["topic"] == "weather" and 1 < len(d["facts"]) < len(allf) and set(d["facts"]) <= set(allf)
+    assert "날씨 대응" in sent[0] and "비수기 ·" not in sent[0]
+    q = get("/api/season/insight", tab="when", season="겨울", topic="weather", question="언제 한산해?")
+    assert q["params"]["topic"] is None and q["facts"] == allf
+    get("/api/season/insight", 422, tab="when", season="겨울", topic="spot")      # 어디 감나의 주제
+    get("/api/season/insight", 422, tab="when", season="전체", topic="weather")   # 계절을 하나 골라야 함
+    get("/api/season/insight", 404, tab="where", season="겨울", topic="region", start="2024-12", end="2025-11")   # 비교할 해가 없음
+    assert len(sent) == 2
+
+
 # ---------- 기관 질문 API (v3) ----------
 def test_q1_offpeak_ratio():
     d = get("/api/season/offpeak")
@@ -405,3 +441,68 @@ def test_year_compare_starts_at_first_full_season():
     for season in ("winter", "전체"):
         d = get("/api/season/insight", tab="when", season=season, preview="true", start="2020-01", end="2026-10")
         assert "2019" not in " ".join(str(f) for f in d["facts"])
+
+
+# ---------- '그래서' 자리 AI 해석 (2026-12-23) ----------
+@pytest.mark.parametrize("part", ["mon", "wx", "plan", "spots", "age", "card", "kind", "wkind"])
+def test_insight_part_preview(part):
+    # 칸마다 그 주제의 집계값과 날씨 상관만 · 고른 기간 그대로 · AI 는 부르지 않음
+    for season in ("봄", "여름", "가을", "겨울"):
+        d = get("/api/season/insight/part", part=part, season=season, compare="true", preview="true", start="2024-01", end="2025-12")
+        assert d["result"] is None and "2024-01 ~ 2025-12" in d["facts"][0] and any("상관 r" in f for f in d["facts"])
+        assert not any(y in f for f in d["facts"][1:] for y in ("2022년", "2026년", "nan", "None"))
+    assert len(d["prompt"]) < 4500
+
+
+def test_insight_part_short_period_and_bad_input():
+    for part in ("mon", "wx", "plan", "spots", "age", "card", "kind", "wkind"):   # 그 계절이 아예 없는 짧은 기간도 오류 없이
+        assert len(get("/api/season/insight/part", part=part, season="봄", preview="true", start="2025-06", end="2025-08")["facts"]) > 1
+    get("/api/season/insight/part", 422, part="없는칸", season="봄")
+    get("/api/season/insight/part", 422, part="mon", season="전체")
+
+
+def test_insight_part_numbers_match_screen():
+    # AI 근거의 월평균이 화면(입도객 월별 값)과 같음
+    w = [r["dom"] + r["fgn"] for r in get("/api/season/when")["monthly"] if r["ym"][5:] in ("03", "04", "05")]
+    f = get("/api/season/insight/part", part="mon", season="봄", preview="true")["facts"][1]
+    assert f"{round(sum(w) / len(w)):,}명 ({len(w)}달)" in f
+
+
+def test_correlation_reads_each_table_once():
+    # 2026-12-22 강사 피드백: 한 요청에서 같은 표를 여러 번 읽지 않기 (전에는 월별 날씨 표를 11번 읽었음)
+    from sqlalchemy import event
+    from app.database import engine
+    seen = []
+    log = lambda conn, cursor, sql, *rest: seen.append(sql)  # noqa: E731
+    event.listen(engine, "before_cursor_execute", log)
+    try:
+        d = get("/api/season/correlation")
+    finally:
+        event.remove(engine, "before_cursor_execute", log)
+    assert sum("FROM weather_station_monthly" in q for q in seen) == 1 and sum("FROM visitor_island_monthly" in q for q in seen) == 1
+    assert [f["key"] for f in d["factors"]][:3] == ["avg_temp_c", "rain_mm", "rain_days"] and any(f["key"] == "monsoon_days" for f in d["factors"])
+
+
+def test_ranking_rows_are_sorted():
+    # 값이 같은 곳의 순위가 부를 때마다 바뀌지 않게, 순위용 조회는 정렬해서 읽음 (2026-12-23)
+    from app.database import SessionLocal
+    from app.repositories import season_trend_repository as repo
+    p = ("2024-01", "2025-12")
+    with SessionLocal() as db:
+        search, center, card = repo.search_rows(db, p, "전체"), repo.center_rows(db, p), repo.card_rows(db, "내국인 관광객", p)
+    for rows, key in ((search, lambda r: (r["ym"], -r["n"])), (center, lambda r: r["ym"]), (card, lambda r: r["ym"])):
+        keys = [key(r) for r in rows]
+        assert keys and keys == sorted(keys)
+
+
+def test_card_rows_of_one_season_are_the_same_rows():
+    # 그 계절 달만 읽어도, 다 읽고 고른 것과 행이 똑같아야 함 (2026-12-23)
+    from app.database import SessionLocal
+    from app.repositories import season_trend_repository as repo
+    from app.services.season_period import months_in
+    p = ("2023-03", "2026-02")
+    with SessionLocal() as db:
+        ms = months_in("겨울", p)
+        some, every = repo.card_rows(db, "내국인 관광객", p, ms), repo.card_rows(db, "내국인 관광객", p)
+        assert repo.card_rows(db, "내국인 관광객", p, []) == []
+    assert some and some == [r for r in every if r["ym"] in ms]

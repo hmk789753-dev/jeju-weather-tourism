@@ -42,14 +42,26 @@ def chill_days(db: Session, start: str, end: str) -> Monthly | None:
     return _monthly(db, Cold.year_month, func.sum(case((Cold.min_windchill_c < 0, 1), else_=0)), start, end)
 
 
-def weather(db: Session, key: str, start: str, end: str) -> Monthly | None:
-    """날씨 한 항목: 관측소 4곳 평균 (체감온도만 제주 한 곳). 표가 아직 없으면 None"""
-    if key == "chill_days":
-        return chill_days(db, start, end)
-    if key == "monsoon_days":
-        return monsoon_days(db, start, end)
-    if key == "freezing_days":   # 하루 최저기온이 0℃ 아래인 날 수 (관측소마다 센 뒤 평균)
-        n = func.sum(case((WxDay.min_temp_c < 0, 1), else_=0)) * 1.0 / func.count(func.distinct(WxDay.station_id))
-        return _monthly(db, WxDay.year_month, n, start, end)
-    col = Wx.avg_max_temp_c - Wx.avg_min_temp_c if key == "temp_range_c" else getattr(Wx, key)
-    return _monthly(db, Wx.year_month, func.avg(col), start, end)
+def freezing_days(db: Session, start: str, end: str) -> Monthly:
+    """달마다 하루 최저기온이 0℃ 아래인 날 수 (관측소마다 센 뒤 평균)"""
+    n = func.sum(case((WxDay.min_temp_c < 0, 1), else_=0)) * 1.0 / func.count(func.distinct(WxDay.station_id))
+    return _monthly(db, WxDay.year_month, n, start, end)
+
+
+def station_monthly(db: Session, keys: list[str], start: str, end: str) -> dict[str, Monthly]:
+    """관측소 월별 날씨 표에 있는 항목들의 4곳 평균. 항목마다 따로 읽지 않고 한 번에 읽음 (2026-12-23, 전에는 같은 표를 11번 읽었음)"""
+    cols = [Wx.avg_max_temp_c - Wx.avg_min_temp_c if k == "temp_range_c" else getattr(Wx, k) for k in keys]
+    rows = db.execute(select(Wx.year_month, *map(func.avg, cols)).where(Wx.year_month.between(start, end)).group_by(Wx.year_month)).all()
+    return {k: {r[0]: float(r[i]) for r in rows if r[i] is not None} for i, k in enumerate(keys, 1)}
+
+
+OTHER_TABLES = {"freezing_days": freezing_days, "chill_days": chill_days, "monsoon_days": monsoon_days}   # 월별 날씨 표에 없어 따로 읽는 항목
+
+
+def weather(db: Session, keys: list[str], start: str, end: str) -> dict[str, Monthly | None]:
+    """날씨 항목마다 {연월: 값}. 관측소 4곳 평균 (체감온도만 제주 한 곳). 표가 아직 없는 항목은 None"""
+    out: dict[str, Monthly | None] = dict(station_monthly(db, [k for k in keys if k not in OTHER_TABLES], start, end))
+    for k in keys:
+        if k in OTHER_TABLES:
+            out[k] = OTHER_TABLES[k](db, start, end)
+    return out
