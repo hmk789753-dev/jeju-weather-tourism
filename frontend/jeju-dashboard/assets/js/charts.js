@@ -2,7 +2,7 @@
    누게 오맨 · 뭐에 쓰젠 — 아래로 스크롤하는 자세한 분석용 차트 부품 (김경철)
    · 원래 화면: frontend/who_what/index.html (2019 비교 기준이라 2026-12-22 삭제, git 149ded1). 이 파일은 유리 디자인에 맞춰 색만 다시 칠한 것
    · 색: 흰색(강조) · 반투명 흰색(나머지) · 계절 강조색 var(--accent)(외국인·고른 것)
-   · 누게 오맨: flowMap(+flag) / 뭐에 쓰젠: treemap / 둘 다: donut(+flag) · seasonBars · aiPanel
+   · 누게 오맨: flowMap(+flag) / 뭐에 쓰젠: flag / 둘 다: donut · seasonBars · aiPanel
    · 모든 차트는 SVG 글자열을 돌려줌 → 타일 html 안에 그대로 넣음
    · 마우스를 올리면 data-tip 글자를 보여 줌 (.jc-tip)
    · 고르기 버튼(JejuCharts.chips) → JejuCharts.state[키] 를 바꾸고 같은 키의 live 영역만 다시 그림
@@ -120,8 +120,8 @@ window.JejuCharts = (function () {
   /* ── 3. 도넛(원그래프): 한 계절의 구성 비율 · 오른쪽에 이름·% 목록 ──
      items: [{name, v(%), tip}] — 순서 = 색 순서(계절이 바뀌어도 같은 집단은 같은 색) · o.center = 가운데 글 [큰 글, 작은 글]
      it.ref = 비교값(%)이 있으면 목록에 '평균 n%' 를 함께 (그 값이 비교값보다 8%p 이상 높으면 초록 ▲·낮으면 주황 ▼) · o.refLabel = 그 이름
-     o.key = 조각을 누르면 JejuCharts.state[o.key] = 이름 (고르기 버튼과 같은 방식) · o.sel = 고른 조각 이름(나머지는 얇고 흐리게) · o.flag = 목록 이름 앞에 국기 · it.fill = [색, 투명도] 로 그 조각 색 지정(기본 색이 모자랄 때) */
-  // 색: 언제 왐서 · 어디 감나 도넛(season_kit.js)과 같은 파스텔 색 (보라 제외) — 트리맵·업종 막대·100% 가로 막대도 같은 순서
+     o.key = 조각을 누르면 JejuCharts.state[o.key] = 이름 (고르기 버튼과 같은 방식) · o.sel = 고른 조각 이름(나머지는 얇고 흐리게) · it.fill = [색, 투명도] 로 그 조각 색 지정(기본 색이 모자랄 때) */
+  // 색: 언제 왐서 · 어디 감나 도넛(season_kit.js)과 같은 파스텔 색 (보라 제외) — 업종 막대·100% 가로 막대도 같은 순서
   var DONUT_FILL = [['#8fd0ff', 1], ['#ffd54f', 1], ['#a6e88f', 1], ['#ffa07a', 1], ['#d9b38c', 1], ['#80cbc4', 1], [W, .55]];
   // k번째 색을 CSS 색 하나로 (범례 네모·업종 막대용)
   function fill(k) { var f = DONUT_FILL[k % DONUT_FILL.length]; return 'color-mix(in srgb, ' + f[0] + ' ' + Math.round(f[1] * 100) + '%, transparent)'; }
@@ -148,83 +148,12 @@ window.JejuCharts = (function () {
     items.forEach(function (it, k) {
       var f = it.fill || DONUT_FILL[k % DONUT_FILL.length], y = ly0 + k * rowH, on = !o.sel || o.sel === it.name, op = on ? 1 : .75;
       g += '<rect x="' + lx + '" y="' + (y - 5) + '" width="10" height="10" rx="2" style="fill:' + f[0] + ';fill-opacity:' + f[1] + '"/>' +
-        '<g style="opacity:' + op + '">' + (o.flag ? flag(it.name, lx + 16, y - 7, 21, 14) : '') +
-        text(lx + (o.flag ? 45 : 16), y + 5, esc(it.name), { a: 'start', fs: 13.5, fw: o.sel === it.name ? 700 : 500 }) +
+        '<g style="opacity:' + op + '">' + text(lx + 16, y + 5, esc(it.name), { a: 'start', fs: 13.5, fw: o.sel === it.name ? 700 : 500 }) +
         text(w - 4, y + 5, (it.v == null ? '--' : it.v.toFixed(1)) + '%' + (it.ref == null ? '' : it.v - it.ref >= 8 ? ' ▲' : it.ref - it.v >= 8 ? ' ▼' : ''), { a: 'end', fs: 13.5, fw: 700, c: it.ref == null ? W : it.v - it.ref >= 8 ? UP : it.ref - it.v >= 8 ? DOWN : W }) +
         (it.ref != null ? text(w - 80, y + 5, (o.refLabel || '평균') + ' ' + it.ref.toFixed(0) + '%', { a: 'end', fs: 11, c: T3 }) : '') + '</g>' +
         '<rect class="hit"' + pick(it) + ' x="' + lx + '" y="' + (y - rowH / 2) + '" width="' + (w - lx) + '" height="' + rowH + '" style="fill:transparent' + (o.key ? ';cursor:pointer' : '') + '" ' + tip(it.tip || it.name) + '/>';
     });
     return g + '</svg>';
-  }
-
-  /* ── 3-1. 트리맵: 큰 네모 = 대분류, 안의 작은 네모 = 그 안의 중분류 · 면적 = 금액 비중 ──
-     groups: [{name, v(전체 중 %), tip, kids: [{name, v(대분류 안 %), tip}]}] — 순서 = 색 순서
-     o.key = 네모를 누르면 state[o.key] = 대분류 이름 · o.sel = 고른 대분류(흰 테두리)
-     o.minKid = 전체 중 이 %보다 작은 중분류는 그 업종 안에서 '그 외'로 묶음(기본 2, 두 개 이상일 때만)
-     글자가 안 들어가는 칸: 이름 대신 %만 → 그것도 안 되면 비움 · 이름이 안 보인 칸은 그래프 아래 '작은 칸' 한 줄에 모두 적음 */
-  var KID_OP = [1, .78, .6, .46, .36, .28];
-  // 면적 비율을 지키면서 정사각형에 가깝게 자름 (squarified) → [[x, y, w, h], ...] (vals 순서대로)
-  function squarify(vals, x, y, w, h) {
-    var sum = function (r) { return r.reduce(function (t, v) { return t + v; }, 0); };
-    var tot = sum(vals) || 1, areas = vals.map(function (v) { return v / tot * w * h; }), out = [], i = 0;
-    while (i < areas.length) {
-      var sh = Math.min(w, h), row = [areas[i]], j = i + 1;
-      var worst = function (r) { var t = sum(r); return Math.max(sh * sh * Math.max.apply(null, r) / (t * t), t * t / (sh * sh * Math.min.apply(null, r))); };
-      while (j < areas.length && worst(row.concat([areas[j]])) <= worst(row)) row.push(areas[j++]);
-      var t = sum(row);
-      if (w >= h) { var cw = t / h, yy = y; row.forEach(function (a) { out.push([x, yy, cw, a / cw]); yy += a / cw; }); x += cw; w -= cw; }
-      else { var ch = t / w, xx = x; row.forEach(function (a) { out.push([xx, y, a / ch, ch]); xx += a / ch; }); y += ch; h -= ch; }
-      i = j;
-    }
-    return out;
-  }
-  function treemap(groups, o) {
-    o = o || {};
-    var w = o.w || 560, h = o.h || 320, g = svg(w, h);
-    var tw = function (str, fs) { return String(str).split('').reduce(function (t, c) { return t + (/[0-9.%\s]/.test(c) ? fs * .58 : fs * .98); }, 0); };
-    var gs = groups.map(function (gr, k) { return { gr: gr, k: k }; }).filter(function (x) { return x.gr.v > 0; }).sort(function (a, b) { return b.gr.v - a.gr.v; });
-    var rs = squarify(gs.map(function (x) { return x.gr.v; }), 0, 0, w, h), selR = null, hid = [], minKid = o.minKid == null ? 2 : o.minKid;
-    gs.forEach(function (x, i) {
-      var gr = x.gr, f = DONUT_FILL[x.k % DONUT_FILL.length], R = rs[i], on = o.sel === gr.name;
-      var pk = o.key ? ' data-jc="' + o.key + '" data-v="' + esc(gr.name) + '"' : '', cur = o.key ? ';cursor:pointer' : '';
-      var gl = gr.name + ' ' + Math.round(gr.v) + '%', head = R[3] >= 50 && R[2] >= tw(gl, 12.5) + 12 ? 20 : 0;
-      // 대분류 바탕 + 이름 띠
-      g += '<rect class="hit"' + pk + ' x="' + (R[0] + 1) + '" y="' + (R[1] + 1) + '" width="' + Math.max(R[2] - 2, .5) + '" height="' + Math.max(R[3] - 2, .5) + '" rx="4" style="fill:' + f[0] + ';fill-opacity:' + (f[1] * .25).toFixed(2) + cur + '" ' + tip(gr.tip || gl) + '/>';
-      if (head) g += text(R[0] + 7, R[1] + 15, '<tspan font-weight="700">' + esc(gr.name) + '</tspan> ' + Math.round(gr.v) + '%', { a: 'start', fs: 12.5, pe: 1 });
-      // 중분류
-      var ks = (gr.kids || []).filter(function (kd) { return kd.v > 0; }).sort(function (a, b) { return b.v - a.v; });
-      var tiny = ks.filter(function (kd) { return kd.v * gr.v / 100 < minKid; });
-      if (tiny.length >= 2) {   // 아주 작은 세부 업종 → '그 외' 하나로
-        ks = ks.filter(function (kd) { return tiny.indexOf(kd) < 0; }).concat([{ name: '그 외', list: tiny.map(function (kd) { return kd.name; }).join('·'), v: tiny.reduce(function (t, kd) { return t + kd.v; }, 0),
-          tip: gr.name + ' › 그 외 (작은 세부 업종 ' + tiny.length + '개)\n' + tiny.map(function (kd) { return kd.name + ' ' + kd.v.toFixed(1) + '%'; }).join('\n') }]);
-      }
-      if (ks.length && R[2] > 6 && R[3] - head > 6) {
-        squarify(ks.map(function (kd) { return kd.v; }), R[0] + 3, R[1] + head + 3, R[2] - 6, R[3] - head - 6).forEach(function (q, j) {
-          var kd = ks[j], op = f[1] * KID_OP[Math.min(j, KID_OP.length - 1)], ink = op >= .5 ? INK : W;
-          g += '<rect class="hit"' + pk + ' x="' + (q[0] + 1) + '" y="' + (q[1] + 1) + '" width="' + Math.max(q[2] - 2, .5) + '" height="' + Math.max(q[3] - 2, .5) + '" rx="3" style="fill:' + f[0] + ';fill-opacity:' + op.toFixed(2) + cur + '" ' + tip(kd.tip || kd.name) + '/>';
-          var pv = Math.round(kd.v) + '%', nw = tw(kd.name, 11.5);
-          if (!head) return;   // 이름 띠가 없는 작은 업종은 세부 업종 대신 업종 이름만 (아래)
-          if (q[2] >= nw + 10 && q[3] >= 34) g += text(q[0] + 6, q[1] + 16, esc(kd.name), { a: 'start', fs: 11.5, fw: 600, c: ink, pe: 1 }) + text(q[0] + 6, q[1] + 30, pv, { a: 'start', fs: 11, c: ink, pe: 1 });
-          else if (q[2] >= nw + 10 && q[3] >= 18) g += text(q[0] + 6, q[1] + q[3] / 2 + 4, esc(kd.name), { a: 'start', fs: 11.5, fw: 600, c: ink, pe: 1 });
-          else {   // 이름이 안 들어감 → %만 (그것도 안 되면 비움) · 아래 '작은 칸'에 적음
-            if (q[2] >= tw(pv, 10.5) + 6 && q[3] >= 15) g += text(q[0] + q[2] / 2, q[1] + q[3] / 2 + 4, pv, { fs: 10.5, c: ink, pe: 1 });
-            hid.push(esc(gr.name) + ' › ' + esc(kd.name) + (kd.list ? '(' + esc(kd.list) + ')' : '') + ' ' + kd.v.toFixed(1) + '%');
-          }
-        });
-      }
-      if (!head) {
-        var gp = Math.round(gr.v) + '%';
-        if (R[2] >= tw(gr.name, 11) + 8 && R[3] >= 18) g += text(R[0] + 5, R[1] + R[3] / 2 + 4, esc(gr.name), { a: 'start', fs: 11, fw: 700, c: W, pe: 1 });
-        else {
-          if (R[2] >= tw(gp, 10.5) + 6 && R[3] >= 15) g += text(R[0] + R[2] / 2, R[1] + R[3] / 2 + 4, gp, { fs: 10.5, fw: 700, c: W, pe: 1 });
-          hid.push('<b>' + esc(gr.name) + '</b> ' + gr.v.toFixed(1) + '%');
-        }
-      }
-      g += '<rect x="' + (R[0] + 1) + '" y="' + (R[1] + 1) + '" width="' + Math.max(R[2] - 2, .5) + '" height="' + Math.max(R[3] - 2, .5) + '" rx="4" style="fill:none;stroke:rgba(6,22,34,.55)" stroke-width="1.5" pointer-events="none"/>';
-      if (on) selR = R;
-    });
-    if (selR) g += '<rect x="' + (selR[0] + 1.5) + '" y="' + (selR[1] + 1.5) + '" width="' + Math.max(selR[2] - 3, .5) + '" height="' + Math.max(selR[3] - 3, .5) + '" rx="4" style="fill:none;stroke:' + W + '" stroke-width="3" pointer-events="none"/>';
-    return g + '</svg>' + (hid.length ? '<div class="jc-how"><b>작은 칸</b> · ' + hid.join(' · ') + '</div>' : '');
   }
 
   /* ── 4. 국기: 작은 단순화 국기 (외부 그림 없이 SVG로) ── */
@@ -558,7 +487,7 @@ window.JejuCharts = (function () {
     legend: legend, how: how, chips: chips, table: table,
     state: state, live: live, redraw: redraw, lazy: lazy,
     aiPanel: aiPanel, askAI: askAI, seasonBars: seasonBars,
-    fill: fill, FILL: DONUT_FILL, treemap: treemap,
+    fill: fill, FILL: DONUT_FILL,
     donut: donut, flowMap: flowMap, flag: flag
   };
 })();

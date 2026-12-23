@@ -1,6 +1,6 @@
 /* ─────────────────────────────────────────────────────────────
    뭐에 쓰젠 (spend.html) — 무엇에 쓰나 (담당: 김경철)
-   · 화면: 숫자 카드 4 → 늘고 있나 줄고 있나(해마다/달마다 · 내국인/외국인 버튼) → 업종 트리맵 | 나라별 국기 카드(누르면 업종 창) 한 줄 → 제주시·서귀포시 연령대 지도(칸을 누르면 업종 창) → 한눈에 (유리 박스 안 스크롤) · AI 인사이트는 상단 검색창 드롭다운
+   · 화면: 숫자 카드 4 → 늘고 있나 줄고 있나(해마다/달마다 · 내국인/외국인 버튼) → 업종 원그래프(누르면 세부 업종 막대) | 나라별 국기 카드(누르면 업종 창) 한 줄 → 제주시·서귀포시 연령대 지도(칸을 누르면 업종 창) → 한눈에 (유리 박스 안 스크롤) · AI 인사이트는 상단 검색창 드롭다운
    · 데이터: 팀 백엔드 (backend/app/routers/season.py · spending.py, 명세 docs/04_API_명세.md)
        /api/spending/season/trend        계절연도 × 계절 하루 평균 관광 소비 (전년 대비 yoy_pct)
        /api/spending/tour/industry/monthly  월별 관광 소비 (내국인·외국인, 고른 기간) = 총합 − 항공운송 (2026-12-23)
@@ -227,18 +227,19 @@
           var head = P.head('어디에 쓰나? — ' + ko, VTS[vt] + ' 관광 소비 중 업종 비중 · ' + PT()) + C.chips('vt', Object.keys(VTS).map(function (k) { return [k, VTS[k]]; }), vt);
           if (!xs.length) return head + none(NODATA, '/api/spending/season');
           xs.sort(function (a, b) { return ORDER.indexOf(a.name) - ORDER.indexOf(b.name); });
-          // 트리맵: 큰 네모 = 대분류, 안의 네모 = 중분류 · 고른 업종(ind)은 흰 테두리 + 아래 한 줄 요약
+          // 원그래프 = 대분류, 누르면 아래 막대에 그 업종 안의 세부 업종 비율 (2026-12-23 트리맵 대신)
           var ind = indOf(), sel = xs.filter(function (x) { return x.name === ind; })[0] || xs[0], tbl = [];
-          var groups = xs.map(function (x) {
-            var ms = mids(d, vt, ko, x.name);
-            ms.forEach(function (m) { tbl.push([x.name, m.name, P.f1(m.share) + '%', P.f1(m.share * x.share / 100) + '%', eok(m.v) + '억 원']); });
-            return { name: x.name, v: Math.round(x.share * 10) / 10, tip: x.name + ' · ' + ko + '\n' + VTS[vt] + ' 관광 소비 중 ' + P.f1(x.share) + '%\n하루 평균 ' + eok(x.v) + '억 원' + usual(d, vt, ko, x.name) + '\n(누르면 아래에 세부 업종)',
-              kids: ms.map(function (m) { return { name: m.name, v: m.share, tip: x.name + ' › ' + m.name + '\n' + x.name + ' 안 ' + P.f1(m.share) + '% · 전체의 ' + P.f1(m.share * x.share / 100) + '%\n하루 평균 ' + eok(m.v) + '억 원' + usual(d, vt, ko, x.name, m.name) }; }) };
-          });
-          var sk = groups.filter(function (g) { return g.name === sel.name; })[0].kids.slice().sort(function (a, b) { return b.v - a.v; });
-          return head + C.how('큰 네모 = 업종, 안의 작은 네모 = 세부 업종. 넓을수록 돈을 많이 씁니다. 작아서 글자가 안 보이는 네모는 누르면 아래에 자세히 나옵니다. 여기에는 <b>항공운송(항공권 결제)도 들어 있습니다</b>. 해마다 잡히는 금액이 크게 다르니 비중만 참고하세요.') +
-            C.treemap(groups, { w: 560, h: narrow() ? 320 : 330, key: 'ind', sel: sel.name }) +
-            '<div class="jc-how"><b>' + sel.name + '</b> ' + P.f1(sel.share) + '% · ' + (sk.length ? sk.map(function (m) { return m.name + ' ' + P.f1(m.v) + '%'; }).join(' · ') : '세부 업종 자료 없음') + '</div>' +
+          xs.forEach(function (x) { mids(d, vt, ko, x.name).forEach(function (m) { tbl.push([x.name, m.name, P.f1(m.share) + '%', P.f1(m.share * x.share / 100) + '%', eok(m.v) + '억 원']); }); });
+          var kids = mids(d, vt, ko, sel.name).sort(function (a, b) { return b.share - a.share; }), color = C.fill(ORDER.indexOf(sel.name));
+          return head + C.how('원그래프 = 업종별 비중. <b>업종을 누르면 그 안의 세부 업종 비율이 아래에 나옵니다.</b> 여기에는 <b>항공운송(항공권 결제)도 들어 있습니다</b>. 해마다 잡히는 금액이 크게 다르니 비중만 참고하세요.') +
+            '<div class="sp-ind">' + C.donut(xs.map(function (x) {
+              var k = ORDER.indexOf(x.name);
+              return { name: x.name, v: x.share, fill: C.FILL[k % C.FILL.length], tip: x.name + ' · ' + ko + '\n' + VTS[vt] + ' 관광 소비 중 ' + P.f1(x.share) + '%\n하루 평균 ' + eok(x.v) + '억 원' + usual(d, vt, ko, x.name) + '\n(누르면 아래에 세부 업종)' };
+            }), { w: narrow() ? 380 : 560, h: narrow() ? 190 : 230, key: 'ind', sel: sel.name, center: [P.f1(sel.share) + '%', sel.name] }) + '</div>' +
+            '<div class="jc-ib sp-kid"><div class="hd"><b>' + sel.name + ' 안에서는</b><span>합하면 100%</span></div>' + (kids.length ? kids.map(function (m, j) {
+              return '<div class="r" data-tip="' + C.esc(sel.name + ' › ' + m.name + '\n' + sel.name + ' 안 ' + P.f1(m.share) + '% · 전체의 ' + P.f1(m.share * sel.share / 100) + '%\n하루 평균 ' + eok(m.v) + '억 원' + usual(d, vt, ko, sel.name, m.name)) + '"><span class="n">' + m.name + '</span>' +
+                '<div class="tr"><i style="width:' + m.share + '%;background:' + color + ';animation-delay:' + (j * 40) + 'ms"></i></div><div class="v">' + P.f1(m.share) + '%</div></div>';
+            }).join('') : '<div class="jc-how">세부 업종 자료 없음</div>') + '</div>' +
             C.table(['업종', '세부 업종', '업종 안 비중', '전체 중 비중', '하루 평균'], tbl);
         }); });
       } }
@@ -477,6 +478,7 @@
       '.sp-tr .cols{display:flex;align-items:flex-end;gap:calc(12*var(--u));margin:calc(16*var(--u)) 0 calc(12*var(--u))}.sp-tr .c{flex:1;min-width:0;max-width:calc(110*var(--u));text-align:center;font-size:calc(12.5*var(--u));white-space:nowrap}' +
       '.sp-tr .c .p{height:calc(210*var(--u));display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:calc(5*var(--u))}.sp-tr .c i{display:block;width:62%;box-sizing:border-box;border-radius:calc(5*var(--u)) calc(5*var(--u)) 0 0;background:rgba(255,255,255,.55);transform-origin:bottom;animation:sptr .55s cubic-bezier(.2,.8,.2,1) both}' +
       '.sp-tr .c.on i{background:var(--accent)}.sp-tr .c i.open{border:1.5px dashed rgba(255,255,255,.95);border-bottom:0}.sp-tr .c .y{border-top:1px solid rgba(255,255,255,.45);padding-top:calc(6*var(--u))}.sp-tr .c small{display:block;margin-top:calc(2*var(--u));font-size:calc(11.5*var(--u));color:rgba(255,255,255,.75)}' +
+      '.sp-ind{margin:calc(14*var(--u)) 0 calc(12*var(--u))}.sp-kid.jc-ib{gap:calc(9*var(--u))}' +
       '.sp-tr .why{margin:0 0 calc(6*var(--u));font-size:calc(13.5*var(--u));line-height:1.6}@keyframes sptr{from{transform:scaleY(0)}}@media (prefers-reduced-motion:reduce){.sp-tr .c i{animation:none}}';
     document.head.appendChild(css);
   })();

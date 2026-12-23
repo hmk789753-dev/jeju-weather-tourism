@@ -144,13 +144,11 @@ details.jc-t{min-width:0;max-width:100%}
 .jc-sum{margin:calc(4*var(--u)) 0 0;padding-left:calc(18*var(--u));display:flex;flex-direction:column;gap:calc(10*var(--u));font-size:calc(13.5*var(--u));line-height:1.55;color:rgba(255,255,255,.88)}
 .jc-sum b{color:#fff;font-weight:700}
 .jc-sum li::marker{color:var(--accent)}
-/* 뭐에 쓰젠 나라별: 왼쪽 원그래프 · 오른쪽 고른 나라의 업종 비율 (흰 세로선 = 외국인 평균) */
-.jc-two{display:grid;grid-template-columns:1.15fr 1fr;gap:calc(36*var(--u));align-items:center;margin-top:calc(6*var(--u))}
+/* 업종 막대 (나라 창 · 연령대 창 · 세부 업종 · 흰 세로선 = 평균) */
 .jc-ib{display:flex;flex-direction:column;gap:calc(13*var(--u))}
 .jc-ib .hd{display:flex;align-items:center;gap:calc(10*var(--u));flex-wrap:wrap;margin-bottom:calc(4*var(--u))}
 .jc-ib .hd b{font-size:calc(17*var(--u))}
 .jc-ib .hd span{font-size:calc(12*var(--u));color:rgba(255,255,255,.72)}
-.jc-flag{width:calc(30*var(--u));height:calc(20*var(--u));border-radius:calc(3*var(--u));overflow:hidden}
 .jc-ib .r{display:grid;grid-template-columns:calc(104*var(--u)) 1fr calc(78*var(--u));align-items:center;gap:calc(10*var(--u));font-size:calc(13*var(--u))}
 .jc-ib .r .n{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:rgba(255,255,255,.9)}
 .jc-ib .tr{position:relative;height:calc(12*var(--u));border-radius:calc(6*var(--u));background:rgba(255,255,255,.12)}
@@ -160,6 +158,5 @@ details.jc-t{min-width:0;max-width:100%}
 .jc-ib .v span{display:block;font-size:calc(11*var(--u));font-weight:400;color:rgba(255,255,255,.62)}
 @keyframes jcgrow{from{transform:scaleX(0)}}
 @media (prefers-reduced-motion:reduce){.jc-ib .tr i,.tile.jc-flash{animation:none}}
-@media (max-width:860px){.jc-two{grid-template-columns:1fr}}
 /* 휴대폰: 긴 타일 설명이 잘리지 않게 제목 아래 줄로 (누게 오맨·뭐에 쓰젠만) */
 @media (max-width:860px){[data-page="spend"] .tile-h,[data-page="who"] .tile-h{flex-wrap:wrap}[data-page="spend"] .tile-h small,[data-page="who"] .tile-h small{white-space:normal;text-align:left}}
