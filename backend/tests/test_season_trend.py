@@ -430,3 +430,18 @@ def test_insight_part_numbers_match_screen():
     w = [r["dom"] + r["fgn"] for r in get("/api/season/when")["monthly"] if r["ym"][5:] in ("03", "04", "05")]
     f = get("/api/season/insight/part", part="mon", season="봄", preview="true")["facts"][1]
     assert f"{round(sum(w) / len(w)):,}명 ({len(w)}달)" in f
+
+
+def test_correlation_reads_each_table_once():
+    # 2026-12-22 강사 피드백: 한 요청에서 같은 표를 여러 번 읽지 않기 (전에는 월별 날씨 표를 11번 읽었음)
+    from sqlalchemy import event
+    from app.database import engine
+    seen = []
+    log = lambda conn, cursor, sql, *rest: seen.append(sql)  # noqa: E731
+    event.listen(engine, "before_cursor_execute", log)
+    try:
+        d = get("/api/season/correlation")
+    finally:
+        event.remove(engine, "before_cursor_execute", log)
+    assert sum("FROM weather_station_monthly" in q for q in seen) == 1 and sum("FROM visitor_island_monthly" in q for q in seen) == 1
+    assert [f["key"] for f in d["factors"]][:3] == ["avg_temp_c", "rain_mm", "rain_days"] and any(f["key"] == "monsoon_days" for f in d["factors"])
