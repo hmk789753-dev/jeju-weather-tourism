@@ -10,7 +10,7 @@ from app.models import ForeignVisitorCountryMonthly as Country
 from app.models import VisitorGenderAgeMonthly as GenderAge
 from app.models import VisitorIslandMonthly as Island
 from app.models import VisitorOriginSigunguMonthly as Origin
-from app.services.season_calc import DATA_END, DATA_START
+from app.data_range import DATA_END, DATA_START   # 자료 범위 (강사 피드백 4-5: 리포지토리는 위층 services 에서 가져오지 않음)
 
 # 시도 이름이 바뀌어도(전라북도→전북특별자치도 2024, 광주+전남→전남광주통합특별시 2026-07) 흔들리지 않게 6개 권역으로 묶음
 ORIGIN_REGIONS = [

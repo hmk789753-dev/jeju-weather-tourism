@@ -131,49 +131,49 @@ function render(season) {
   setText('kpi-top1-pct', d.top[0][1].toFixed(1) + '%');
 
   // 5) 날씨 패널
-  document.getElementById('weather-grid').innerHTML = WEATHER_ITEMS.map((w) => `
+  JejuDom.set(document.getElementById('weather-grid'), WEATHER_ITEMS.map((w) => `
     <div class="weather-item">
       <span class="muted small">${w.label}</span>
       <strong>${w.value}</strong>
       <code>${w.field}</code>
-    </div>`).join('');
+    </div>`).join(''));
   setText('weather-note', d.weatherNote);
   // 기온 막대는 자리만 잡아 둔 예시 높이 (DB 연결 후 실제 기온으로 바꿈)
-  document.getElementById('temp-bars').innerHTML = d.months.map((m, i) => `
+  JejuDom.set(document.getElementById('temp-bars'), d.months.map((m, i) => `
     <div class="mini-col">
       <div class="mini-bar" style="height:${30 + i * 10}px"></div>
       <span>${m}월</span>
-    </div>`).join('');
+    </div>`).join(''));
 
   // 6) 지도 마커 (이전 마커 지우고 새로 그림)
   const map = document.getElementById('map');
   map.querySelectorAll('.station, .spot').forEach((el) => el.remove());
 
   STATIONS.forEach((st) => {
-    map.insertAdjacentHTML('beforeend', `
+    map.append(JejuDom.frag(`
       <div class="station" style="left:${st.x}%; top:${st.y}%">
         <i></i><span>${st.name} --℃</span>
-      </div>`);
+      </div>`));
   });
 
   d.top.forEach(([name], i) => {
     const p = SPOT_POS[name];
     const leftClass = LABEL_LEFT.includes(name) ? ' left' : '';
-    map.insertAdjacentHTML('beforeend', `
+    map.append(JejuDom.frag(`
       <div class="spot${leftClass}" style="left:${p.x}%; top:${p.y}%">
         <span>${i + 1}. ${name}</span><i></i>
-      </div>`);
+      </div>`));
   });
 
   // 7) 관광 정보: 인기 관광지 Top 5
-  document.getElementById('spot-list').innerHTML = d.top.map(([name, pct], i) => `
+  JejuDom.set(document.getElementById('spot-list'), d.top.map(([name, pct], i) => `
     <li>
       <div class="spot-row">
         <span>${i + 1}. ${name} <em>· ${SPOT_POS[name].area}</em></span>
         <strong>${pct.toFixed(1)}%</strong>
       </div>
       <div class="track"><div class="fill" style="width:${pct / MAX_SPOT_PCT * 100}%"></div></div>
-    </li>`).join('');
+    </li>`).join(''));
 
   // 8) 연안 vs 비연안
   document.getElementById('bar-coastal').style.width = (d.coastal / MAX_REGION_MAN * 100) + '%';
@@ -182,7 +182,7 @@ function render(season) {
   setText('val-inland', toMan(d.inland));
 
   // 9) 월별 입도객 차트 (선택 계절의 달 강조)
-  document.getElementById('month-chart').innerHTML = MONTHLY_VISITORS.map((v, i) => {
+  JejuDom.set(document.getElementById('month-chart'), MONTHLY_VISITORS.map((v, i) => {
     const month = i + 1;
     const on = d.months.includes(month) ? ' on' : '';
     return `
@@ -191,7 +191,7 @@ function render(season) {
         <div class="month-bar${on}" style="height:${v / MAX_MONTH_MAN * MONTH_CHART_PX}px"></div>
         <span>${month}월</span>
       </div>`;
-  }).join('');
+  }).join(''));
 }
 
 // ===== 4. 계절 버튼 클릭 연결 =====

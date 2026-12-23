@@ -57,7 +57,7 @@ window.JejuCharts = (function () {
   function redraw(id) {
     Object.keys(lives).forEach(function (k) {
       if (k !== id && k.indexOf(id + ':') !== 0) return;
-      var el = document.querySelector('[data-live="' + k + '"]'); if (el) el.innerHTML = lives[k]();
+      var el = document.querySelector('[data-live="' + k + '"]'); if (el) JejuDom.set(el, lives[k]());
     });
   }
   document.addEventListener('click', function (e) {
@@ -75,11 +75,11 @@ window.JejuCharts = (function () {
   }
 
   /* ── 마우스를 올렸을 때 수치 ── */
-  var tipEl = document.createElement('div'); tipEl.className = 'jc-tip'; document.body.appendChild(tipEl);
+  var tipEl = document.createElement('div'); tipEl.className = 'jc-tip'; tipEl.style.whiteSpace = 'pre-line'; document.body.appendChild(tipEl);
   document.addEventListener('mousemove', function (e) {
     var h = e.target.closest && e.target.closest('[data-tip]');
     if (!h) { tipEl.style.display = 'none'; return; }
-    tipEl.innerHTML = esc(h.getAttribute('data-tip')).replace(/\n/g, '<br>');
+    tipEl.textContent = h.getAttribute('data-tip');
     tipEl.style.display = 'block';
     var x = Math.min(e.clientX + 14, innerWidth - tipEl.offsetWidth - 8);
     var y = e.clientY + 16 + tipEl.offsetHeight > innerHeight ? e.clientY - tipEl.offsetHeight - 10 : e.clientY + 16;
@@ -358,6 +358,7 @@ window.JejuCharts = (function () {
     var an = AN[anKey(tab, season)], data = '';
     if (!q) data = !an || an.loading ? '<div class="msg"><span class="jc-spin"></span>데이터를 계산하는 중…</div>' : an.error ? '<div class="msg">' + esc(an.error) + '</div>' : DATA_BOX[mode](an.d);
     var body = '', cut = cur && cur.result && cur.result.truncated ? '<p class="cut">AI 답이 중간에 끊겨 끝난 문장까지만 보여 줍니다. 다시 누르면 새로 받습니다.</p>' : '';
+    if (cur && cur.result && (cur.result.unverified || []).length) cut += '<p class="cut">확인 필요 · 근거 데이터에서 찾지 못한 숫자: ' + esc(cur.result.unverified.join(', ')) + '</p>';
     if (cur && cur.loading) body = '<div class="msg"><span class="jc-spin"></span>AI가 ' + season + ' 데이터를 읽고 ' + (q ? '답' : '해설') + '을 쓰는 중… (최대 1분)</div>';
     else if (cur && cur.error) body = '<div class="msg"><b>AI 해설을 받지 못했습니다.</b> ' + esc(cur.error) + (q ? '' : ' 위 숫자는 AI 없이 계산한 것이라 그대로 볼 수 있습니다.') + '</div>';
     else if (cur && cur.result) body = '<div class="res' + (q || mode === 'summary' ? '' : ' two') + '"><div><h4>' + (q ? 'Q. ' + esc(q) : 'AI ' + MODES[mode]) + (cur.is_mock ? ' · MOCK 응답' : '') + '</h4><p>' + esc(cur.result.summary) + '</p>' + cut + '</div>' +
@@ -452,7 +453,7 @@ window.JejuCharts = (function () {
     JejuAPI.get('/api/insights/season', params, { timeout: 90000 }).then(function (d) {
       AI[k] = { result: d.result, is_mock: d.is_mock, facts: d.facts, evidence: d.evidence, period: d.period }; redraw('ai');
     }, function (err) {
-      var msg = err && err.detail ? err.detail : 'API 서버 또는 AI 서버에 연결하지 못했습니다.';
+      var msg = JejuAPI.why(err);
       JejuAPI.get('/api/insights/season', Object.assign({}, params, { preview: true })).then(function (pv) {
         AI[k] = { error: msg, facts: pv.facts }; redraw('ai');
       }, function () { AI[k] = { error: msg }; redraw('ai'); });

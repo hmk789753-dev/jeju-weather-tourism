@@ -6,6 +6,8 @@
 - preview=true 면 AI를 부르지 않습니다 (테스트 · 프롬프트 점검은 늘 이쪽).
 """
 
+import re
+
 from app import ai_client
 
 ROLE = "너는 제주 관광 데이터 분석가야. 날씨가 제주 관광(입도객, 소비)에 주는 영향을 관광업계 실무자에게 쉽게 설명해."
@@ -28,10 +30,33 @@ def answer(topic: str, params: dict, data: dict, prompt: str, preview: bool) -> 
     if preview:
         return {"topic": topic, "params": params, "data": data, "prompt": prompt, "result": None, "is_mock": None}
     text = ai_client.generate(prompt)
-    return {
-        "topic": topic, "params": params, "data": data, "prompt": prompt,
-        "result": ai_client.parse_ai_result(text), "is_mock": text.startswith("[MOCK]"),
-    }
+    result = ai_client.parse_ai_result(text)
+    result["unverified"] = ai_client.unverified(result, [line for line in prompt.splitlines() if line.startswith("- ")])   # 근거 문장 줄
+    return {"topic": topic, "params": params, "data": data, "prompt": prompt, "result": result, "is_mock": text.startswith("[MOCK]")}
+
+
+def numbered_prompt(role: str, task: str, facts: list[str], caution: str, output_rule: str) -> str:
+    """근거마다 [번호]를 붙인 프롬프트. facts[0] 은 기간 안내라 번호가 없고 나머지는 [1]부터."""
+    lines = [f"- {facts[0]}"] + [f"- [{n}] {f}" for n, f in enumerate(facts[1:], 1)]
+    return "\n".join([role, "", f"[할 일] {task}", "", "[근거 데이터: 집계값]", *lines, "", caution, "", output_rule])
+
+
+def basis_of(text: str) -> list[int]:
+    """AI 답 원문의 "basis": [1, 3] → [1, 3] (답이 잘려도 앞쪽에 있어 대개 남음)."""
+    m = re.search(r'"basis"\s*:\s*\[([\d,\s]*)', text or "")
+    return [int(x) for x in re.findall(r"\d+", m.group(1))][:6] if m else []
+
+
+def answer_with_evidence(topic: str, params: dict, data: dict, prompt: str, facts: list[str], preview: bool) -> dict:
+    """answer() 와 같은 모양 + AI가 쓴 근거 번호(basis, 범위 안의 것만)와 근거 문장(facts).
+    AI를 기다리는 동안 DB 연결을 잡고 있지 않게, 부르기 전에 라우터가 세션을 먼저 닫습니다."""
+    if preview:
+        return {**answer(topic, params, data, prompt, True), "facts": facts}
+    text = ai_client.generate(prompt)
+    result = ai_client.parse_ai_result(text)
+    result["basis"] = [n for n in basis_of(text) if 1 <= n < len(facts)]
+    result["unverified"] = ai_client.unverified(result, facts)
+    return {"topic": topic, "params": params, "data": data, "prompt": prompt, "result": result, "is_mock": text.startswith("[MOCK]"), "facts": facts}
 
 
 def signed(x: float | None, unit: str = "%") -> str:

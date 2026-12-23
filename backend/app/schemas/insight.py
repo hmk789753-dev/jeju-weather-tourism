@@ -10,6 +10,7 @@ class InsightResult(BaseModel):
     actions: list[str]
     parsed: bool
     truncated: bool = False   # #13 AI 답이 잘려 끝난 문장·항목만 살렸는지
+    unverified: list[str] = []   # 답에 나왔지만 근거 문장에서 찾지 못한 숫자 (화면에 '확인 필요')
     basis: list[int] | None = None   # AI가 해설에 쓴 근거 번호 (언제 왐서·어디 감나·누게 오맨·뭐에 쓰젠)
 
 

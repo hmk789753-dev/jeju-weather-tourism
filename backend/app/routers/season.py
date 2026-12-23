@@ -536,8 +536,7 @@ SEASON_OUTPUT_RULE = (
     "반드시 JSON 한 개로만 답해. 다른 글은 쓰지 마. 전체 답은 500자 이내.\n"
     '{"basis": [해설에 쓴 근거 데이터 번호 2~4개], "summary": "핵심 해설 2~3문장, 200자 이내", "actions": ["지자체·관광공사가 할 일 한 문장(50자 이내)", "두 번째 할 일"]}\n'
     "basis 는 위 [근거 데이터]의 [번호] 중 해설과 제안에 실제로 쓴 것. actions 는 2개. "
-    "문장 안에는 영어 단어·키 이름·코드·기호(JSON, summary 등)와 [번호]를 쓰지 말고 한국어로만 써. "
-    "아주 중요: 계산 과정 없이 바로 JSON만 답해."
+    "문장 안에는 영어 단어·키 이름·코드·기호(JSON, summary 등)와 [번호]를 쓰지 말고 한국어로만 써."
 )
 
 
@@ -1006,6 +1005,7 @@ def season_insight(
     if preview:
         out = answer(f"season-{tab}", params, data, prompt, True)
     else:   # 공통 answer() 와 같은 모양 · 원문에서 basis 를 따로 읽으려고 직접 부름
+        db.close()   # 숫자는 다 모았으니 AI를 기다리는 동안 DB 연결을 잡고 있지 않게 먼저 돌려줌 (2026-12-22 강사 피드백 4-3)
         text = ai_client.generate(prompt)
         out = {"topic": f"season-{tab}", "params": params, "data": data, "prompt": prompt,
                "result": ai_client.parse_ai_result(text), "is_mock": text.startswith("[MOCK]")}
@@ -1013,6 +1013,7 @@ def season_insight(
             out["result"]["summary"] = _whole_sentences(out["result"]["summary"])
         ev_n = len(facts) - 1
         out["result"]["basis"] = [n for n in _basis(text) if 1 <= n <= ev_n]
+        out["result"]["unverified"] = ai_client.unverified(out["result"], facts)
     out["facts"] = facts
     out["evidence"] = _evidence(tab, facts, data)
     out["period"] = {"start": start, "end": end, "label": _plab(start, end), "compare": data.get("compare")}
