@@ -75,10 +75,10 @@ flowchart LR
 
 | 상태 (2026-12-23 `main` 기준) | 라우터 |
 |---|---|
-| ORM으로 바꿈 | `forecast`(본보기), `insights`, `season_trend` |
+| ORM으로 바꿈 | `forecast`(본보기), `insights`, `season_trend`, `visitors` |
 | 대부분 바꿈 | `season` (크루즈 부분 SQL 5곳이 남음) |
 | 층만 나눔 | `analysis` (같은 달 평균과의 비교 · 상관계수 SQL을 `repositories`로 옮김) |
-| 아직 SQL | `spending` 10곳, `region` 7곳, `weather` 6곳, `visitors` 3곳, `analysis_spending` 2곳 |
+| 아직 SQL | `spending` 10곳, `region` 7곳, `weather` 6곳, `analysis_spending` 2곳 |
 
 화면에 중요한 기능부터 바꿨습니다. 한 번에 라우터 하나씩, `backend/tools/api_snapshot.py`로 바꾸기 전과 후의 응답이 같은지 비교하며 옮깁니다.
 
@@ -120,7 +120,7 @@ JEJU_DATAHUB_KEY=    # 제주데이터허브 키: 입도객 (매달 자동 갱�
 - 서버가 꺼져 있으면 예시값이 나옵니다. API가 켜져 있는지는 http://127.0.0.1:8000/docs 가 열리는지로 확인합니다 (출처 문구는 화면에 쓰지 않음). 자세한 오류 원인은 화면이 아니라 `backend/logs/app.log`에 남습니다.
 - 테스트: `backend/`에서 `python -m pytest tests -q` (2026-12-23 기준 260개 이상, DB가 없으면 DB가 필요한 테스트만 건너뜀)
 - DB 구조(테이블 71개)는 Alembic 마이그레이션으로 관리: `pip install -r db/requirements.txt` → `db/`에서 `alembic history` · `python check_baseline.py` ([db/README.md](db/README.md))
-- 새 달 자료: `etl/update_monthly.py`가 매달 5일 입도객 · 날씨를 공공 API에서 받아 팀 DB에 추가합니다 (홍미경 PC 작업 스케줄러). 나머지 자료는 손으로 적재합니다 ([etl/README.md](etl/README.md))
+- 새 달 자료: `etl/update_monthly.py`가 매달 5일 입도객 · 국가별 외국인 · 날씨를 공공 API에서 받아 팀 DB에 추가합니다 (홍미경 PC 작업 스케줄러). 나머지 자료는 손으로 적재합니다 ([etl/README.md](etl/README.md))
 - 자주 나는 오류와 해결은 [이슈 관리 · 트러블슈팅](docs/07_이슈_관리.md)
 
 ## 문서
