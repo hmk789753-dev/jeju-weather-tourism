@@ -882,6 +882,19 @@
 | 주의 | 한산한 달 = 비수기 홍보, 붐비는 달 = 분산 안내의 판단 근거 (평소 대비 붐빔 %). 현장 인력 수는 계산하지 않음. 기상청 API는 부르지 않음 (평년 날씨만). 관광공사 집중률 API 첫 호출은 약 1초, 그 뒤 6시간은 캐시 |
 | 테스트 | `backend/tests/test_briefing.py` (가짜 자료로 계산 규칙 + 이름 맞추기 · 집중률 · API 실패 캐시 + 팀 DB API 2개, API 테스트는 관광공사 API를 부르지 않음) |
 
+### ② 선택한 달 살펴보기 (1~12월 자세히)
+
+| 항목 | 내용 |
+|---|---|
+| 기능 이름 | 브리핑 ①에서 달을 누르면 오른쪽 ②가 그 달로 바뀜 — 탭 [행사 적기 · 누가 오나 · 뜨는 관광지 · 날씨 달력] |
+| Method · URL | `GET /api/briefing/months` |
+| 요청 값 | 없음 (12달을 한 번에 → 화면은 받아 두고 누를 때 바로 바꿈) |
+| 응답 | `months[12]`: `who`(최근 3년 같은 달 내국인 목적 상위 5 · 형태, 연령대, 거주 시도 상위 5 — 비중과 1년 비중과의 차이 %p / 외국인 국적 상위 5와 2019 같은 달 대비 회복률), `spots`(관광객(외지인) 내비 검색 상위 10곳 · 1년 평균보다 그 달에 더 찾는 정도 %), `weather`(최근 10년 관측소 4곳 상순 · 중순 · 하순별 비 0.1mm 이상 · 강풍 순간 20m/s 이상 · 폭염 33℃ 이상 날 비율과 평균기온), `weather_best`(셋의 합이 가장 낮은 순 = 행사 날짜 후보) |
+| 사용 테이블 | `ijto_domestic_visitor_purpose_monthly` · `ijto_domestic_visitor_type_monthly` · `ijto_visitor_gender_age_monthly` · `ijto_visitor_origin_sigungu_monthly` · `ijto_foreign_visitor_country_monthly` · `datalab_popular_spot_monthly` · `weather_station_daily` (모두 읽기만, ORM) |
+| 층 구조 | `routers/briefing.py` → `repositories/briefing_repository.py` (`*_by_month`: 달 01~12로 묶어 합계, `weather_tendays`) → `services/briefing_extra.py` (`month_details`: 비중 · 차이 · 회복률 계산) |
+| 주의 | `models/weather.py` 의 `WeatherStationDaily` 는 #28(최글라라)에도 같은 이름으로 있음 → 병합할 때 열을 합침. 응답 약 0.1초 |
+| 테스트 | `backend/tests/test_briefing.py` (비중 차이 · 회복률 · 관광지 · 상중하순 · 모양 + 팀 DB API 1개) |
+
 ## 양식
 
 ### (기능 이름)

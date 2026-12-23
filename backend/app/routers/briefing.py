@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from app import tour_client
 from app.database import get_db
 from app.repositories import briefing_repository, visitor_repository, weather_repository
-from app.schemas.briefing import Briefing
+from app.schemas.briefing import Briefing, BriefingMonths
 from app.services import briefing_extra, briefing_service, forecast_service
 
 router = APIRouter(prefix="/api/briefing", tags=["기관 브리핑"])
@@ -51,3 +51,28 @@ def briefing(db: Db):
     same = [ym for t in targets for ym in briefing_extra.same_months(t, years)]   # 최근 3년 같은 달에 관광객이 많이 찾은 곳
     out["crowd"] = briefing_extra.crowd(tour_client.concentration(), briefing_repository.popular_spot_names(db, same), targets)
     return out
+
+
+@router.get(
+    "/months",
+    response_model=BriefingMonths,
+    summary="기관 브리핑 ② 선택한 달 살펴보기: 1~12월 누가 오나 · 뜨는 관광지 · 날씨 달력",
+    description=(
+        "브리핑 ①에서 달을 고르면 오른쪽에 보여 줄 달별 자세한 자료 (한 번에 12달). "
+        "`who`: 최근 3년 같은 달 내국인 목적 · 형태, 연령대, 거주 시도 비중과 1년 비중과의 차이(%p), 외국인 국적과 2019 같은 달 대비 회복률. "
+        "`spots`: 관광객(외지인) 내비 검색 상위 10곳과 1년 평균 대비 그 달에 더 찾는 정도. "
+        "`weather`: 최근 10년 상순 · 중순 · 하순별 비 · 강풍 · 폭염 날 비율과 평균기온, `weather_best` = 행사 날짜 후보."
+    ),
+)
+def briefing_months(db: Db):
+    years = briefing_service.recent_years(visitor_repository.list_monthly(db))
+    if not years:
+        raise HTTPException(status_code=503, detail="입도객 자료가 12달 다 있는 해가 없습니다.")
+    months = [f"{y}-{m:02d}" for y in years for m in range(1, 13)]
+    base19 = [f"2019-{m:02d}" for m in range(1, 13)]
+    wy = (years[-1] - 9, years[-1])   # 날씨 평년 = 최근 10년 (forecast_weather 와 같은 길이)
+    r = briefing_repository
+    return briefing_extra.month_details(
+        years, wy, r.purpose_by_month(db, months), r.travel_type_by_month(db, months), r.age_by_month(db, months),
+        r.origin_by_month(db, months), r.country_by_month(db, months), r.country_by_month(db, base19),
+        r.popular_by_month(db, months), r.weather_tendays(db, *wy))

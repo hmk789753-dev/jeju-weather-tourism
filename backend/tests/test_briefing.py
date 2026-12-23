@@ -216,3 +216,60 @@ def test_tour_client_pages_and_shape(monkeypatch):
     rows = tc.concentration()
     assert len(rows) == 2 * (tc.ROWS + 1)                   # 시마다 2쪽
     assert rows[0] == {"name": "용두암", "city": "제주시", "date": "2027-01-01", "rate": 88.5}
+
+
+# ── ② 선택한 달 살펴보기 (/api/briefing/months, 2026-12-23) — DB 없이 가짜 묶음 행으로 ──
+def test_shares_vs_year():
+    """1월 비중과 1년 비중 차이(%p): 1월에 교육여행이 몰리면 + 로 나옴."""
+    rows = [{"mm": "01", "purpose": "휴양", "v": 60}, {"mm": "01", "purpose": "교육", "v": 40},
+            {"mm": "07", "purpose": "휴양", "v": 90}, {"mm": "07", "purpose": "교육", "v": 10}]
+    got = bx._shares(rows, "purpose", 1)
+    assert got[0] == {"name": "휴양", "share_pct": 60.0, "vs_year_pp": -15.0}     # 1년 = 150/200 = 75%
+    assert got[1] == {"name": "교육", "share_pct": 40.0, "vs_year_pp": 15.0}
+
+
+def test_countries_recovery_skips_other():
+    rows = [{"mm": "01", "country": "중국", "v": 300}, {"mm": "01", "country": "기타", "v": 100}, {"mm": "01", "country": "일본", "v": 30}]
+    base = [{"mm": "01", "country": "중국", "v": 200}]
+    got = bx._countries(rows, base, 1, years=3)
+    assert [c["name"] for c in got] == ["중국", "일본"]                          # 기타는 순위에서 뺌 (비중 계산에는 넣음)
+    assert got[0]["share_pct"] == round(300 / 430 * 100, 1) and got[0]["vs_2019_pct"] == 50   # 해마다 100 ÷ 2019 200
+    assert got[1]["vs_2019_pct"] is None
+
+
+def test_spots_lift():
+    rows = [{"mm": "01", "spot_name": "동백숲", "category": "자연", "v": 50}, {"mm": "01", "spot_name": "시장", "category": "시장", "v": 50},
+            {"mm": "07", "spot_name": "시장", "category": "시장", "v": 100}]
+    got = bx._spots(rows, 1)
+    assert got[0]["name"] == "동백숲" and got[0]["vs_year_pct"] == 100            # 1월 50% ÷ 1년 25% = 2배 → +100%
+    assert got[1]["vs_year_pct"] == -33                                           # 1월 50% ÷ 1년 75% → −33%
+
+
+def test_weather_parts_and_best():
+    rows = [{"mm": "08", "part": 1, "days": 100, "rain_days": 30, "wind_days": 0, "heat_days": 30, "temp": 28.0},
+            {"mm": "08", "part": 3, "days": 110, "rain_days": 44, "wind_days": 11, "heat_days": 0, "temp": 27.0},
+            {"mm": "08", "part": 2, "days": 100, "rain_days": 40, "wind_days": 0, "heat_days": 10, "temp": 27.5}]
+    wx = bx._weather(rows, 8)
+    assert [p["part"][:2] for p in wx] == ["상순", "중순", "하순"]
+    assert wx[2] == {"part": bx.PARTS[3], "days": 110, "rain_pct": 40, "wind_pct": 10, "heat_pct": 0, "temp_c": 27.0}
+    assert bx.best_part(wx) == bx.PARTS[2] and bx.best_part([]) is None          # 50 < 60 · 50 — 같으면 앞의 것
+
+
+def test_month_details_shape():
+    out = bx.month_details([2023, 2024, 2025], (2016, 2025),
+                           [{"mm": "01", "purpose": "휴양", "v": 1}], [], [{"mm": "01", "age_group": 70, "v": 1}, {"mm": "01", "age_group": 20, "v": 1}],
+                           [{"mm": "01", "origin_sido": "서울특별시", "v": 1}], [], [], [], [])
+    assert len(out["months"]) == 12 and out["years"] == "2023–2025" and out["weather_years"] == "2016–2025"
+    w = out["months"][0]["who"]
+    assert [a["name"] for a in w["ages"]] == ["20대", "70대+"] and w["origins"][0]["name"] == "서울"
+    assert out["months"][5]["weather"] == [] and out["months"][5]["weather_best"] is None
+
+
+def test_api_briefing_months(team_db):
+    from app.main import app
+    from app.schemas.briefing import BriefingMonths
+    r = TestClient(app).get("/api/briefing/months")
+    assert r.status_code == 200
+    d = BriefingMonths.model_validate(r.json())
+    assert [m.month for m in d.months] == list(range(1, 13))
+    assert all(len(m.weather) == 3 for m in d.months)

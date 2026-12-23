@@ -179,3 +179,111 @@ def crowd(rows: Sequence[dict] | None, popular: Sequence[str], target_months: Se
                        "top": [{"name": s["name"], "avg_rate": round(avg(s), 1)} for s in top]})
     return {"start": dates[0], "end": dates[-1], "dates": dates, "matched": len(spots), "spots": spots[:TOP_SPOTS], "months": months,
             "note": "한국관광공사 관광지 집중률 예측 (관광지마다 가장 붐빌 때 = 100) · 관광객 검색이 많은 인기관광지만"}
+
+
+# ── ② 선택한 달 살펴보기 (/api/briefing/months, 2026-12-23) ──
+# 관광공사 업무에 맞춘 세 가지: 누가 오나(홍보 대상) · 뜨는 관광지(홍보 소재) · 날씨 달력(행사 날짜 · 기상 대응)
+# 모두 '최근 3년 같은 달' 합계를 그 3년 전체(12달)와 비교 → 그 달에 특히 많은 것이 보이게. 날씨만 최근 10년.
+SIDO_SHORT = {"서울특별시": "서울", "부산광역시": "부산", "대구광역시": "대구", "인천광역시": "인천", "광주광역시": "광주",
+              "대전광역시": "대전", "울산광역시": "울산", "세종특별자치시": "세종", "경기도": "경기", "강원도": "강원",
+              "강원특별자치도": "강원", "충청북도": "충북", "충청남도": "충남", "전라북도": "전북", "전북특별자치도": "전북",
+              "전라남도": "전남", "경상북도": "경북", "경상남도": "경남", "제주특별자치도": "제주"}
+PARTS = {1: "상순 (1~10일)", 2: "중순 (11~20일)", 3: "하순 (21일~)"}
+SPOTS_PER_MONTH = 10
+
+
+def _mm(r: dict) -> int:
+    return int(r["mm"])
+
+
+def _shares(rows: Sequence[dict], key: str, month: int, limit: int | None = None) -> list[dict]:
+    """그 달 비중(%)과 1년(12달 합) 비중과의 차이(%p). 그 달 많은 순."""
+    year: dict = {}
+    mon: dict = {}
+    for r in rows:
+        year[r[key]] = year.get(r[key], 0) + (r["v"] or 0)
+        if _mm(r) == month:
+            mon[r[key]] = mon.get(r[key], 0) + (r["v"] or 0)
+    ty, tm = sum(year.values()) or 1, sum(mon.values()) or 1
+    out = [{"name": k, "share_pct": round(v / tm * 100, 1), "vs_year_pp": round(v / tm * 100 - year[k] / ty * 100, 1)}
+           for k, v in sorted(mon.items(), key=lambda x: -x[1])]
+    return out[:limit] if limit else out
+
+
+def _countries(rows: Sequence[dict], base: Sequence[dict], month: int, years: int, limit: int = 5) -> list[dict]:
+    """그 달 국적 상위 + 코로나 전(2019 같은 달) 대비 회복률 % (최근 해 평균 ÷ 2019)."""
+    mon: dict = {}
+    for r in rows:
+        if _mm(r) == month:
+            mon[r["country"]] = mon.get(r["country"], 0) + (r["v"] or 0)
+    b19 = {}
+    for r in base:
+        if _mm(r) == month:
+            b19[r["country"]] = b19.get(r["country"], 0) + (r["v"] or 0)
+    tm = sum(mon.values()) or 1
+    named = [(k, v) for k, v in sorted(mon.items(), key=lambda x: -x[1]) if k != "기타"]
+    return [{"name": k, "share_pct": round(v / tm * 100, 1),
+             "vs_2019_pct": round(v / years / b19[k] * 100) if b19.get(k) else None} for k, v in named[:limit]]
+
+
+def _spots(rows: Sequence[dict], month: int, limit: int = SPOTS_PER_MONTH) -> list[dict]:
+    """그 달 관광객 검색 상위 + 1년 평균보다 그 달에 얼마나 더 찾나(%). 예: +40 = 그 달 비중이 1년 비중의 1.4배."""
+    year: dict = {}
+    mon: dict = {}
+    cat: dict = {}
+    for r in rows:
+        n = r["spot_name"]
+        year[n] = year.get(n, 0) + (r["v"] or 0)
+        cat.setdefault(n, r.get("category"))
+        if _mm(r) == month:
+            mon[n] = mon.get(n, 0) + (r["v"] or 0)
+    ty, tm = sum(year.values()) or 1, sum(mon.values()) or 1
+    out = []
+    for n, v in sorted(mon.items(), key=lambda x: -x[1])[:limit]:
+        lift = (v / tm) / (year[n] / ty) if year[n] else None
+        out.append({"name": n, "category": cat.get(n), "share_pct": round(v / tm * 100, 1),
+                    "vs_year_pct": round((lift - 1) * 100) if lift else None})
+    return out
+
+
+def _weather(rows: Sequence[dict], month: int) -> list[dict]:
+    """상순 · 중순 · 하순별 비 온 날 · 강풍 날 · 폭염 날 비율(%)과 평균기온."""
+    out = []
+    for r in sorted((r for r in rows if _mm(r) == month), key=lambda r: r["part"]):
+        n = r["days"] or 1
+        out.append({"part": PARTS[r["part"]], "days": r["days"], "rain_pct": round(r["rain_days"] / n * 100),
+                    "wind_pct": round(r["wind_days"] / n * 100), "heat_pct": round(r["heat_days"] / n * 100),
+                    "temp_c": round(r["temp"], 1) if r["temp"] is not None else None})
+    return out
+
+
+def best_part(parts: Sequence[dict]) -> str | None:
+    """행사하기 가장 나은 순: 비 + 강풍 + 폭염 비율 합이 가장 낮은 때."""
+    if not parts:
+        return None
+    return min(parts, key=lambda p: p["rain_pct"] + p["wind_pct"] + p["heat_pct"])["part"]
+
+
+def month_details(years: Sequence[int], weather_years: tuple[int, int], purposes: Sequence[dict], types: Sequence[dict],
+                  ages: Sequence[dict], origins: Sequence[dict], countries: Sequence[dict], countries_2019: Sequence[dict],
+                  spots: Sequence[dict], weather: Sequence[dict]) -> dict:
+    """1~12월 각각: 누가 오나 · 뜨는 관광지 · 날씨 달력. 인자는 briefing_repository 의 *_by_month 결과."""
+    origin_short = [{**r, "origin_sido": SIDO_SHORT.get(r["origin_sido"], r["origin_sido"])} for r in origins]
+    age_named = [{**r, "age_group": f"{r['age_group']}대" + ("+" if r["age_group"] >= 70 else "")} for r in ages]
+    months = []
+    for m in range(1, 13):
+        wx = _weather(weather, m)
+        months.append({
+            "month": m,
+            "who": {"purposes": _shares(purposes, "purpose", m, 5),
+                    "types": _shares(types, "travel_type", m),
+                    "ages": sorted(_shares(age_named, "age_group", m), key=lambda a: int(re.match(r"\d+", a["name"]).group())),
+                    "origins": _shares(origin_short, "origin_sido", m, 5),
+                    "countries": _countries(countries, countries_2019, m, len(years) or 1)},
+            "spots": _spots(spots, m),
+            "weather": wx, "weather_best": best_part(wx),
+        })
+    return {"years": f"{years[0]}–{years[-1]}" if years else None, "weather_years": f"{weather_years[0]}–{weather_years[1]}",
+            "months": months,
+            "note": "최근 3년 같은 달 합계를 그 3년 전체와 비교 (%p = 그 달 비중 − 1년 비중). 회복률 = 최근 해 평균 ÷ 2019 같은 달. "
+                    "관광지는 관광객(외지인) 내비 검색 수. 날씨는 최근 10년 관측소 4곳: 비 0.1mm 이상 · 강풍 순간풍속 20m/s 이상 · 폭염 최고 33℃ 이상."}

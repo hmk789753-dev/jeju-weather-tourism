@@ -167,3 +167,55 @@ class Briefing(BaseModel):
     night: Night | None = Field(None, description="⑥ 야간 관광")
     crowd: Crowd | None = Field(None, description="몰릴 곳: 관광지 집중률 예측 (앞으로 30일, API 실패 시 null)")
     note: str
+
+
+# ── /api/briefing/months: 선택한 달 살펴보기 (2026-12-23) ──
+class Share(BaseModel):
+    name: str
+    share_pct: float = Field(description="그 달 비중 (%)")
+    vs_year_pp: float = Field(description="그 달 비중 − 1년 비중 (%p). + 면 그 달에 특히 많음")
+
+
+class CountryRecovery(BaseModel):
+    name: str
+    share_pct: float
+    vs_2019_pct: int | None = Field(description="코로나 전 대비 회복률 % (최근 해 평균 ÷ 2019 같은 달)")
+
+
+class Who(BaseModel):
+    purposes: list[Share] = Field(description="내국인 방문 목적 상위 5")
+    types: list[Share] = Field(description="내국인 방문 형태 (개별여행 · 패키지 · 부분패키지)")
+    ages: list[Share] = Field(description="연령대 (10대 → 70대+)")
+    origins: list[Share] = Field(description="거주 시도 상위 5 (통신 기반 방문 건수)")
+    countries: list[CountryRecovery] = Field(description="외국인 국적 상위 5 ('기타' 제외)")
+
+
+class MonthSpot(BaseModel):
+    name: str
+    category: str | None
+    share_pct: float = Field(description="그 달 관광객 검색 중 비중 (%)")
+    vs_year_pct: int | None = Field(description="1년 평균 대비 그 달에 더 찾는 정도 (%)")
+
+
+class TenDays(BaseModel):
+    part: str = Field(description="상순 (1~10일) · 중순 (11~20일) · 하순 (21일~)")
+    days: int = Field(description="센 날 수 (10년 × 관측소 4곳)")
+    rain_pct: int = Field(description="비 0.1mm 이상 온 날 비율 (%)")
+    wind_pct: int = Field(description="순간풍속 20m/s 이상 (강풍주의보 기준) 날 비율 (%)")
+    heat_pct: int = Field(description="최고 33℃ 이상 날 비율 (%)")
+    temp_c: float | None
+
+
+class MonthDetail(BaseModel):
+    month: int
+    who: Who
+    spots: list[MonthSpot] = Field(description="관광객 검색 상위 10곳")
+    weather: list[TenDays]
+    weather_best: str | None = Field(description="비 + 강풍 + 폭염 비율이 가장 낮은 순 (행사 날짜 후보)")
+
+
+class BriefingMonths(BaseModel):
+    years: str | None = Field(description="누가 오나 · 관광지 기준 해 (최근 3년)")
+    weather_years: str = Field(description="날씨 기준 해 (최근 10년)")
+    months: list[MonthDetail]
+    note: str

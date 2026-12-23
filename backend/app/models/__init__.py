@@ -12,11 +12,11 @@ from app.models.visitor_segment import (
     VisitorGenderAgeMonthly,
     VisitorOriginSigunguMonthly,
 )
-from app.models.weather import WeatherStationMonthly
+from app.models.weather import WeatherStationDaily, WeatherStationMonthly
 
 __all__ = [
     "CardRegionIndustrySales", "DatalabPopularSpotMonthly", "DimMonth", "DomesticVisitorPurposeMonthly", "DomesticVisitorTypeMonthly",
     "ForeignVisitorCountryMonthly", "MarineRegionCoastalType", "RegionWeatherStation", "VisitorGenderAgeMonthly",
-    "VisitorIslandMonthly", "VisitorOriginSigunguMonthly", "WeatherStationMonthly",
+    "VisitorIslandMonthly", "VisitorOriginSigunguMonthly", "WeatherStationDaily", "WeatherStationMonthly",
     "NightPoiRank", "NightSpendingRatioMonthly", "NightVisitorMonthly", "NightVisitorRegion", "VisitorIslandDaily",
 ]
