@@ -200,7 +200,7 @@ body[data-page="briefing"] .tiles.long{grid-template-rows:calc(124*var(--u)) cal
 .bf-tags{display:flex;flex-wrap:wrap;gap:calc(6*var(--u))}
 .bf-rule b{font-weight:700;opacity:1}
 @media (max-width:860px){
-  .bf-wx{grid-template-columns:1fr}
+  .bf-wx{grid-template-columns:1fr;max-height:none}   /* 휴대폰: 상 · 중 · 하순 카드를 세로로 쌓으므로 높이 제한을 풂 (12-23 리뷰) */
   .bf-sh .r{grid-template-columns:calc(86*var(--u)) 1fr calc(44*var(--u)) calc(56*var(--u))}
   .bf-spot .r{grid-template-columns:calc(130*var(--u)) 1fr calc(44*var(--u)) calc(56*var(--u))}
   .bf-tab{font-size:calc(12*var(--u))}

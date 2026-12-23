@@ -232,8 +232,8 @@
       shareRows(w.purposes, Math.max.apply(null, w.purposes.map(function (r) { return r.share_pct; })) || 1) +
       '<div class="bf-sub">연령대 <small>막대 = 비중 · 숫자 = 1년 평균과 차이(%p)</small></div><div class="bf-age">' + ageCols + '</div>' +
       '<div class="bf-kvl"><small>어디서 오나 (거주 시도)</small><span>' + w.origins.map(function (o) { return esc(o.name) + ' <em>' + Math.round(o.share_pct) + '%</em>'; }).join(' · ') + '</span></div>' +
-      '<div class="bf-kvl"><small>외국인 국적 비중 (회복 = 코로나 전 2019 같은 달 대비)</small><span>' + w.countries.map(function (c) {
-        return esc(c.name) + ' <em>' + Math.round(c.share_pct) + '%' + (c.vs_2019_pct == null ? '' : ' (회복 ' + c.vs_2019_pct + '%)') + '</em>';
+      '<div class="bf-kvl"><small>외국인 국적 비중 (최근 3년 같은 달)</small><span>' + w.countries.map(function (c) {
+        return esc(c.name) + ' <em>' + Math.round(c.share_pct) + '%</em>';
       }).join(' · ') + '</span></div>' +
       '<p class="bf-rule bf-so">' + so + ' <span>최근 ' + esc(all.years) + ' 같은 달. 거주지는 통신 기반 방문 건수.</span></p>';
   }
@@ -308,7 +308,7 @@
     }).join('');
     var langs = f.languages.slice(0, 5).map(function (l, i) { return { n: l.language, v: l.share_pct, label: f1(l.share_pct), on: i === 0 }; });
     return { col: 4, row: '5', cls: 'bf-more', html: function () {
-      return P.head('④ 외국인 시장 · 홍보 언어', '같은 달 최근 3년 국적 비중') + rows +
+      return P.head(no.foreign + ' 외국인 시장 · 홍보 언어', '같은 달 최근 3년 국적 비중') + rows +
         '<div class="bf-sub">홍보 · 안내 언어 (다음 3개월 외국인 중 %)</div>' + P.hbars(langs, Math.max.apply(null, langs.map(function (l) { return l.v; })), '%') +
         '<p class="bf-rule">해외 홍보 · VisitJeju 외국어 콘텐츠 · 관광안내소 외국어 안내를 이 비중에 맞추세요. 국적 \'기타\'는 영어로 셈.</p>';
     } };
@@ -326,7 +326,7 @@
       return '<div class="bf-line"><b>' + M(m.year_month) + '</b><span>가장 붐빔 <strong>' + m.busiest + '</strong> ' + sgn(m.busiest_pct) + '% · 가장 한산 <strong>' + m.quietest + '</strong> ' + sgn(m.quietest_pct) + '%</span></div>';
     }).join('');
     return { col: 4, row: '5', cls: 'bf-more', html: function () {
-      return P.head('⑥ 요일별 붐빔 · 평일 상품', '같은 달 최근 3년 ' + w.days + '일 · 하루 평균 대비') +
+      return P.head(no.week + ' 요일별 붐빔 · 평일 상품', '같은 달 최근 3년 ' + w.days + '일 · 하루 평균 대비') +
         '<div class="bf-week">' + cols + '</div>' + lines +
         '<p class="bf-rule">금 · 토 · 일이 월 ~ 목보다 <b>' + (w.weekend_gap_pct == null ? '--' : sgn(w.weekend_gap_pct)) + '%p</b> 붐빔 → 한산한 평일에 맞춘 평일 상품 · 할인을 홍보하고, 주말은 덜 붐비는 곳을 함께 안내하세요. (입도객 = 그날 제주에 들어온 사람)</p>';
     } };
@@ -345,7 +345,7 @@
     var indoor = b.months.filter(function (m) { return m.festival && m.festival.kind === 'indoor'; }).map(function (m) { return M(m.year_month); });
     var places = n.places.map(function (p) { return '<span class="bf-tag">' + use('pin') + esc(p.name) + '</span>'; }).join('');
     return { col: 4, row: '5', cls: 'bf-more', html: function () {
-      return P.head('⑤ 야간 관광 상품', '동네 · 장소 기간 ' + esc(n.regions_period || '')) + lines + reg +
+      return P.head(no.night + ' 야간 관광 상품', '동네 · 장소 기간 ' + esc(n.regions_period || '')) + lines + reg +
         '<div class="bf-sub">' + (indoor.length ? indoor.join(' · ') + ' 실내 · 야간 행사 후보 장소' : '야간 인기 장소 (숙박 제외)') + '</div>' +
         '<div class="bf-tags">' + places + '</div>' +
         '<p class="bf-rule">야간 상품 · 행사 소재로 쓰세요. 관광객 소비의 약 ' + (n.spending_ratio_year_pct == null ? '--' : Math.round(n.spending_ratio_year_pct)) + '%가 밤에 일어납니다. 동네 % = 그 동네 방문 중 야간 비율.</p>';
@@ -371,12 +371,14 @@
         '<span class="k"><strong>' + p.busy_days + '일</strong> 붐빔 · 최고 ' + +p.peak_date.slice(5, 7) + '/' + +p.peak_date.slice(8) + '</span></div>';
     }).join('');
     return { col: 12, row: '4', cls: 'bf-crowd', html: function () {
-      return P.head('③ 30일 붐빌 곳 · 분산 안내', '관광공사 예측 ' + esc(c.start.slice(5).replace('-', '.')) + ' ~ ' + esc(c.end.slice(5).replace('-', '.')) + ' · 인기관광지 ' + c.matched + '곳 중') +
+      return P.head(no.crowd + ' 30일 붐빌 곳 · 분산 안내', '관광공사 예측 ' + esc(c.start.slice(5).replace('-', '.')) + ' ~ ' + esc(c.end.slice(5).replace('-', '.')) + ' · 인기관광지 ' + c.matched + '곳 중') +
         '<div class="bf-heat"><div class="r h"><b></b><div class="c">' + head + '</div><span class="k"></span></div>' + rows + '</div>' +
         '<div class="bf-hl"><span>40 이하</span><i></i><span>100 = 그 관광지가 가장 붐빌 때</span><em><i class="hi"></i>80 이상 = 붐비는 날</em></div>' +
         '<p class="bf-rule">붐비는 날이 많은 곳은 VisitJeju · 관광안내소에서 혼잡한 날짜를 미리 알리고, 근처 한산한 관광지를 함께 추천해 나누세요. 집중률은 관광지마다 자기 최고 붐빔 대비 값이라 관광지끼리 방문객 수를 비교하는 숫자는 아닙니다. 출처: 한국관광공사 관광지 집중률 방문자 추이 예측.</p>';
     } };
   }
+
+  var NUM = ['①', '②', '③', '④', '⑤', '⑥'], no = {};   // ③ 부터는 실제로 보이는 칸 순서대로 (관광공사 API 가 실패하면 ③ 칸이 빠짐)
 
   function offline() {
     return [{ col: 12, row: '1 / 4', html: function () {
@@ -393,11 +395,12 @@
       if (meta) setHTML(meta, '오늘 ' + esc(b.today.replace(/-/g, '.')) + ' 기준 다음 3개월<br>자료 ' + esc(YM(b.base_month)) + '까지 · 평소 = ' + esc(b.usual_years) + ' 하루 평균');
       if (ui.m == null) ui.m = +b.months[0].year_month.slice(5);   // 처음엔 다음 달
       last.b = b; last.s = s;
-      var t = kpis(b).concat([opsTile(b), sideTile(b, s)]);
-      if (b.crowd && b.crowd.spots.length) t.push(crowdTile(b));
-      if (b.foreign) t.push(foreignTile(b));
-      if (b.night) t.push(nightTile(b));
-      if (b.weekdays) t.push(weekTile(b));
+      var t = kpis(b).concat([opsTile(b), sideTile(b, s)]), k = 2;
+      var add = function (key, ok, make) { if (ok) { no[key] = NUM[k++]; t.push(make(b)); } };   // 빠진 칸이 있어도 번호가 건너뛰지 않게
+      add('crowd', b.crowd && b.crowd.spots.length, crowdTile);
+      add('foreign', b.foreign, foreignTile);
+      add('night', b.night, nightTile);
+      add('week', b.weekdays, weekTile);
       return t;
     }
   });

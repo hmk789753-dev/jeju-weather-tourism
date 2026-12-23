@@ -210,20 +210,15 @@ def _shares(rows: Sequence[dict], key: str, month: int, limit: int | None = None
     return out[:limit] if limit else out
 
 
-def _countries(rows: Sequence[dict], base: Sequence[dict], month: int, years: int, limit: int = 5) -> list[dict]:
-    """그 달 국적 상위 + 코로나 전(2019 같은 달) 대비 회복률 % (최근 해 평균 ÷ 2019)."""
+def _countries(rows: Sequence[dict], month: int, limit: int = 5) -> list[dict]:
+    """그 달 외국인 국적 상위 (비중 %). 2019 비교는 하지 않음 (팀 규칙: 자료 2020-01 부터, 12-23 리뷰)."""
     mon: dict = {}
     for r in rows:
         if _mm(r) == month:
             mon[r["country"]] = mon.get(r["country"], 0) + (r["v"] or 0)
-    b19 = {}
-    for r in base:
-        if _mm(r) == month:
-            b19[r["country"]] = b19.get(r["country"], 0) + (r["v"] or 0)
     tm = sum(mon.values()) or 1
     named = [(k, v) for k, v in sorted(mon.items(), key=lambda x: -x[1]) if k != "기타"]
-    return [{"name": k, "share_pct": round(v / tm * 100, 1),
-             "vs_2019_pct": round(v / years / b19[k] * 100) if b19.get(k) else None} for k, v in named[:limit]]
+    return [{"name": k, "share_pct": round(v / tm * 100, 1)} for k, v in named[:limit]]
 
 
 def _spots(rows: Sequence[dict], month: int, limit: int = SPOTS_PER_MONTH) -> list[dict]:
@@ -265,7 +260,7 @@ def best_part(parts: Sequence[dict]) -> str | None:
 
 
 def month_details(years: Sequence[int], weather_years: tuple[int, int], purposes: Sequence[dict], types: Sequence[dict],
-                  ages: Sequence[dict], origins: Sequence[dict], countries: Sequence[dict], countries_2019: Sequence[dict],
+                  ages: Sequence[dict], origins: Sequence[dict], countries: Sequence[dict],
                   spots: Sequence[dict], weather: Sequence[dict]) -> dict:
     """1~12월 각각: 누가 오나 · 뜨는 관광지 · 날씨 달력. 인자는 briefing_repository 의 *_by_month 결과."""
     origin_short = [{**r, "origin_sido": SIDO_SHORT.get(r["origin_sido"], r["origin_sido"])} for r in origins]
@@ -279,11 +274,11 @@ def month_details(years: Sequence[int], weather_years: tuple[int, int], purposes
                     "types": _shares(types, "travel_type", m),
                     "ages": sorted(_shares(age_named, "age_group", m), key=lambda a: int(re.match(r"\d+", a["name"]).group())),
                     "origins": _shares(origin_short, "origin_sido", m, 5),
-                    "countries": _countries(countries, countries_2019, m, len(years) or 1)},
+                    "countries": _countries(countries, m)},
             "spots": _spots(spots, m),
             "weather": wx, "weather_best": best_part(wx),
         })
     return {"years": f"{years[0]}–{years[-1]}" if years else None, "weather_years": f"{weather_years[0]}–{weather_years[1]}",
             "months": months,
-            "note": "최근 3년 같은 달 합계를 그 3년 전체와 비교 (%p = 그 달 비중 − 1년 비중). 회복률 = 최근 해 평균 ÷ 2019 같은 달. "
+            "note": "최근 3년 같은 달 합계를 그 3년 전체와 비교 (%p = 그 달 비중 − 1년 비중). "
                     "관광지는 관광객(외지인) 내비 검색 수. 날씨는 최근 10년 관측소 4곳: 비 0.1mm 이상 · 강풍 순간풍속 20m/s 이상 · 폭염 최고 33℃ 이상."}

@@ -228,13 +228,11 @@ def test_shares_vs_year():
     assert got[1] == {"name": "교육", "share_pct": 40.0, "vs_year_pp": 15.0}
 
 
-def test_countries_recovery_skips_other():
+def test_countries_skips_other_no_2019():
     rows = [{"mm": "01", "country": "중국", "v": 300}, {"mm": "01", "country": "기타", "v": 100}, {"mm": "01", "country": "일본", "v": 30}]
-    base = [{"mm": "01", "country": "중국", "v": 200}]
-    got = bx._countries(rows, base, 1, years=3)
+    got = bx._countries(rows, 1)
     assert [c["name"] for c in got] == ["중국", "일본"]                          # 기타는 순위에서 뺌 (비중 계산에는 넣음)
-    assert got[0]["share_pct"] == round(300 / 430 * 100, 1) and got[0]["vs_2019_pct"] == 50   # 해마다 100 ÷ 2019 200
-    assert got[1]["vs_2019_pct"] is None
+    assert got[0] == {"name": "중국", "share_pct": round(300 / 430 * 100, 1)}   # 2019 비교 없음 (팀 규칙)
 
 
 def test_spots_lift():
@@ -258,7 +256,7 @@ def test_weather_parts_and_best():
 def test_month_details_shape():
     out = bx.month_details([2023, 2024, 2025], (2016, 2025),
                            [{"mm": "01", "purpose": "휴양", "v": 1}], [], [{"mm": "01", "age_group": 70, "v": 1}, {"mm": "01", "age_group": 20, "v": 1}],
-                           [{"mm": "01", "origin_sido": "서울특별시", "v": 1}], [], [], [], [])
+                           [{"mm": "01", "origin_sido": "서울특별시", "v": 1}], [], [], [])
     assert len(out["months"]) == 12 and out["years"] == "2023–2025" and out["weather_years"] == "2016–2025"
     w = out["months"][0]["who"]
     assert [a["name"] for a in w["ages"]] == ["20대", "70대+"] and w["origins"][0]["name"] == "서울"
