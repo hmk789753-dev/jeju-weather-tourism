@@ -5,6 +5,9 @@ body[data-page="briefing"] .veil{opacity:1;
     linear-gradient(rgba(5,20,38,.38),rgba(5,20,38,.38)),
     linear-gradient(100deg,rgba(5,20,38,.45) 0%,rgba(5,20,38,.22) 50%,rgba(5,20,38,.12) 100%),
     linear-gradient(0deg,rgba(5,20,38,.5) 0%,rgba(5,20,38,.2) 35%,transparent 60%)}
+/* 계절 버튼: 브리핑에서는 못 누름 (briefing.html disabled) — 흐리게 */
+body[data-page="briefing"] .seg{cursor:not-allowed}   /* opacity 는 첫 등장 애니메이션(popIn)이 덮어써서 버튼에 줌 */
+body[data-page="briefing"] .seg button:disabled{pointer-events:none;opacity:.42}
 /* 큰 유리판도 흰빛 대신 어두운 남색 유리 — 밝은 배경이 비쳐도 흰 글자와 대비 유지 */
 body[data-page="briefing"] .card{background:linear-gradient(180deg,rgba(8,24,44,.34) 0%,rgba(8,24,44,.42) 100%);border:1px solid rgba(255,255,255,.16)}
 /* 기관 브리핑 (briefing.html · pages/briefing.js) — 2026-12-23 홍미경. 크기는 모두 calc(N*var(--u)) */

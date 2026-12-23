@@ -34,11 +34,12 @@
         </div>
       </a>
       <div class="tools">
-        <div class="seg" role="group" aria-label="계절 선택">
-          <button type="button" data-season="spring" aria-pressed="false"><svg class="ic"><use href="#i-spring"/></svg>봄</button>
-          <button type="button" data-season="summer" aria-pressed="false"><svg class="ic"><use href="#i-sun"/></svg>여름</button>
-          <button type="button" data-season="autumn" aria-pressed="false"><svg class="ic"><use href="#i-leaf"/></svg>가을</button>
-          <button type="button" data-season="winter" aria-pressed="false"><svg class="ic"><use href="#i-snow"/></svg>겨울</button>
+        <!-- 기관 브리핑은 다음 3개월 기준이라 계절을 고르지 않음: 버튼을 막아 둠 (배경은 들어온 페이지의 계절 그대로, 12-23) -->
+        <div class="seg" role="group" aria-label="계절 선택 (기관 브리핑에서는 쓰지 않음)" title="기관 브리핑은 다음 3개월 기준이라 계절을 고르지 않아요">
+          <button type="button" data-season="spring" aria-pressed="false" disabled><svg class="ic"><use href="#i-spring"/></svg>봄</button>
+          <button type="button" data-season="summer" aria-pressed="false" disabled><svg class="ic"><use href="#i-sun"/></svg>여름</button>
+          <button type="button" data-season="autumn" aria-pressed="false" disabled><svg class="ic"><use href="#i-leaf"/></svg>가을</button>
+          <button type="button" data-season="winter" aria-pressed="false" disabled><svg class="ic"><use href="#i-snow"/></svg>겨울</button>
         </div>
         <!-- 분석 기간 달력: assets/js/period.js -->
         <div class="period" id="period"></div>
