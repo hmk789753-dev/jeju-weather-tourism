@@ -18,7 +18,7 @@ def test_sql_router_hides_server_address(monkeypatch):
     def down():
         raise psycopg.OperationalError(SECRET)
     monkeypatch.setattr(db, "connect", down)
-    r = TestClient(app).get("/api/season/when")
+    r = TestClient(app).get("/api/analysis/visitors/monthly")
     assert r.status_code == 503 and r.json() == {"detail": DB_UNAVAILABLE}
 
 
@@ -28,29 +28,10 @@ def test_ai_health_hides_server_address(monkeypatch):
     assert set(r.json()) == {"reachable", "token_set"}
 
 
-@pytest.mark.parametrize("tab", ["when", "where"])
-def test_ai_insight_returns_db_before_asking_ai(monkeypatch, team_db, tab):
-    # AI를 부르는 순간에는 DB 연결이 이미 닫혀 있어야 함
-    opened, seen = [], []
-    real = db.connect
-
-    def connect():
-        opened.append(real())
-        return opened[-1]
-
-    def fake_ai(prompt):
-        seen.append(all(c.closed for c in opened))
-        return '{"summary": "요약 987.6% 늘었어요", "actions": []}'
-    monkeypatch.setattr(db, "connect", connect)
-    monkeypatch.setattr(ai_client, "generate", fake_ai)
-    r = TestClient(app).get("/api/season/insight", params={"tab": tab, "season": "겨울"})
-    assert r.status_code == 200 and opened and seen == [True]
-    assert r.json()["result"]["unverified"] == ["987.6%"]   # 근거에 없는 숫자는 표시
-
-
-@pytest.mark.parametrize("tab", ["who", "what"])
-def test_season_insight_returns_session_before_asking_ai(monkeypatch, team_db, tab):
-    # 누게 오맨·뭐에 쓰젠: AI를 부르는 순간 ORM 연결이 모두 돌아와 있어야 함
+@pytest.mark.parametrize("path, tab", [("/api/season/insight", "when"), ("/api/season/insight", "where"),
+                                       ("/api/insights/season", "who"), ("/api/insights/season", "what")])
+def test_ai_insight_returns_db_before_asking_ai(monkeypatch, team_db, path, tab):
+    # 메뉴 4개 모두: AI를 부르는 순간 ORM 연결이 모두 돌아와 있어야 함
     from app.database import engine
     seen = []
 
@@ -58,7 +39,7 @@ def test_season_insight_returns_session_before_asking_ai(monkeypatch, team_db, t
         seen.append(engine.pool.checkedout())
         return '{"summary": "요약 987.6% 늘었어요", "actions": []}'
     monkeypatch.setattr(ai_client, "generate", fake_ai)
-    r = TestClient(app).get("/api/insights/season", params={"tab": tab, "season": "겨울"})
+    r = TestClient(app).get(path, params={"tab": tab, "season": "겨울"})
     assert r.status_code == 200 and seen == [0]
     assert r.json()["result"]["unverified"] == ["987.6%"]
 

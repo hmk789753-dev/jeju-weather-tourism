@@ -12,10 +12,10 @@
    ───────────────────────────────────────────────────────────── */
 window.JejuDom = (function () {
   var set2 = function (s) { var o = Object.create(null); s.split(/\s+/).forEach(function (k) { if (k) o[k] = true; }); return o; };
-  var TAG = set2('a article b br button code dd details div dl dt em form h1 h2 h3 h4 h5 i input label li ol p pre section small span strong ' +
+  var TAG = set2('a article b br button code dd details div dl dt em form h1 h2 h3 h4 h5 i input label li ol option p pre section select small span strong ' +
     'summary table tbody td th thead tr u ul ' +
     'svg circle clippath defs ellipse g line lineargradient mask path pattern polygon polyline radialgradient rect stop symbol text title tspan use');
-  var ATTR = set2('class id style title role type name value placeholder maxlength autocomplete disabled hidden open tabindex href target rel scope colspan rowspan ' +
+  var ATTR = set2('class id style title role type name value placeholder maxlength autocomplete disabled selected hidden open tabindex href target rel scope colspan rowspan ' +
     'viewbox preserveaspectratio width height x y x1 x2 y1 y2 cx cy r rx ry dx dy d points transform offset ' +
     'fill fill-opacity fill-rule stroke stroke-width stroke-opacity stroke-dasharray stroke-dashoffset stroke-linecap stroke-linejoin opacity ' +
     'stop-color stop-opacity text-anchor dominant-baseline font-size font-weight letter-spacing pointer-events paint-order vector-effect pathlength ' +

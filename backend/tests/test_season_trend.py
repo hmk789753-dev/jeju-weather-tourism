@@ -59,6 +59,8 @@ def test_where_top_and_lift():
     assert set(d["top"]) == {"여름"} and len(d["top"]["여름"]) == 10
     counts = [x["n"] for x in d["top"]["여름"]]
     assert counts == sorted(counts, reverse=True)
+    for x in d["lift"]["여름"]:   # 팝업 근거: 배수 = 그 계절 비중 ÷ 1년 비중 · 항구는 관광지 순위에 없음
+        assert abs(x["share"] / x["base"] - x["lift"]) < 0.15 and x["by"]["여름"] == x["share"] and not x["name"].endswith("항")
     lifts = [x["lift"] for x in d["lift"]["여름"]]
     assert lifts == sorted(lifts, reverse=True) and lifts[0] > 1
     assert len(d["spot_xy"]) >= 180
@@ -331,4 +333,75 @@ def test_monthly_visitors_with_weather_and_corr():
     d = get("/api/season/insight", tab="when", season="여름", start="2022-01", end="2025-12", preview="true")
     fx = " ".join(d["facts"])
     assert "하루" not in fx and "월평균" in fx
-    assert any(f.startswith("날씨 대응 · 달마다 입도객 × 날씨 상관 r") for f in d["facts"])
+    assert any(f.startswith("날씨 대응 · 여름 달만으로 낸 입도객 × 날씨 상관 r") for f in d["facts"])
+
+
+def test_region_rank_and_spot_rank_all():
+    # 2026-12-22: 지역 창 — 읍면동 관심 순위 · 관광지 제주 전체 순위
+    d = get("/api/season/region", region_name="조천읍", season="여름", start="2022-01", end="2025-12")
+    assert d["search_rank"] and 1 <= d["search_rank"] <= d["region_count"]
+    assert all(s["rank_all"] >= 1 for s in d["spots"]) and d["spots"][0]["rank_all"] <= d["spots"][-1]["rank_all"]
+    assert get("/api/season/region", region_name="일도1동", season="여름", start="2022-01", end="2025-12")["search_rank"] is None
+
+
+def test_region_has_data_for_every_dong():
+    # 2026-12-22: 검색 Top 30 관광지가 없는 동네도 내비 도착 순위·관광지(동선 중심 또는 비짓제주)가 있음
+    for rg in ["일도2동", "서홍동", "이도1동"]:
+        d = get("/api/season/region", region_name=rg, season="여름", start="2022-01", end="2025-12")
+        assert d["arrivals"]["rank"] and d["arrivals"]["count"] == 43
+        assert all(not __import__("re").search("공항|항$|부두|터미널|호텔|리조트|마트|면세점", x["name"]) for x in d["center_spots"] + d["spots"])
+        assert any(m["arrivals"] for m in d["monthly"])
+
+
+def test_spot_info():
+    # 2026-12-22: 지도 기호를 누르면 관광지 정보 — 검색 Top 30 관광지 · 동선 중심 관광지(이름에 / 있어도) 모두
+    d = get("/api/season/spot", spot_name="함덕해수욕장", season="여름", start="2022-01", end="2025-12")
+    assert d["rank"] and d["region_name"] == "조천읍" and set(d["by_season"]) == {"봄", "여름", "가을", "겨울"}
+    assert len(d["by_age"]) == 5 and d["yearly"] and any(m["search"] for m in d["monthly"])
+    v = get("/api/season/spot", spot_name="아쿠아플라넷/제주", season="봄", start="2023-01", end="2025-12")
+    assert v["name"] == "아쿠아플라넷제주" and v["center"]["months"]
+    c = get("/api/season/spot", spot_name="서귀포매일올레시장", season="봄", start="2023-01", end="2025-12")
+    assert c["center"]["avg_rank"] and c["region_name"]
+
+
+def test_correlation():
+    # 2026-12-22: 언제 왐서 — 계절마다 그 계절 달만으로 · 전체 입도객 · 계절에 맞는 날씨만
+    d = get("/api/season/correlation")
+    assert d["period"] == ["2023-03", "2026-02"] and len(d["months"]) == len(d["visitors"]) == 36
+    f = {x["key"]: x for x in d["factors"]}
+    assert set(f["heatwave_days"]["by_season"]) == set(f["monsoon_days"]["by_season"]) == {"여름"} and set(f["freezing_days"]["by_season"]) == {"겨울"}
+    if "chill_days" in f:   # 팀 DB 에 마이그레이션 0006(한파 표)를 적용한 뒤
+        assert set(f["chill_days"]["by_season"]) == {"겨울"} and all(v is None or 0 <= v <= 31 for v in f["chill_days"]["values"])
+    assert set(f["temp_range_c"]["by_season"]) == {"봄", "가을"} and set(f["avg_temp_c"]["by_season"]) == {"봄", "여름", "가을", "겨울", "전체"}
+    for x in d["factors"]:
+        assert len(x["values"]) == 36
+        assert all(r["n"] == (36 if s == "전체" else 9) and all(v is None or -1 <= v <= 1 for v in (r["raw"], r["same_month"])) for s, r in x["by_season"].items())
+    assert len({r["raw"] for r in f["avg_temp_c"]["by_season"].values()}) == 5   # 계절마다 값이 다름
+    one = get("/api/season/correlation", start="2025-03", end="2025-05")   # 달이 모자라면 r 없음 (오류 아님)
+    assert all(r["raw"] is None and r["chance"] is None for x in one["factors"] for r in x["by_season"].values())
+
+
+def test_correlate_math():
+    from app.services.correlation_service import correlate
+    v = {f"{y}-{m:02d}": 100 + 10 * m + (y - 2023) * 5 for y in (2023, 2024, 2025) for m in range(1, 13)}
+    same = correlate(v, {k: x * 2 for k, x in v.items()}, "봄")
+    assert same["n"] == 9 and same["raw"] == 1 and same["same_month"] == 1
+    # 달 모양만 같고 해마다 변화는 반대 → 그대로는 +, 같은 달끼리는 -
+    opp = correlate(v, {k: 10 * int(k[5:]) - 5 * (int(k[:4]) - 2023) for k in v}, "봄")
+    assert opp["raw"] > 0 and opp["same_month"] == -1
+    # 전체 = 모든 달
+    assert correlate(v, v, "전체")["n"] == 36 and correlate(v, v, "전체")["raw"] == 1
+    # 다른 계절 달은 결과에 영향을 주지 않음
+    assert correlate({**v, "2024-01": 9999}, v, "봄") == correlate(v, v, "봄")
+
+
+def test_year_compare_starts_at_first_full_season():
+    """2020-01 부터 고르면 1~2월은 12월이 없는 겨울 → 해끼리 비교에 '2019 겨울'이 나오지 않음 (2026-12-23)"""
+    from app.services.season_period import compare_years
+    r = lambda y, part: {"season_year": y, "is_partial": part}  # noqa: E731
+    assert [x["season_year"] for x in compare_years([r(2019, True), r(2020, False), r(2021, True)])] == [2020, 2021]
+    assert [x["season_year"] for x in compare_years([r(2024, True), r(2025, True)])] == [2025]
+    assert compare_years([]) == []
+    for season in ("winter", "전체"):
+        d = get("/api/season/insight", tab="when", season=season, preview="true", start="2020-01", end="2026-10")
+        assert "2019" not in " ".join(str(f) for f in d["facts"])
