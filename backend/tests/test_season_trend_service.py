@@ -83,7 +83,7 @@ def test_card_region_marks_airport_and_gap():
 def test_ai_answer_keeps_only_known_evidence(monkeypatch):
     # AI가 없는 근거 번호(9)를 쓰면 버리고, 부르기 직전에 before_ai(=DB 닫기)가 먼저 불림
     order = []
-    monkeypatch.setattr(insight_service.ai_client, "generate", lambda prompt: order.append("ai") or '{"basis": [2, 9], "summary": "요약", "actions": []}')
+    monkeypatch.setattr(insight_service.ai_client, "generate", lambda prompt, *a: order.append("ai") or '{"basis": [2, 9], "summary": "요약", "actions": []}')
     pairs = [("입도객 10명", "kpi"), ("날씨 맑음", "weather")]
     out = insight_svc.insight("when", "봄", None, P, pairs, {}, False, before_ai=lambda: order.append("close"))
     assert order == ["close", "ai"] and out["result"]["basis"] == [2]
@@ -155,7 +155,7 @@ def test_part_facts_without_data():
 
 def test_part_insight_prompt_and_order(monkeypatch):
     order = []
-    monkeypatch.setattr(insight_service.ai_client, "generate", lambda prompt, rule: order.append("ai") or '{"basis": [1, 7], "summary": "비가 많은 달에 30% 적었어요.", "actions": []}')
+    monkeypatch.setattr(insight_service.ai_client, "generate", lambda prompt, *a: order.append("ai") or '{"basis": [1, 7], "summary": "비가 많은 달에 30% 적었어요.", "actions": []}')
     out = part_svc.insight("wkind", "봄", False, "해변·바다", ("2023-03", "2026-02"), ["근거 하나"], 9, None, False, before_ai=lambda: order.append("close"))
     assert order == ["close", "ai"] and out["result"]["basis"] == [1] and out["result"]["unverified"] == ["30%"]
     assert "해변·바다" in out["prompt"] and "방문객 수가 아니다" in out["prompt"] and out["period"]["label"] == "2023.03~2026.02"
@@ -166,7 +166,7 @@ def test_part_insight_prompt_and_order(monkeypatch):
 def test_part_insight_too_few_months_and_tone(monkeypatch):
     # 달이 6달보다 적으면 AI를 부르지 않음 (토큰도 안 씀) · 다시 묻기 조건은 프롬프트에만 더해짐
     asked = []
-    monkeypatch.setattr(insight_service.ai_client, "generate", lambda prompt, rule: asked.append(prompt) or '{"basis": [1], "summary": "요약", "actions": []}')
+    monkeypatch.setattr(insight_service.ai_client, "generate", lambda prompt, *a: asked.append(prompt) or '{"basis": [1], "summary": "요약", "actions": []}')
     ask = lambda n, tone=None: part_svc.insight("wx", "봄", False, None, P, ["근거"], n, "숫자 해석", False, before_ai=lambda: None, tone=tone)  # noqa: E731
     few = ask(3)
     assert not asked and few["result"] is None and few["data"] == {"months": 3, "min_months": 6, "plain": None}

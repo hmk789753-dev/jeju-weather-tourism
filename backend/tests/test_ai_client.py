@@ -153,6 +153,16 @@ def test_same_question_reuses_full_answer(monkeypatch):
         ai_client.generate("cut")                                 # 잘린 답은 기억하지 않음
 
 
+def test_again_asks_new_answer(monkeypatch):
+    # 화면의 '다시 받기': 기억한 답이 있어도 새로 묻고, 그 뒤로는 새 답을 기억함
+    answers = [f'{{"summary": "{n} 답이에요.", "actions": []}}' for n in ("첫", "새")]
+    monkeypatch.setattr(ai_client, "_ask", lambda prompt: answers.pop(0))
+    first = ai_client.generate("a")
+    assert ai_client.generate("a") == first and len(answers) == 1
+    new = ai_client.generate("a", again=True)
+    assert new != first and answers == [] and ai_client.generate("a") == new
+
+
 def test_unverified_numbers():
     facts = ["겨울 월평균 1,020,345명, 전년 대비 -17.2%", "외국인 비중 11.0%", "카드 매출 35.4억 원", "비 오는 달 r -0.60, 2024 → 2025"]
     ok = {"summary": "2025년 겨울 월평균 102만 명으로 17% 줄었고 외국인은 11%예요.", "risks": ["매출 35억 원"], "actions": ["2가지를 하세요"]}

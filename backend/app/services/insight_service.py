@@ -47,12 +47,14 @@ def basis_of(text: str) -> list[int]:
     return [int(x) for x in re.findall(r"\d+", m.group(1))][:6] if m else []
 
 
-def answer_with_evidence(topic: str, params: dict, data: dict, prompt: str, facts: list[str], preview: bool, rule: str | None = None) -> dict:
+def answer_with_evidence(topic: str, params: dict, data: dict, prompt: str, facts: list[str], preview: bool, rule: str | None = None,
+                         again: bool = False) -> dict:
     """answer() 와 같은 모양 + AI가 쓴 근거 번호(basis, 범위 안의 것만)와 근거 문장(facts).
-    AI를 기다리는 동안 DB 연결을 잡고 있지 않게, 부르기 전에 라우터가 세션을 먼저 닫습니다. rule = 답 길이 규칙 (없으면 ai_client 의 짧은 규칙)"""
+    AI를 기다리는 동안 DB 연결을 잡고 있지 않게, 부르기 전에 라우터가 세션을 먼저 닫습니다. rule = 답 길이 규칙 (없으면 ai_client 의 짧은 규칙).
+    again = 기억한 답 대신 새로 물음"""
     if preview:
         return {**answer(topic, params, data, prompt, True), "facts": facts}
-    text = ai_client.generate(prompt, rule) if rule else ai_client.generate(prompt)
+    text = ai_client.generate(prompt, rule or ai_client.SHORT_RULE, again)
     result = ai_client.parse_ai_result(text)
     result["basis"] = [n for n in basis_of(text) if 1 <= n < len(facts)]
     result["unverified"] = ai_client.unverified(result, facts)

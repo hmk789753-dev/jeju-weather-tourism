@@ -23,7 +23,7 @@
   (function next(i) {
     if (i === files.length) return start();
     const s = document.createElement('script');
-    s.src = dir + files[i] + '?v=20261223r12'; s.onload = s.onerror = () => next(i + 1);
+    s.src = dir + files[i] + '?v=20261223r13'; s.onload = s.onerror = () => next(i + 1);
     document.head.appendChild(s);
   })(0);
 

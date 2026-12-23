@@ -56,10 +56,11 @@ def _remember(prompt: str, text: str) -> None:
         ANSWERS[prompt] = text
 
 
-def generate(prompt: str, rule: str = SHORT_RULE) -> str:
+def generate(prompt: str, rule: str = SHORT_RULE, again: bool = False) -> str:
     """프롬프트를 보내고 AI가 만든 문장을 돌려줍니다. 꺼져 있거나 토큰·주소가 없으면 503, 답이 잘못되면 502.
-    rule = 질문 끝에 붙이는 길이 규칙. 긴 답을 받다가 잘리면 두 번째는 늘 SHORT_RULE 로 짧게 물음"""
-    if prompt in ANSWERS:
+    rule = 질문 끝에 붙이는 길이 규칙. 긴 답을 받다가 잘리면 두 번째는 늘 SHORT_RULE 로 짧게 물음
+    again = 화면의 '다시 받기': 기억한 답을 쓰지 않고 새로 물음. 새 답이 온전하면 그 답을 기억함"""
+    if not again and prompt in ANSWERS:
         return ANSWERS[prompt]
     t0 = time.monotonic()
     text = _ask(prompt + rule)

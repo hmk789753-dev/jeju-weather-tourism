@@ -98,7 +98,7 @@ def test_question_api_preview_facts():
 def test_question_api_with_fake_ai(monkeypatch):
     # 실제 AI 서버는 부르지 않음 (팀 토큰 규칙) — 잘린 가짜 답(#13)으로 확인
     from app import ai_client
-    monkeypatch.setattr(ai_client, "generate", lambda prompt: '{"summary": "겨울은 토요일에 가장 붐벼요. 화요일은')
+    monkeypatch.setattr(ai_client, "generate", lambda prompt, *a: '{"summary": "겨울은 토요일에 가장 붐벼요. 화요일은')
     d = get("/api/season/insight/when", season="겨울", question="언제 붐벼?")
     assert d["is_mock"] is False and d["facts"]
     assert d["result"]["summary"] == "겨울은 토요일에 가장 붐벼요." and d["result"]["truncated"] is True
@@ -355,9 +355,19 @@ def test_insight_for_agency_prompt_and_evidence():
 def test_insight_basis_with_fake_ai(monkeypatch):
     # 실제 AI 서버는 부르지 않음 (팀 토큰 규칙) — 가짜 답의 basis 번호 중 근거 범위 안의 것만 남김
     from app import ai_client
-    monkeypatch.setattr(ai_client, "generate", lambda prompt: '{"basis": [1, 3, 99], "summary": "가을은 4계절 중 3위입니다.", "actions": ["11월 비수기 할인", "외국인 대상 홍보"]}')
+    monkeypatch.setattr(ai_client, "generate", lambda prompt, *a: '{"basis": [1, 3, 99], "summary": "가을은 4계절 중 3위입니다.", "actions": ["11월 비수기 할인", "외국인 대상 홍보"]}')
     d = get("/api/season/insight/when", season="가을", start="2023-03", end="2025-02")
     assert d["result"]["basis"] == [1, 3] and d["result"]["actions"] == ["11월 비수기 할인", "외국인 대상 홍보"]
+
+
+def test_insight_again_reaches_ai(monkeypatch):
+    # AI 창의 '다시 받기'(again)를 눌렀을 때만 기억한 답 대신 새로 물음
+    from app import ai_client
+    seen = []
+    monkeypatch.setattr(ai_client, "generate", lambda prompt, rule, again: seen.append(again) or '{"summary": "요약", "actions": []}')
+    for more in ({}, {"again": 1766466000000}):
+        get("/api/season/insight", tab="when", season="가을", **more)
+    assert seen == [False, True]
 
 
 def test_monthly_visitors_with_weather_and_corr():
