@@ -31,14 +31,19 @@ class WeatherStationMonthly(Base):
 
 
 class WeatherStationDaily(Base):
-    """관측소 하루 날씨. 화면에는 달로 센 값만 씀 (영하인 날 수)."""
+    """관측소 하루 날씨. 화면에는 달로 센 값만 씀 (언제 왐서: 영하인 날 수 ·
+    기관 브리핑: 상순 · 중순 · 하순별 비 · 강풍 · 폭염 날 비율, 2026-12-23 홍미경 열 추가)."""
 
     __tablename__ = "weather_station_daily"
 
     station_id: Mapped[int] = mapped_column(Integer, primary_key=True)
     obs_date: Mapped[date] = mapped_column(Date, primary_key=True)
     year_month: Mapped[str] = mapped_column(CHAR(7))
+    avg_temp_c: Mapped[Decimal | None] = mapped_column(Numeric)
+    max_temp_c: Mapped[Decimal | None] = mapped_column(Numeric)
     min_temp_c: Mapped[Decimal | None] = mapped_column(Numeric)
+    rain_mm: Mapped[Decimal | None] = mapped_column(Numeric)
+    max_gust_ms: Mapped[Decimal | None] = mapped_column(Numeric)
 
 
 class WeatherMonsoon(Base):
