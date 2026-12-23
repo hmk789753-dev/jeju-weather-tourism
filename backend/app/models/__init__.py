@@ -11,9 +11,11 @@ from app.models.spending import (
     DatalabRegionGenderAgeSpendingShare,
     DatalabTourSpendingIndustryDaily,
     DatalabTourSpendingIndustryMonthly,
+    DatalabTourSpendingMonthly,
     IjtoDiningPriceMonthly,
     IjtoForeignSpendingCountryMonthly,
 )
+from app.models.spending_yearly import NightPoiCategoryRank, NightSpendingRegion, TourSpendingIndustryShare, TourSpendingSigunguShare
 from app.models.spot import DatalabCenterSpotMonthly, PopularSpot, PopularSpotMonthly, VisitjejuPlace
 from app.models.spot_popular import DatalabPopularSpotMonthly
 from app.models.visitor import VisitorIslandDaily, VisitorIslandMonthly
@@ -31,7 +33,7 @@ from app.models.weather import WeatherColdwaveDaily, WeatherMonsoon, WeatherStat
 __all__ = [
     "BccardIndustrySpendingMonthly", "CardRegionIndustrySales", "CruiseForeignCountryMonthly", "CruiseShipMonthly", "DatalabDemandIndexMonthly", "DatalabDemandIndicatorMonthly",
     "DatalabForeignSpendingCountryShareMonthly", "DatalabIndustryGenderAgeSpendingShare", "DatalabRegionGenderAgeSpendingShare",
-    "DatalabTourSpendingIndustryDaily", "DatalabTourSpendingIndustryMonthly", "DimMonth",
+    "DatalabTourSpendingIndustryDaily", "DatalabTourSpendingIndustryMonthly", "DatalabTourSpendingMonthly", "DimMonth",
     "DomesticVisitorPurposeMonthly", "DomesticVisitorTypeMonthly", "ForeignVisitorCountryMonthly",
     "IjtoDiningPriceMonthly", "IjtoForeignSpendingCountryMonthly", "MarineRegionCoastalType", "RegionWeatherStation",
     "VisitorGenderAgeMonthly", "VisitorIslandMonthly", "VisitorOriginSigunguMonthly",
@@ -43,4 +45,6 @@ __all__ = [
     # 2026-12-23 홍미경: 기관 브리핑 (야간 · 일별 입도객 · 데이터랩 인기관광지)
     "DatalabPopularSpotMonthly", "NightPoiRank", "NightSpendingRatioMonthly", "NightVisitorMonthly", "NightVisitorRegion",
     "VisitorIslandDaily",
+    # 2026-12-23 김경철: /api/spending 의 연 단위 집계
+    "NightPoiCategoryRank", "NightSpendingRegion", "TourSpendingIndustryShare", "TourSpendingSigunguShare",
 ]

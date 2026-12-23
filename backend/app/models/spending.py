@@ -7,6 +7,17 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.database import Base
 
 
+class DatalabTourSpendingMonthly(Base):
+    """제주 관광 총소비 월별 (한국관광 데이터랩). 업종 구분 없음, 구분이 4개(내국인/외국인/외지인/현지인)."""
+
+    __tablename__ = "datalab_tour_spending_monthly"
+
+    year_month: Mapped[str] = mapped_column(CHAR(7), primary_key=True, comment="기준연월 YYYY-MM")
+    visitor_type: Mapped[str] = mapped_column(Text, primary_key=True, comment="소비 주체 구분 (내국인/외국인/외지인/현지인)")
+    category: Mapped[str] = mapped_column(Text, primary_key=True, comment="대분류 (관광총소비)")
+    spending_krw: Mapped[int | None] = mapped_column(BigInteger, comment="관광 지출액 (원)")
+
+
 class DatalabTourSpendingIndustryMonthly(Base):
     """제주 관광 소비액 월별·업종(대·중분류)별 (한국관광 데이터랩, 내국인/외국인). industry_large='전체' 행이 총합."""
 
