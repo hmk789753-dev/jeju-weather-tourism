@@ -20,6 +20,14 @@
 /api/season/center-spots?season=봄&limit=5
 /api/season/center-spots?season=여름&limit=5
 /api/season/correlation
+/api/season/insight?tab=when&season=가을&preview=true
+/api/season/insight?tab=when&season=겨울&preview=true
+/api/season/insight?tab=when&season=봄&preview=true
+/api/season/insight?tab=when&season=여름&preview=true
+/api/season/insight?tab=where&season=가을&preview=true
+/api/season/insight?tab=where&season=겨울&preview=true
+/api/season/insight?tab=where&season=봄&preview=true
+/api/season/insight?tab=where&season=여름&preview=true
 /api/season/insight/part?part=mon&season=가을&compare=false&preview=true
 /api/season/insight/part?part=mon&season=가을&compare=true&preview=true
 /api/season/insight/part?part=wx&season=가을&compare=false&preview=true
