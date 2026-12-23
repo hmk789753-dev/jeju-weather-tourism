@@ -1,6 +1,7 @@
 """ORM 모델 — DB 테이블 하나 = 클래스 하나. 테이블 구조의 원본은 db/migrations (Alembic)."""
 from app.models.card import CardRegionIndustrySales
 from app.models.demand import DatalabDemandIndexMonthly, DatalabDemandIndicatorMonthly
+from app.models.marine import BeachInfo, BeachVisitorYearly, MarineVisitorMonthly, MarineVisitorRegionYearly
 from app.models.month import DimMonth
 from app.models.night import NightPoiRank, NightSpendingRatioMonthly, NightVisitorMonthly, NightVisitorRegion
 from app.models.region import DimRegion, MarineRegionCoastalType, NavigationArrivalRegionMonthly, RegionWeatherStation, WeatherRegionMonthly
@@ -40,4 +41,6 @@ __all__ = [
     # 2026-12-23 홍미경: 기관 브리핑 (야간 · 일별 입도객 · 데이터랩 인기관광지)
     "DatalabPopularSpotMonthly", "NightPoiRank", "NightSpendingRatioMonthly", "NightVisitorMonthly", "NightVisitorRegion",
     "VisitorIslandDaily",
+    # 2026-12-23 최글라라: /api/region 전환 (해수욕장 · 연안)
+    "BeachInfo", "BeachVisitorYearly", "MarineVisitorMonthly", "MarineVisitorRegionYearly",
 ]
