@@ -602,7 +602,7 @@ window.SK = (function () {
   /* ── 팝업 (언제 왐서·어디 감나 공통, 2026-12-23 최글라라) ──
      data-skpop="이름:값" 을 누르면 SK.pops({ 이름: 값 => html }) 로 등록한 내용을 보여 줌
      숫자 카드를 누르면 = 계산식(eq) + 근거 표(ptable) + 산출 기준·쓴 자료(basis) */
-  let POPS = {}, popFrom = null;
+  let POPS = {}, popFrom = null; const KPOPS = {};   // KPOPS = 두 페이지가 같이 쓰는 팝업
   const pops = o => { POPS = o; };
   const pw = document.createElement('div'); pw.className = 'sk-pw'; pw.hidden = true;
   JejuDom.set(pw, '<div class="sk-pb" role="dialog" aria-modal="true" aria-label="자세히 보기" tabindex="-1"><button type="button" class="sk-px" aria-label="닫기">×</button><div class="sk-pin" style="display:contents"></div></div>');
@@ -613,11 +613,24 @@ window.SK = (function () {
     const b = quiet !== true && popFrom && document.querySelector(`#tiles [data-skpop="${popFrom}"]`); popFrom = null;
     if (b) b.focus({ preventScroll: true });
   }
-  function pop(id) {
-    const [p, v] = id.split(':'), html = POPS[p] && POPS[p](v); if (!html) return;
-    if (pw.hidden) popFrom = id;   // 닫으면 처음 누른 자리로 돌아감
-    JejuDom.set(pw.querySelector('.sk-pin'), html); pw.hidden = false; pw.firstElementChild.scrollTop = 0; pw.querySelector('.sk-px').focus({ preventScroll: true });
+  // 숫자 카드에서 연 팝업은 그 카드 바로 아래에 둠 (카드는 가리지도 어둡게 하지도 않음, 2026-12-23). 그래프에서 연 것은 가운데
+  function place(first) {
+    const pb = pw.firstElementChild, b = popFrom && document.querySelector(`#tiles .sk-kb[data-skpop="${popFrom}"]`), c = b && b.closest('.kpi');
+    pb.classList.remove('two'); pb.style.cssText = ''; pw.classList.toggle('at', !!c); if (!c) return;
+    const mob = innerWidth <= 860, gap = 8;
+    if (mob && first) { const t = document.querySelector('.header'), h = t && /fixed|sticky/.test(getComputedStyle(t).position) ? t.getBoundingClientRect().bottom : 0; scrollBy({ top: c.getBoundingClientRect().top - h - 12, behavior: 'instant' }); }   // 휴대폰: 카드를 위로 올려 아래 자리를 넓힘
+    const o = pw.getBoundingClientRect(), r = c.getBoundingClientRect(), top = r.bottom - o.top + gap;
+    [['x', r.left - o.left], ['y', r.top - o.top], ['w', r.width], ['h', r.height]].forEach(([k, v]) => pw.style.setProperty('--h' + k, v + 'px'));
+    pb.style.top = top + 'px'; pb.style.maxHeight = Math.max(200, o.height - top - gap) + 'px';
+    if (!mob && pb.scrollHeight > pb.clientHeight + 1) pb.classList.add('two');   // 아래 자리보다 길면 2단으로 넓혀 스크롤을 없앰
+    pb.style.left = Math.max(gap, Math.min(r.left - o.left, (mob ? o.right - gap : c.closest('.panel').getBoundingClientRect().right - 10) - o.left - pb.offsetWidth)) + 'px';
   }
+  function pop(id) {
+    const [p, v] = id.split(':'), html = (POPS[p] || KPOPS[p] || (() => ''))(v); if (!html) return;
+    if (pw.hidden) popFrom = id;   // 닫으면 처음 누른 자리로 돌아감
+    JejuDom.set(pw.querySelector('.sk-pin'), html); const first = pw.hidden; pw.hidden = false; place(first); pw.firstElementChild.scrollTop = 0; pw.querySelector('.sk-px').focus({ preventScroll: true });
+  }
+  ['resize', 'scroll'].forEach(t => addEventListener(t, () => { if (!pw.hidden && pw.classList.contains('at')) place(); }));
   document.addEventListener('click', e => {
     if (e.target === pw || (e.target.closest && e.target.closest('.sk-px'))) return popShut();
     const b = e.target.closest && e.target.closest('[data-skpop]'); if (b) pop(b.dataset.skpop);
@@ -629,7 +642,7 @@ window.SK = (function () {
   });
   const ptable = (heads, rows) => `<table class="sk-cmp"><thead><tr>${heads.map(t => `<th scope="col">${t}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr><th scope="row">${r[0]}</th>${r.slice(1).map(t => `<td>${t}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
   // 숫자 카드 전체를 덮는 투명 버튼: 글자 없이 카드를 누르면 근거 팝업 (2026-12-23)
-  const kpop = id => `<button type="button" class="sk-kb" data-skpop="${id}" aria-label="산출 근거 보기" data-tip="누르면 산출 근거"></button>`;
+  const kpop = id => `<button type="button" class="sk-kb" data-skpop="${id}" aria-label="산출 근거 보기"></button>`;
   // 계산식: [값, 이름] 은 숫자 칸, 글자는 기호. 마지막 칸이 답
   const eq = xs => `<div class="sk-eq">${xs.map((x, i) => (Array.isArray(x) ? `<div${i === xs.length - 1 ? ' class="on"' : ''}><b>${x[0]}</b><span>${x[1]}</span></div>` : `<i>${x}</i>`)).join('')}</div>`;
   // 산출 기준: [[제목, 내용], ...] — 내용이 빈 줄은 뺌
@@ -825,6 +838,14 @@ window.SK = (function () {
   .sk-cols h4{margin:0 0 calc(3*var(--u));font-size:calc(12*var(--u))}
   .sk-pw{position:absolute;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:rgba(6,18,30,.45)}
   .sk-pw[hidden]{display:none}
+  .sk-pw.at{display:block;background:none;overflow:hidden}.sk-pw.at[hidden]{display:none}
+  .sk-pw.at::before{content:"";position:absolute;left:var(--hx);top:var(--hy);width:var(--hw);height:var(--hh);border-radius:calc(12*var(--u));box-shadow:0 0 0 200vmax rgba(6,18,30,.45);pointer-events:none}   /* 누른 카드만 밝게 */
+  .sk-pw.at .sk-pb{position:absolute;overscroll-behavior:contain}
+  .sk-pb.two{width:calc(940*var(--u))}
+  .sk-pb.two .sk-pin{display:block!important;column-count:2;column-gap:calc(30*var(--u))}
+  .sk-pb.two .sk-pin>*{break-inside:avoid;margin:0 0 calc(10*var(--u))}
+  .sk-pb.two .sk-pin>.tile-h{column-span:all}
+  .sk-pb.two .sk-pin>.sk-sub{break-after:avoid}
   .sk-pb{position:relative;display:flex;flex-direction:column;gap:calc(10*var(--u));width:calc(560*var(--u));max-width:94%;max-height:95%;overflow:auto;padding:calc(20*var(--u)) calc(26*var(--u));border-radius:calc(24*var(--u));color:#fff;background:linear-gradient(180deg,rgba(14,38,56,.94),rgba(10,28,42,.96));backdrop-filter:blur(calc(22*var(--u))) saturate(1.2);-webkit-backdrop-filter:blur(calc(22*var(--u))) saturate(1.2);border:1px solid rgba(255,255,255,.28);overscroll-behavior:contain}
   .sk-pb .tile-h{padding-right:calc(34*var(--u))}
   .sk-pb svg.ch{display:block;width:100%;height:auto;overflow:visible}
