@@ -25,27 +25,30 @@ backend/
 ├─ logs/               # 서버 로그 app.log (자동 생성, GitHub에 안 올림)
 ├─ app/
 │  ├─ main.py          # 서버 시작, 라우터 등록, CORS, /health
-│  ├─ db.py            # DB 연결 (.env 읽기)
+│  ├─ database.py      # ORM(SQLAlchemy) 연결: get_db — 새 코드는 이것을 씀
+│  ├─ db.py            # psycopg 연결: get_conn — 아직 SQL인 라우터만 씀
 │  ├─ common.py        # 공통 파라미터 규칙 (year_month, region_name, 기본 기간)
-│  ├─ logging_setup.py # 공통: 요청 로그, 오류 처리 (422·500)
+│  ├─ data_range.py    # 팀 자료 범위 2020-01 ~ 2026-10 검사
+│  ├─ logging_setup.py # 공통: 요청 로그, 오류 처리 (422·500·503)
 │  ├─ ai_client.py     # 교육용 AI 서버 호출, 응답 JSON 정리
 │  ├─ models/        # DB 표 하나 = 클래스 하나 (ORM)
 │  ├─ repositories/  # DB 읽기만
 │  ├─ services/      # 계산만 (DB를 모름)
 │  ├─ schemas/       # 응답 모양
 │  └─ routers/       # 주소 · 요청 검사만 (층 규칙: docs/09)
-│     ├─ spending.py   # 소비 (김경철)
-│     ├─ weather.py    # 날씨 (최글라라)
-│     ├─ analysis.py   # 날씨 × 관광 결합 분석 (최글라라)
+│     ├─ forecast.py      # 다음 3개월 입도객 예측 (홍미경, 층 구조 본보기)
 │     ├─ season_trend.py  # 언제 왐서 · 어디 감나 (최글라라)
-│     ├─ visitors.py   # 입도객 (데이터 홍미경)
-│     ├─ region.py     # 읍면동·해수욕장·장소·연안 (데이터 홍미경)
-│     └─ insights.py   # AI 인사이트 (최글라라)
-└─ tests/
-   ├─ test_weather.py    # 날씨 API
-   ├─ test_analysis.py   # 결합 분석 API
-   ├─ test_data_apis.py  # 입도객·지역·인사이트 API
-   └─ test_ai_client.py  # AI 호출·응답 정리 (DB·AI 서버 없이 실행)
+│     ├─ season.py        # 누게 오맨 · 뭐에 쓰젠 (김경철)
+│     ├─ insights.py      # AI 인사이트 (최글라라)
+│     ├─ analysis.py      # 날씨 × 관광 결합 분석 (최글라라)
+│     ├─ analysis_spending.py  # 날씨 × 소비 결합 분석 (김경철)
+│     ├─ spending.py      # 소비 (김경철)
+│     ├─ weather.py       # 날씨 (최글라라)
+│     ├─ visitors.py      # 입도객 (데이터 홍미경)
+│     └─ region.py        # 읍면동·해수욕장·장소·연안 (데이터 홍미경)
+├─ tests/              # 테스트. DB·AI 서버 없이 도는 것과 팀 DB를 읽는 것이 섞여 있음
+└─ tools/
+   └─ api_snapshot.py  # ORM으로 바꾸기 전후의 API 응답 비교
 ```
 
 ## AI 인사이트 설정
@@ -64,7 +67,7 @@ AI_BASE_URL=                             # AI 서버 주소 (디스코드에서 
 |---|---|---|
 | 서버·DB | http://127.0.0.1:8000/health | `{"status": "ok"}` (DB가 꺼져 있으면 `503`) |
 | AI 서버 | http://127.0.0.1:8000/api/insights/ai-health | `reachable: true`, `token_set: true` |
-| 전체 기능 | `python -m pytest tests -q` (backend/에서) | 모두 passed |
+| 전체 기능 | `python -m pytest tests -q` (backend/에서) | 모두 passed (DB가 꺼져 있으면 일부 skipped) |
 | 오류 원인 | `backend/logs/app.log` | 상태 코드 400 이상은 WARNING, 500은 traceback |
 
 ## 테스트
@@ -75,11 +78,17 @@ python -m pytest tests -q
 ```
 
 ## 내 API 추가하는 법
-1. `app/routers/<기능>.py`를 만들고 `router = APIRouter(prefix="/api/<기능>", tags=["<기능>"])`
-2. `app/main.py`에 `app.include_router(<기능>.router)` 한 줄 추가
-3. [API 명세](../docs/04_API_명세.md)에 양식대로 적기
+본보기는 `forecast`입니다. 자세한 방법은 [09 층 구조 · ORM](../docs/09_백엔드_층구조_ORM.md)에 있습니다.
+1. `app/models/`: 쓸 표의 모델이 없으면 만들고 `models/__init__.py`에 추가 (충돌하면 양쪽 모델을 모두 남김)
+2. `app/repositories/`: DB 읽기 함수 (`select(...)`)
+3. `app/services/`: 계산 함수 (DB를 모르게)
+4. `app/schemas/`: 응답 모양
+5. `app/routers/<기능>.py`: `router = APIRouter(prefix="/api/<기능>", tags=["<기능>"])`. 주소와 요청 검사만 하고 `Depends(get_db)`로 연결을 받음
+6. `app/main.py`에 `app.include_router(<기능>.router)` 한 줄 추가
+7. `tests/`에 테스트를 넣고 [API 명세](../docs/04_API_명세.md)에 양식대로 적기
 
 ## 규칙
 - 파라미터 이름은 팀 공통 키를 씁니다: `year_month`(`YYYY-MM`), `region_name`(읍면동), 기간은 `start`·`end`
-- 기간을 안 주면 분석 기간 `2021-01 ~ 2025-12`가 기본값입니다 (`common.py`)
-- SQL에 값을 직접 이어 붙이지 말고 `%(이름)s` 파라미터로 넘깁니다
+- 팀 자료 범위는 `2020-01 ~ 2026-10`입니다 (`data_range.py`). 날씨 · 분석 등 `common.py`를 쓰는 API는 기간을 안 주면 `2021-01 ~ 2025-12`가 기본값입니다
+- 라우터에 새 SQL을 쓰지 않습니다. 남아 있는 SQL을 고칠 때도 값을 직접 이어 붙이지 말고 `%(이름)s` 파라미터로 넘깁니다
+- 오류 원문, DB · AI 서버 주소를 응답에 넣지 않습니다. 자세한 원인은 `logs/app.log`에만 남깁니다

@@ -23,8 +23,8 @@
 | **메인** | 계절마다 제주는 어떤가? 월별 입도객 · 기온, 연안 방문자, 검색 Top 3 | `/api/season/when`, `/api/weather/jeju/monthly`, `/api/season/spots` |
 | **언제 왐서** (언제 오나) | 비수기가 깊어지나(Q1)? 고른 기간 처음 → 끝 얼마나 달라졌나(Q2)? 날씨가 나쁜 달 얼마나 빠지나(Q11)? | `/api/season/offpeak`, `/recovery`, `/weather-impact` |
 | **누게 오맨** (누가 오나) | 어느 나라 · 어느 지역에서, 어떤 목적으로 오나? | `/api/visitors/season/*` |
-| **무에 쓰젠** (무엇에 쓰나) | 계절마다 어떤 업종에 얼마를 쓰나? 물가를 빼면? | `/api/spending/season/*` |
-| **어디 감나** (어디 가나) | 관심이 늘고 준 지역은? 계절에만 뜨는 곳은? 지도 핀 → 지역 살펴보기 | `/api/season/region-change`, `/spots`, `/region` |
+| **뭐에 쓰젠** (무엇에 쓰나) | 계절마다 어떤 업종에 얼마를 쓰나? 어느 나라 · 어느 연령대가 쓰나? 물가를 빼면? | `/api/spending/season/*`, `/api/spending/tour/industry/monthly` |
+| **어디 감나** (어디 가나) | 어디로 가나? 관심이 늘고 준 지역은? 관심이 소비로 이어지나? 지도 핀 → 지역 살펴보기 | `/api/season/where`, `/region-change`, `/card-region`, `/center-spots`, `/weather-kind`, `/region` |
 | 메인 예측 | 다음 3개월 입도객 예측 · 정확도(%) | `/api/forecast/visitors` |
 | 공통 | **계절 버튼**, **기간 달력**(메인은 연도, 메뉴 화면은 **월 달력** — 고른 달 그대로 계산, 자료 2020.01~2026.10 월별만, 코로나 2020~2023 표시), 서버가 꺼지면 예시값 | 기간을 받는 API에 `start`·`end` 자동 전달 |
 | AI 인사이트 | 화면의 집계값을 교육용 AI 서버에 보내 요약 · 위험 · 제안 문장 생성 | `/api/insights/season`(누게 오맨 · 뭐에 쓰젠), `/api/season/insight`(언제 왐서 · 어디 감나). 토큰은 서버 `.env`의 `AI_TEAM_TOKEN`에만 |
@@ -36,8 +36,8 @@
 | 메인 | 언제 왐서 |
 |---|---|
 | ![메인](docs/images/main.png) | ![언제 왐서](docs/images/when.png) |
-| **누게 오맨** | **무에 쓰젠** |
-| ![누게 오맨](docs/images/who.png) | ![무에 쓰젠](docs/images/spend.png) |
+| **누게 오맨** | **뭐에 쓰젠** |
+| ![누게 오맨](docs/images/who.png) | ![뭐에 쓰젠](docs/images/spend.png) |
 | **어디 감나** | |
 | ![어디 감나](docs/images/where.png) | |
 
@@ -53,6 +53,19 @@ flowchart LR
 ```
 
 자세한 구성은 [아키텍처](docs/03_아키텍처.md), 테이블 관계는 [ERD](docs/02_ERD.md).
+
+### 백엔드 층 구조와 ORM
+
+`routers`(주소 · 요청 검사) → `services`(계산) → `repositories`(DB 읽기) → `models`(표 = 클래스) 순서로 나눕니다. 방법과 전환 계획은 [09 층 구조 · ORM](docs/09_백엔드_층구조_ORM.md)에 있습니다.
+
+| 상태 (2026-12-23 `main` 기준) | 라우터 |
+|---|---|
+| ORM으로 바꿈 | `forecast`(본보기), `insights`, `season_trend` |
+| 대부분 바꿈 | `season` (크루즈 부분 SQL 5곳이 남음) |
+| 층만 나눔 | `analysis` (같은 달 평균과의 비교 · 상관계수 SQL을 `repositories`로 옮김) |
+| 아직 SQL | `spending` 10곳, `region` 7곳, `weather` 6곳, `visitors` 3곳, `analysis_spending` 2곳 |
+
+화면에 중요한 기능부터 바꿨습니다. 한 번에 라우터 하나씩, `backend/tools/api_snapshot.py`로 바꾸기 전과 후의 응답이 같은지 비교하며 옮깁니다.
 
 ## 실행 방법
 
@@ -104,6 +117,9 @@ AI_BASE_URL=         # AI 서버 주소 (디스코드에서 확인, 비우면 AI
 | [06 문서관리 로테이션](docs/06_문서관리_로테이션.md) | 날짜별 병합 · 문서 담당 |
 | [07 이슈 관리](docs/07_이슈_관리.md) | 예상 리스크 · 트러블슈팅(문제 → 원인 → 해결 → 결과) |
 | [08 데이터 검증](docs/08_데이터_검증.md) | 대시보드 숫자 ↔ 원본 대조 |
+| [09 층 구조 · ORM](docs/09_백엔드_층구조_ORM.md) | 백엔드 층 구조, ORM 전환 방법과 진행 현황 |
+| [10 팀원 작업 가이드](docs/10_팀원_작업_가이드.md) | 하루 Git 순서, 전환 순서, PR 확인 목록 |
+| [11 데이터 점검표](docs/11_데이터_점검표.md) | 탭별로 쓰는 API · 테이블, 기간과 빠진 달 |
 
 ## 팀원과 역할
 
@@ -111,7 +127,7 @@ AI_BASE_URL=         # AI 서버 주소 (디스코드에서 확인, 비우면 AI
 |---|---|---|---|
 | 최글라라 | 날씨 데이터 · 팀 DB 구축 · 운영, 백엔드 공통(예외 · 로깅 · AI), 계절 API, 언제 왐서 · 어디 감나 화면 | `weather/`, `etl/` | [보기](docs/members/최글라라/README.md) |
 | 홍미경 | 지역 데이터(입도객 · 해수욕장 · 연안 · 관광지 검색), 대시보드 틀 · 메인 · API 연결 · 기간 달력 | `region/`, `frontend/jeju-dashboard/` | [보기](docs/members/홍미경/README.md) |
-| 김경철 | 소비 데이터, FastAPI 뼈대 · 소비 API, 누게 오맨 · 무에 쓰젠 화면 | `spending/` | [보기](docs/members/김경철/README.md) |
+| 김경철 | 소비 데이터, FastAPI 뼈대 · 소비 API, 누게 오맨 · 뭐에 쓰젠 화면 | `spending/` | [보기](docs/members/김경철/README.md) |
 | 강경식 | 렌트카 데이터 수집 · 업로드 (2026-12-21 기획 변경으로 화면에서는 쓰지 않음) | `rentcar/` | [보기](docs/members/강경식/README.md) |
 | 강문수 | 결석 (12-11부터 계속, 역할 배분 안 함) | - | [보기](docs/members/강문수/README.md) |
 
@@ -131,7 +147,7 @@ jeju-weather-tourism/
 ├─ frontend/     # 대시보드 화면
 │  ├─ jeju-dashboard/   # 팀 대시보드 (메인 + 언제 왐서 · 누게 오맨 · 뭐에 쓰젠 · 어디 감나)
 │  ├─ tools/            # 한 파일 묶음(build_all_in_one.py) 등 도구
-│  └─ index.html        # 처음 만든 메인 와이어프레임
+│  └─ index.html        # 처음 만든 와이어프레임 (기록용, 지금 화면은 jeju-dashboard)
 ├─ data/         # 내 PC에만 두는 데이터 파일 (GitHub에 안 올라감)
 ├─ docs/         # 제출용 문서
 │  ├─ README.md                 # 문서 목차·제출 체크리스트
@@ -143,6 +159,9 @@ jeju-weather-tourism/
 │  ├─ 06_문서관리_로테이션.md     # 날짜별 병합·문서 관리 담당자
 │  ├─ 07_이슈_관리.md            # 예상 리스크, 트러블슈팅
 │  ├─ 08_데이터_검증.md          # 대시보드 숫자 ↔ 원본 대조
+│  ├─ 09_백엔드_층구조_ORM.md    # 층 구조 · ORM 전환
+│  ├─ 10_팀원_작업_가이드.md     # Git 순서 · 전환 순서
+│  ├─ 11_데이터_점검표.md        # 탭별 API · 테이블
 │  ├─ images/                   # README 화면 캡처
 │  ├─ meetings/                 # 회의록 (날짜별)
 │  ├─ members/<이름>/           # 팀원별 진행 상황
@@ -152,7 +171,6 @@ jeju-weather-tourism/
 └─ .gitignore
 ```
 
-> 2026-12-17 choi·hong·kkc 브랜치를 main에 병합했습니다 ([문서관리_로테이션](docs/06_문서관리_로테이션.md)).
 > 대시보드는 백엔드를 켠 뒤(`backend/README.md`) `frontend/jeju-dashboard/index.html` 을 브라우저로 엽니다.
 
 ## 시작하기 (각자 내 PC에서)
@@ -179,7 +197,8 @@ git pull origin main
 ## 협업 규칙
 
 ### 브랜치·커밋
-- **main에서 직접 작업하지 않습니다.** 각자 이름 브랜치에서 작업하고, 그날의 문서관리 담당자가 main에 병합합니다 ([문서관리_로테이션](docs/06_문서관리_로테이션.md)).
+- **main에서 직접 작업하지 않습니다.** 각자 브랜치에서 작업하고 PR로 올리면, 다른 사람 1명이 보고 main에 합칩니다 ([작업 가이드](docs/10_팀원_작업_가이드.md)).
+- **충돌은 main이 아니라 PR 브랜치에서 풉니다.** main 가져오기 → 충돌 풀기 → 테스트 · 네 메뉴 확인 → 푸시 → 합치기 순서입니다.
 - 커밋 메시지 앞에 종류를 붙입니다: `docs:` 문서, `weather:` `region:` `spending:` `rentcar:` 담당 코드, `fix:` 수정
 - 다른 사람 폴더(`docs/members/<다른 이름>/`, 다른 사람 회고, 다른 담당 코드 폴더)는 수정하지 않습니다. 고칠 게 있으면 본인에게 알려 주세요.
 

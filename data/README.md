@@ -11,7 +11,7 @@ data/
 ```
 
 ## 정리 규칙
-- 원본은 고치지 않고, 정리는 코드로 합니다 (코드는 각 담당 폴더 `weather/` `region/` `spending/` `rentcar/`에).
+- 원본은 고치지 않고, 정리는 코드로 합니다 (코드는 각 담당 폴더 `weather/` `region/` `spending/` `etl/`에).
 - 정리한 데이터는 팀 DB(`jeju_db`)에 올려서 공유합니다. 파일을 주고받지 않습니다.
 - 공통 키
   - `year_month`: `YYYY-MM` 문자열 (예: `2025-08`)

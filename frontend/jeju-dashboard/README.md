@@ -10,10 +10,10 @@
 | 파일 | 메뉴 | 내용 |
 |---|---|---|
 | `index.html` | (로고 클릭) | 메인 — 계절 요약, 월별 입도객 곡선·월평균기온, 연안·비연안 방문자, Top 3 관광지 (API 연결) |
-| `when.html` | 언제 왐서 | 보기 탭 4개(기관 질문 · 4계절 흐름 · 이 계절 흐름 · 이 계절 안에서): Q1 비수기·Q2 회복·Q11 날씨 충격·그래서·AI 자리 (최글라라 v3·API) |
-| `who.html` | 누게 오맨 | 내국인·외국인 구성, 방문 목적별 계절 지수, 크루즈 (API 연결 · 김경철 와이어프레임·API) |
-| `spend.html` | 뭐에 쓰젠 | 업종별 계절 지수, 1인당 소비, 물가 반영 소비 변화 (API 연결 · 김경철 와이어프레임·API) |
-| `where.html` | 어디 감나 | 보기 탭 5개(지도 · 지역 변화 · 특화·연령 · 4계절 비교 · 날씨 × 유형): 지도(핀·읍면 이름을 누르면 지역 살펴보기), Q7·Q9·Q12 (최글라라 v3·API) |
+| `when.html` | 언제 왐서 | 한 화면씩 넘기는 3개 화면: 무슨 일이 있었나 · 어떤 날씨가 흔드나 · 어느 달에 무엇을 (API 연결 · 최글라라) |
+| `who.html` | 누게 오맨 | 어디서 오나(지도), 계절별 방문, 누가 오나(목적·형태·연령) (API 연결 · 김경철) |
+| `spend.html` | 뭐에 쓰젠 | 소비 추이, 업종 비중, 나라별 국기 카드, 제주시·서귀포시 연령대 지도 (API 연결 · 김경철) |
+| `where.html` | 어디 감나 | 한 화면씩 넘기는 3개 화면: 어디로 가나(지도, 핀·읍면 이름을 누르면 지역 살펴보기) · 관심과 소비 · 관광지 유형·할 일 (API 연결 · 최글라라) |
 
 ## 폴더 구조
 
@@ -28,15 +28,22 @@ jeju-dashboard/
 │  │  └─ charts.css ← 스크롤 구역 차트 (누게 오맨·뭐에 쓰젠)
 │  ├─ js/
 │  │  ├─ icons.js   ← 아이콘 모음 (<use href="#i-이름">)
-│  │  ├─ data.js    ← ★ 모든 수치가 모여 있는 파일
+│  │  ├─ dom.js     ← 화면에 HTML을 안전하게 넣는 함수 (JejuDom.set · esc)
+│  │  ├─ data.js    ← 서버가 꺼지고 저장본에도 없을 때 쓰는 예시값
 │  │  ├─ period.js  ← 분석 기간 달력 (상단 바, 모든 페이지)
 │  │  ├─ common.js  ← 계절 선택·배경 전환·메뉴 표시 (모든 페이지)
 │  │  ├─ api.js     ← 팀 백엔드(FastAPI) 부르기 (서버 주소·캐시·시간 초과·기간 자동으로 붙이기)
+│  │  ├─ api_example.js ← 서버·DB가 꺼졌을 때 쓰는 API 응답 저장본 (도구로 만듦, 직접 고치지 않기)
 │  │  ├─ main.js    ← 메인 페이지 그리기 (API 연결됨)
+│  │  ├─ detail.js  ← 메인 오른쪽 카드를 누르면 나오는 자세한 내용
+│  │  ├─ forecast.js ← 메인 '다음 3개월 예측' 상자
 │  │  ├─ sub.js     ← 메뉴 4개 페이지 공통 (타일 부품·배치·계절 전환)
-│  │  ├─ charts.js  ← 차트 모음 JejuCharts (막대·점·AI 인사이트 칸)
+│  │  ├─ search.js  ← 메뉴 4개 페이지의 AI 검색창
+│  │  ├─ charts.js  ← 차트 모음 JejuCharts (누게 오맨·뭐에 쓰젠)
+│  │  ├─ island3d.js · korea_map.js ← 지도 모양 (제주 섬, 시도 경계)
 │  │  └─ pages/     ← ★ 페이지별 내용 (담당자가 자기 파일만 수정)
-│  │     ├─ season_kit.js ← 언제 왐서·어디 감나 공통 (계산·차트·보기 탭, 최글라라)
+│  │     ├─ season_kit.js ← 언제 왐서·어디 감나 공통 (계산·차트·화면 틀, 최글라라)
+│  │     ├─ jeju_coast.js · jeju_emd.js ← 지도용 해안선·읍면동 경계
 │  │     ├─ when.js   ← 언제 왐서 (API 연결됨)
 │  │     ├─ who.js    ← 누게 오맨 (API 연결됨)
 │  │     ├─ spend.js  ← 뭐에 쓰젠 (API 연결됨)
@@ -55,9 +62,10 @@ jeju-dashboard/
 ## 실제 데이터(API) 보기
 
 1. 백엔드 서버 켜기 (저장소의 `backend/` 폴더에서): `uvicorn app.main:app --reload` → http://127.0.0.1:8000/docs 에서 API 확인
-2. Live Server로 `when.html` 열기 → 아래에 "서버에 연결되지 않아 …" 안내가 없으면 연결된 것
-3. 서버가 꺼져 있으면 `data.js` 예시값으로 그리고, 아래에 "서버에 연결되지 않아 예시값을 보여 줍니다"라고 나옴
-4. 서버 주소가 다르면 페이지 주소 뒤에 `?api=http://주소:포트`를 붙임
+2. Live Server로 `when.html` 열기 → 기간 버튼 아래에 "저장된 예시값" 표시가 없으면 연결된 것
+3. 서버나 DB가 꺼져 있으면 저장본(`api_example.js`) 값으로 그리고, 기간 버튼 아래에 "저장된 예시값 (기간)"이라고 나옴
+   - 화면이 새 API를 부르면 `frontend/tools/api_example_urls.txt`에 주소를 넣고 `python -X utf8 frontend/tools/make_api_example.py`로 저장본을 다시 만듦
+4. 서버 주소가 다르면 페이지 주소 뒤에 `?api=http://주소:포트`를 붙임. 단, `api.js`의 `ALLOW` 목록에 있는 주소만 됨 (팀원 PC로 시연할 때는 그 주소를 먼저 추가)
 
 ## 내 페이지에 API 붙이기 (팀원용)
 
@@ -70,7 +78,7 @@ function load(key) {
     .then(function (rows) { return { summary: rows }; });
 }
 
-// 2) tiles: data 가 있으면 API 값으로, null 이면(서버 꺼짐) data.js 예시값으로 타일을 만듦
+// 2) tiles: data 가 있으면 API 값으로, null 이면(서버도 꺼지고 저장본에도 없음) data.js 예시값으로 타일을 만듦
 function tiles(s, data) {
   if (!data) return fallback(s);
   return [ P.kpi('users', '제목', '값', '단위', '설명'), /* ... */ ];
@@ -87,7 +95,7 @@ JejuSub.page('who', { load: load, tiles: tiles });
 
 ## 수치 바꾸기
 
-- API가 연결되지 않은 페이지의 수치는 **와이어프레임 예시값**임 (`assets/js/data.js`). 서버가 꺼졌을 때도 이 값을 씀.
+- 5개 페이지 모두 API에 연결되어 있음. 서버가 꺼지면 저장본(`api_example.js`)을, 저장본에도 없으면 `assets/js/data.js`의 **와이어프레임 예시값**을 씀.
 - 월별 기온(`monthlyTemp`)은 서버가 꺼졌을 때만 쓰는 예시값 (연결되면 `/api/weather/jeju/monthly` 최근 3년 평균).
 - 점선 타일은 `assets/js/pages/페이지.js`의 `P.empty('안내 문구')` 부분을 실제 차트로 바꾸면 됨.
 - 화면에 HTML을 넣을 때는 `JejuDom.set(요소, 글자)`만 사용 (`assets/js/dom.js`, `innerHTML` 쓰지 않기).
