@@ -19,7 +19,7 @@
 ```
 요청 → routers/      URL · 요청 값 · 응답 · 오류 코드만         (얇게)
          ↓
-       services/     계산 · 판단. DB도 HTTP도 모름                (순수 함수)
+       services/     계산 · 판단. SQL도 HTTP도 모름               (순수 함수)
          ↓
        repositories/ DB 읽기. ORM select 로만                     (계산 X)
          ↓
@@ -30,6 +30,8 @@
 
        schemas/      API 응답 모양 (Pydantic) — 라우터의 response_model
 ```
+
+서비스 가운데 `spot_service` · `correlation_service` · `season_analysis_service` 3개는 DB 세션을 받아 리포지토리 함수에 넘깁니다. 이때도 SQL은 쓰지 않습니다.
 
 | 층 | 해도 되는 것 | 하면 안 되는 것 |
 |---|---|---|
