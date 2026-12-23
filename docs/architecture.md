@@ -29,8 +29,8 @@ flowchart LR
     P1["정제<br/>결측 · 이상값 · 읍면동 맞추기"]
     P2["적재<br/>임시표 → UPSERT"]
   end
-  DB[("Database<br/>PostgreSQL 18 · 표 71개")]
-  subgraph API["FastAPI 백엔드 · API 69개"]
+  DB[("Database<br/>PostgreSQL 18 · 표 72개")]
+  subgraph API["FastAPI 백엔드 · API 70개"]
     R["routers<br/>주소 · 요청 검사"]
     V["services<br/>계산 · 근거 문장"]
     Q["repositories<br/>DB 읽기"]
@@ -54,7 +54,7 @@ flowchart LR
 |---|---|---|
 | Client | 화면 5개. 계절과 기간을 고르면 API를 불러 그래프를 그림 | `frontend/jeju-dashboard/` |
 | FastAPI 백엔드 | 요청 값 검사, 계산, 오류 처리 | `backend/app/` |
-| Database | 원본을 정제한 표 71개. 연월과 읍면동으로 연결 | 팀 DB `jeju_db` |
+| Database | 원본을 정제한 표 72개. 연월과 읍면동으로 연결 | 팀 DB `jeju_db` |
 | 수집 · 적재 | 자료별 Python 코드. 입도객과 날씨는 매달 자동 갱신 | `weather/` `region/` `spending/` `etl/` |
 | LLM 연동 | AI 서버 확인, 질문, 답 정리, 숫자 대조 | `backend/app/ai_client.py` |
 
@@ -89,10 +89,10 @@ flowchart LR
 | 결정 | 이유 |
 |---|---|
 | 날씨 × 제주 관광을 주제로 | 제주 관광은 계절에 따라 크게 달라지는데, 날씨·입도객·소비 자료를 한 화면에서 비교하기 어려웠습니다. |
-| 연월(`year_month`)과 읍면동(`region_name`)을 공통 키로 | 출처가 다른 자료를 같은 달, 같은 지역으로 묶어 비교하려고 했습니다. 기준표 `dim_month`, `dim_region`에 외래키로 연결합니다(외래키 75개). |
+| 연월(`year_month`)과 읍면동(`region_name`)을 공통 키로 | 출처가 다른 자료를 같은 달, 같은 지역으로 묶어 비교하려고 했습니다. 기준표 `dim_month`, `dim_region`에 외래키로 연결합니다(외래키 76개). |
 | 겨울은 **12월이 속한 해**로 | 두 팀원의 기준이 달라 같은 '2024 겨울'의 숫자가 달랐습니다. 기상청 방식으로 통일했습니다. |
 | 적재는 임시표 → UPSERT | 다시 실행해도 같은 행이 두 번 들어가지 않게 하는 공통 방식입니다. 아직 이 방식이 아닌 코드는 [운영 가이드 6장](12_구축_운영_가이드.md#6-데이터-갱신-확인)에 적었습니다. |
-| DB 구조는 Alembic으로 관리 | 표를 언제 왜 바꿨는지 번호 순서로 남기려고 했습니다(0001 ~ 0006). |
+| DB 구조는 Alembic으로 관리 | 표를 언제 왜 바꿨는지 번호 순서로 남기려고 했습니다(0001 ~ 0007). |
 
 ### 백엔드
 
