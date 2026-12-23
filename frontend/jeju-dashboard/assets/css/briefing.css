@@ -1,3 +1,12 @@
+/* 발표(빔프로젝터)용: 브리핑은 화면 전체를 쓰니까 배경 막을 오른쪽까지 고르게 깔기.
+   기본 막(base.css .veil)은 왼쪽·아래만 어둡고 오른쪽은 투명 → 밝은 하늘·유채꽃 위에서 흰 글자·막대가 날아감 (12-23) */
+body[data-page="briefing"] .veil{opacity:1;
+  background:
+    linear-gradient(rgba(5,20,38,.38),rgba(5,20,38,.38)),
+    linear-gradient(100deg,rgba(5,20,38,.45) 0%,rgba(5,20,38,.22) 50%,rgba(5,20,38,.12) 100%),
+    linear-gradient(0deg,rgba(5,20,38,.5) 0%,rgba(5,20,38,.2) 35%,transparent 60%)}
+/* 큰 유리판도 흰빛 대신 어두운 남색 유리 — 밝은 배경이 비쳐도 흰 글자와 대비 유지 */
+body[data-page="briefing"] .card{background:linear-gradient(180deg,rgba(8,24,44,.34) 0%,rgba(8,24,44,.42) 100%);border:1px solid rgba(255,255,255,.16)}
 /* 기관 브리핑 (briefing.html · pages/briefing.js) — 2026-12-23 홍미경. 크기는 모두 calc(N*var(--u)) */
 .bf-ops,.bf-fest{gap:calc(10*var(--u))}
 .bf-ms{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:space-evenly;gap:calc(8*var(--u))}
@@ -37,31 +46,31 @@
 .bf-cal{flex:1;min-height:calc(90*var(--u));display:grid;grid-template-columns:repeat(12,1fr);gap:calc(5*var(--u))}
 .bf-c{display:flex;flex-direction:column;align-items:center;gap:calc(4*var(--u));border-radius:calc(9*var(--u));padding:calc(4*var(--u)) 0;transition:background .3s}
 .bf-c .bar{position:relative;flex:1;width:calc(14*var(--u))}
-.bf-c .bar::before{content:"";position:absolute;left:calc(-4*var(--u));right:calc(-4*var(--u));top:50%;height:1px;background:rgba(255,255,255,.35)}
+.bf-c .bar::before{content:"";position:absolute;left:calc(-4*var(--u));right:calc(-4*var(--u));top:50%;height:1px;background:rgba(255,255,255,.55)}
 .bf-c .bar i{position:absolute;left:0;right:0;border-radius:calc(4*var(--u))}
-.bf-c b{font-size:calc(12*var(--u));font-weight:500;opacity:.85}
+.bf-c b{font-size:calc(12*var(--u));font-weight:500;opacity:.95}
 .bf-c.k-outdoor .bar i{background:var(--accent)}
 .bf-c.k-indoor .bar i{background:rgba(255,255,255,.08);border:calc(2*var(--u)) solid var(--accent);box-sizing:border-box}
-.bf-c.k-busy .bar i{background:rgba(255,255,255,.35)}
+.bf-c.k-busy .bar i{background:rgba(255,255,255,.5)}
 .bf-c.on{background:rgba(255,255,255,.14)}.bf-c.on b{opacity:1;font-weight:700}
 .bf-c.nx b{text-decoration:underline;text-underline-offset:calc(3*var(--u))}
 .bf-lg{display:flex;flex-wrap:wrap;gap:calc(12*var(--u));font-size:calc(11.5*var(--u));opacity:.9}
 .bf-lg span{display:inline-flex;align-items:center;gap:calc(5*var(--u))}
 .bf-lg i{width:calc(10*var(--u));height:calc(10*var(--u));border-radius:calc(3*var(--u))}
-.bf-lg .k-outdoor i{background:var(--accent)}.bf-lg .k-indoor i{border:calc(2*var(--u)) solid var(--accent);box-sizing:border-box}.bf-lg .k-busy i{background:rgba(255,255,255,.35)}
+.bf-lg .k-outdoor i{background:var(--accent)}.bf-lg .k-indoor i{border:calc(2*var(--u)) solid var(--accent);box-sizing:border-box}.bf-lg .k-busy i{background:rgba(255,255,255,.5)}
 .bf-lg .nxl i{height:1px;border-bottom:1px solid #fff;border-radius:0}
-.bf-rule{margin:0;font-size:calc(11*var(--u));line-height:1.5;opacity:.75}
+.bf-rule{margin:0;font-size:calc(11*var(--u));line-height:1.5;opacity:.9}
 /* ① 1년 흐름 선 그래프 (2026-12-23) — 선 2px, 격자는 흐리게, 점 · 글자는 HTML */
 .bf-lgd{display:flex;flex-wrap:wrap;gap:calc(14*var(--u));font-size:calc(11.5*var(--u));opacity:.9}
 .bf-lgd span{display:inline-flex;align-items:center;gap:calc(6*var(--u))}
-.bf-lgd i{display:inline-block;width:calc(18*var(--u));height:0;border-top:calc(2*var(--u)) solid rgba(255,255,255,.6)}
+.bf-lgd i{display:inline-block;width:calc(18*var(--u));height:0;border-top:calc(2*var(--u)) solid rgba(255,255,255,.78)}
 .bf-lgd .f i{border-top:calc(3*var(--u)) solid var(--accent)}
 .bf-lgd .b i{height:calc(10*var(--u));border:0;background:var(--accent);opacity:.3;border-radius:calc(2*var(--u))}
 .bf-lgd .a i{border-top:1px dashed rgba(255,255,255,.7)}
 .bf-chart{flex:1;min-height:calc(170*var(--u));display:flex;flex-direction:column;padding-left:calc(34*var(--u))}
 .bf-chart .plot{position:relative;flex:1;min-height:0}
 .bf-chart svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
-.bf-chart .usual{fill:none;stroke:rgba(255,255,255,.6);stroke-width:2;vector-effect:non-scaling-stroke;stroke-linejoin:round}
+.bf-chart .usual{fill:none;stroke:rgba(255,255,255,.78);stroke-width:2;vector-effect:non-scaling-stroke;stroke-linejoin:round}
 .bf-chart .fc{fill:none;stroke:var(--accent);stroke-width:3;vector-effect:non-scaling-stroke;stroke-linejoin:round;stroke-linecap:round}
 .bf-chart .band{fill:var(--accent);opacity:.25}
 .bf-chart .g{position:absolute;left:0;right:0;height:0;border-top:1px solid rgba(255,255,255,.12)}
