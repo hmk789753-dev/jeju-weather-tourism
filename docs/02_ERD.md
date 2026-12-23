@@ -10,6 +10,7 @@
 > **2026-12-21 삭제 (홍미경, 최글라라 동의):** 렌터카 표 `rentcar_operation_monthly`를 쓰지 않기로 해서 마이그레이션 `0002_drop_rentcar`로 지움 → **테이블 60개, 외래키 64개**. 아래 본문의 렌터카 언급은 당시 기록입니다.
 > **2026-12-21 ~ 22 (마이그레이션 0003 · 0004):** 김경철 `0003_region_gender_age` — 읍면동 성·연령 구성비 표 2개(`datalab_region_gender_age_visitor_share`, `..._spending_share`, 외래키 3개씩). 최글라라 `0004_existing_tables` — 이미 팀 DB에 있던 표 6개(`datalab_center_spot_monthly` 중심 관광지, `datalab_foreign_*` 외국인 방문·소비 5개)를 기록에 넣고, 중심 관광지로 바꾸며 지운 `datalab_paid_attraction_monthly`를 기록에서도 삭제 → **표 67개, 외래키 70개** (2026-12-22 DB에서 확인, Alembic 기록표 `alembic_version` 제외). `check_baseline.py`로 팀 DB와 차이 0.
 > **2026-12-22 ~ 23 (마이그레이션 0005 · 0006):** 김경철 `0005_industry_demand` — 업종별 성·연령 소비 구성비(`datalab_industry_gender_age_spending_share`)와 관광수요 지수 2개(`datalab_demand_index_monthly`, `datalab_demand_indicator_monthly`), 외래키 1개씩. 최글라라 `0006_weather_coldwave` — 한파 날짜별 표 `weather_coldwave_daily`, 외래키 2개 → **표 71개, 외래키 75개** (2026-12-23 DB에서 확인, `alembic_version` 제외).
+> **2026-12-23 (마이그레이션 0007, 팀 DB 적용 전):** 김경철 `0007_foreign_country_monthly` — 외국인 관광소비 국가별 비율 월별(`datalab_foreign_spending_country_share_monthly`, 외래키 `year_month` → `dim_month`)
 > 적용 전 백업: DB 관리자 PC `C:\Users\ICT01\jeju_db_backup\jeju_db_before_fk_20261215.dump` (pg_dump). 이력은 `data_update_log`에 기록.
 
 ## 1. 설계 방향
@@ -75,6 +76,7 @@ erDiagram
     dim_month ||--o{ datalab_region_gender_age_spending_share : "year_month"
     dim_month ||--o{ datalab_industry_gender_age_spending_share : "year_month"
     dim_month ||--o{ datalab_demand_index_monthly : "year_month"
+    dim_month ||--o{ datalab_foreign_spending_country_share_monthly : "year_month"
     dim_month ||--o{ datalab_demand_indicator_monthly : "year_month"
     dim_month ||--o{ weather_coldwave_daily : "year_month"
     dim_month ||--o{ marine_visitor_monthly : "year_month"

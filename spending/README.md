@@ -73,6 +73,7 @@ python spending/load_cleaned_xxx.py --by kkc --note "무엇을 왜"   # 4. (Merg
 | 읍면동 성·연령 구성비 (2020-01~2026-10) | `clean_datalab_region_gender_age.py` | `load_cleaned_region_gender_age.py` |
 | 업종별 성·연령 소비 구성비 (2020-01~2026-10) | `clean_datalab_industry_gender_age.py` | `load_cleaned_industry_gender_age.py` |
 | 관광수요 지수 (2020-01~2026-10) | `clean_datalab_demand_index.py` | `load_cleaned_demand_index.py` |
+| 외국인 소비 국가별 비율 월별 (2020-01~2026-10) | `clean_datalab_foreign_country_monthly.py` (연도별·외래객 정제를 먼저: 검증용) | `load_cleaned_foreign_country_monthly.py` |
 
 ## 테이블 (행 수는 2026-12-23 팀 DB 기준)
 
@@ -96,6 +97,7 @@ python spending/load_cleaned_xxx.py --by kkc --note "무엇을 왜"   # 4. (Merg
 | `datalab_foreign_visitor_monthly` | 외래객 방한현황 - 외국인 방문자수 | 82 | year_month |
 | `datalab_foreign_visitor_country_share` | 국가별 방문자 비율 (연 단위) | 174 | year_month_start, country |
 | `datalab_foreign_spending_country_share` | 국가별 관광소비 비율 (연 단위) | 236 | year_month_start, country |
+| `datalab_foreign_spending_country_share_monthly` | 국가별 관광소비 비율 (월 단위, 마이그레이션 `0007`, 적재 전) | 2,733 | year_month, country |
 | `datalab_foreign_easypay_country_share` | 간편결제 국적별 비율 (연 단위, 2024~) | 11 | year_month_start, country |
 | `datalab_foreign_easypay_industry_monthly` | 간편결제 업종별 소비액 (2024-01~) | 272 | year_month, industry_large |
 | `datalab_region_gender_age_spending_share` | 읍면동 관광소비 성·연령 구성비 | 35,260 | year_month, region_name, gender, age_group |
@@ -108,12 +110,15 @@ python spending/load_cleaned_xxx.py --by kkc --note "무엇을 왜"   # 4. (Merg
 
 업종별 성·연령 소비 구성비와 관광수요 지수 2개는 마이그레이션 `0005_industry_demand`(PR #35)로 표를 만들고 2026-12-23 적재 (`data_update_log` id 164~166)
 
+외국인 소비 국가별 비율 월별은 마이그레이션 `0007_foreign_country_monthly`가 팀 DB에 적용된 뒤 적재합니다. 원본은 데이터랩에서 한 달씩 받은 zip이고 `data/raw/spending/foreign_monthly/`에 받은 이름 그대로 둡니다 (파일 안에 달이 없어 이름의 `YYYYMM-YYYYMM`으로 구분).
+
 ### 참고
 - 인기동네·인기관광지는 월별이 아니라 **기간 집계**(연 단위, 2026년은 01~10월)라 `year_month_start`/`year_month_end`로 표시
 - 금액은 모두 **원** 단위 (`spending_krw`, `sales_krw`). 데이터랩 소비액은 원본 천원 × 1000
 - `card_region_industry_sales`는 같은 연월·구분·읍면동·업종에 행이 여러 개라 항상 `SUM()`으로 집계
 - `datalab_tour_spending_industry_*`의 `industry_mid='관광총소비'` 행은 총합이라 업종별 집계 땐 뺌
 - `datalab_foreign_visitor_monthly`는 데이터랩 방문자 집계라 입도객(`visitor_island_monthly.foreign_visitors`)과 정의가 달라 값이 큼. 섞어 쓰지 말 것
+- `datalab_foreign_spending_country_share_monthly`은 비율(%)이라 여러 달을 합칠 때 단순 평균하지 않고, 그 달 외국인 소비 금액(`datalab_tour_spending_industry_monthly`의 `관광총소비`)으로 가중 평균합니다. 이렇게 합친 1년 값은 연 단위 표와 0.1%p 안에서 같음
 - `datalab_region_gender_age_*`는 비율(%)이고, 연령 구간이 관광소비(10대~80대)와 방문자수(10대 미만~70대)가 다름
 - `datalab_industry_gender_age_spending_share`는 비율(%)이고 시군구별 업종 금액이 없어 **제주 전체 값으로 합칠 수 없음**. 제주시·서귀포시를 따로 보여 줄 것. 내국인·외국인 구분도 없음
 - `datalab_demand_*`는 이름이 '소비액·방문자수'여도 **금액·인원이 아닌 지수**. 숙박·체류 지표는 2023-07~2024-03에 값이 끊겨 추이 비교에 쓰지 않음 ([`CLEANING.md`](CLEANING.md))
