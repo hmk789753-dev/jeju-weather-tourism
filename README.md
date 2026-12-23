@@ -76,10 +76,10 @@ flowchart LR
 
 | 상태 (2026-12-23 `main` 기준) | 라우터 |
 |---|---|
-| ORM으로 바꿈 | `forecast`(본보기), `briefing`, `insights`, `season_trend`, `visitors` |
+| ORM으로 바꿈 | `forecast`(본보기), `briefing`, `insights`, `season_trend`, `visitors`, `weather`, `region` |
 | 대부분 바꿈 | `season` (크루즈 부분 SQL 5곳이 남음) |
 | 층만 나눔 | `analysis` (같은 달 평균과의 비교 · 상관계수 SQL을 `repositories`로 옮김) |
-| 아직 SQL | `spending` 10곳, `region` 7곳, `weather` 6곳, `analysis_spending` 2곳 |
+| 아직 SQL | `spending` 10곳, `analysis_spending` 2곳 |
 
 화면에 중요한 기능부터 바꿨습니다. 한 번에 라우터 하나씩, `backend/tools/api_snapshot.py`로 바꾸기 전과 후의 응답이 같은지 비교하며 옮깁니다.
 

@@ -84,7 +84,7 @@ return list(db.scalars(stmt))
 | `AVG(x) OVER (PARTITION BY month)` | `func.avg(T.x).over(partition_by=T.month)` |
 | `JOIN w USING (ym)` | `.join(W, W.ym == T.ym)` |
 | `WITH cte AS (...)` | `cte = select(...).cte("cte")` |
-| `ROUND(x::numeric, 1)` | 서비스에서 `round(x, 1)` (계산은 서비스로) |
+| `ROUND(x::numeric, 1)` | 서비스에서 `visitor_service.rounded(x, 1)`. 파이썬 `round()`는 0.25 → 0.2, DB는 0.3이라 값이 달라질 수 있음 |
 
 - 집계(SUM·AVG·GROUP BY)는 DB에서 하는 게 빠르므로 **리포지토리에 그대로** 둡니다. 다만 비율·편차·예측처럼 "읽은 뒤의 계산"은 서비스로 옮깁니다.
 - 결과 행: 모델 전체를 읽으면 `db.scalars(stmt)`(객체 목록), 고른 열만 읽으면 `db.execute(stmt).mappings().all()`(dict 목록).
@@ -100,7 +100,7 @@ return list(db.scalars(stmt))
 
 ## 7. 진행 현황
 
-2026-12-22 기준 (라우터 안 `conn.execute` 수는 그때 센 값)
+2026-12-23 PR #76까지 기준 (라우터 안 `execute(` 수). 라우터 11개 중 8개는 0, 나머지 3개에 17곳이 남음
 
 | 라우터 | 담당 | ORM · 층 구조 | 남은 SQL |
 |---|---|---|---|
@@ -110,7 +110,11 @@ return list(db.scalars(stmt))
 | `season_trend.py` | 최글라라 | ✅ 전환 (2026-12-22): 얇은 라우터 + 서비스 6개(`season_period` · `season_when` · `season_where` · `season_place` · `season_weather` · `season_insight`) + `season_trend_repository` + `schemas/season_trend`. 12-23에 새 기능을 같은 구조로 더함: 서비스 `season_view`(AI 창의 핵심 숫자) · `season_part`('그래서' 인사이트) · `correlation`(날씨 × 입도객) · `spot`(관광지 창), 리포지토리 `correlation_repository` · `spot_repository` | 0 |
 | `analysis.py` | 최글라라 | 🔶 층만 나눔: SQL은 `analysis_repository`, 해석 문장은 `analysis_service`. 창 함수·`corr()`이라 SQL 문장은 그대로 | 0 (리포지토리에 3) |
 | `visitors.py` | 최글라라 | ✅ 전환 (2026-12-23): 리포지토리 `visitor_repository`, 서비스 `visitor_service`, `schemas/visitors` | 0 |
-| `spending.py` · `region.py` · `weather.py` · `analysis_spending.py` | 김경철 · 최글라라 | ⬜ | 25 |
+| `briefing.py` | 홍미경 | ✅ 처음부터 층 구조로 만듦 (PR #42): 리포지토리 `briefing_repository`, 서비스 `briefing_service` · `briefing_extra`, `schemas/briefing` | 0 |
+| `weather.py` | 최글라라 | ✅ 전환 (2026-12-23, PR #75): 리포지토리 `weather_repository`, 서비스 `weather_service`(제주 평균 반올림), `schemas/weather` | 0 |
+| `region.py` | 최글라라 | ✅ 전환 (2026-12-23, PR #76): 리포지토리 `region_repository`, `schemas/region`, 모델 `marine`. 계산이 없어 서비스는 만들지 않음 | 0 |
+| `analysis_spending.py` | 김경철 | ⬜ | 2 |
+| `spending.py` | 김경철 | ⬜ | 10 |
 
 ## 8. 남은 전환 계획
 
@@ -121,5 +125,5 @@ return list(db.scalars(stmt))
 | 1 | `season.py`의 AI 해설 코드(근거 번호 붙이기 · 프롬프트 · `basis` 읽기)를 지우고 `services/insight_service.py`의 `numbered_prompt` · `answer_with_evidence`를 쓰기 (`season_trend.py`는 2026-12-22에 바꿈) | 두 벌이라 한쪽만 고치면 답 형식이 달라짐 (이슈 T6과 같은 종류) |
 | 2 | AI 해설에서 숫자 모으기(DB)와 AI 부르기를 나눠, DB 연결을 먼저 돌려주기. `insights.py` · `season_trend.py`는 AI를 부르기 직전에 연결을 닫게 함(2026-12-22), **`season.py`가 남음** | AI를 기다리는 최대 60초 동안 DB 연결을 잡고 있음 |
 | 3 | ~~`insights.py`가 부르는 `analysis.visitors_monthly`·`correlation`을 `repositories/analysis_repository.py`로 옮기기~~ ✅ 2026-12-22 | 라우터가 다른 라우터 함수를 부르면 URL 파라미터 변경이 AI 해설까지 깨뜨림 |
-| 4 | 남은 라우터 5개를 하나씩 전환 (`api_snapshot.py`로 전후 비교) | SQL이 적은 파일부터: `analysis_spending` 2곳 → `season` 5 → `weather` 6 → `region` 7 → `spending` 10 (2026-12-23 강사 피드백) |
+| 4 | 남은 라우터 3개를 하나씩 전환 (`api_snapshot.py`로 전후 비교) | SQL이 적은 파일부터: `analysis_spending` 2곳 → `season` 5 → `spending` 10 (2026-12-23 강사 피드백). `weather` · `region`은 ✅ 2026-12-23 |
 
