@@ -1,4 +1,5 @@
-alembic>=1.13
-sqlalchemy>=2.0
-psycopg[binary]>=3.2
-python-dotenv>=1.0
+# 2026-12-22 버전 고정 (backend/requirements.txt 와 같은 버전)
+alembic==1.20.1
+sqlalchemy==2.1.10
+psycopg[binary]==3.3.10
+python-dotenv==1.2.4
