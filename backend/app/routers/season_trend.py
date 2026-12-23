@@ -8,7 +8,7 @@
 
 층 구조 (2026-12-22 전환, 가이드: docs/09_백엔드_층구조_ORM.md)
   라우터(여기)  : URL · 요청 값 · 404/422 만
-  서비스        : season_when(언제) · season_where(검색) · season_place(동선·소비) · season_weather(날씨) · season_insight(AI 근거) · season_period(기간)
+  서비스        : season_when(언제) · season_where(검색) · season_place(동선·소비) · season_weather(날씨) · season_insight(AI 근거) · season_part('그래서' AI 인사이트) · season_period(기간)
                   spot(관광지·지역 창) · correlation(날씨 상관)
   리포지토리    : repositories/season_trend_repository.py (ORM select)
   스키마        : schemas/season_trend.py
@@ -27,7 +27,7 @@ from app.schemas.season_trend import RegionResponse, SeasonRow, WhenResponse
 from app.schemas.spot import SpotResponse
 from app.services import correlation_service, spot_service
 from app.services import season_insight_service as insight_svc, season_place_service as place_svc, season_weather_service as weather_svc
-from app.services import season_when_service as when_svc, season_where_service as where_svc
+from app.services import season_part_service as part_svc, season_when_service as when_svc, season_where_service as where_svc
 from app.services.season_calc import season_of
 from app.services.season_period import DEFAULT_P, NoData, Period, pick, recent_label
 
@@ -264,3 +264,46 @@ def insight_when(db: Db, season: SeasonAnyParam = "전체", question: QuestionPa
 def insight_where(db: Db, season: SeasonAnyParam = "전체", question: QuestionParam = None,
                   start: StartParam = None, end: EndParam = None, preview: PreviewParam = False):
     return season_insight(db, "where", season, question, start, end, preview)
+
+
+def part_facts(db: Session, part: str, s: str, compare: bool, kind: str | None, p: Period) -> tuple[list[str], int, str | None]:
+    """그 칸에 필요한 자료만 읽어 (근거 문장, 관계를 읽는 데 쓴 달 수, AI 없이 숫자로 만든 해석)으로"""
+    if part == "wkind":
+        search, wx = repo.search_rows(db, p, "전체"), repo.weather_monthly(db, p)
+        facts, rels = part_svc.wkind_facts(kind, search, wx, p)
+        return facts, part_svc.n_kind_months(search, wx), part_svc.plain(part, s, compare, {}, rels)
+    wc = correlation_service.weather_correlation(db, p)
+    months = part_svc.n_months(part, s, compare, wc)
+    if part in part_svc.WHEN_PARTS:
+        facts = {"mon": part_svc.mon_facts, "wx": part_svc.wx_facts, "plan": part_svc.plan_facts}[part](s, wc, compare)
+        rels = part_svc.relations([("입도객", dict(zip(wc["months"], wc["visitors"])))], wc, part_svc.ALL if compare else s)
+        return facts, months, part_svc.plain(part, s, compare, wc, rels)
+    facts, items = where_part_facts(db, part, s, compare, p, wc)
+    return facts, months, part_svc.plain(part, s, compare, wc, part_svc.relations(items, wc, s, part_svc.TOPIC_WX))
+
+
+def where_part_facts(db: Session, part: str, s: str, compare: bool, p: Period, wc: dict) -> tuple[list[str], part_svc.Items]:
+    """어디 감나 칸: (근거 문장, 날씨와 짝지어 볼 월별 값)"""
+    search = repo.search_rows(db, p)
+    sr = where_svc.group_search(search, repo.spot_regions(db), p)
+    if part == "spots":
+        return part_svc.spots_facts(s, sr, search, repo.center_rows(db, p), wc)
+    if part == "age":
+        return part_svc.age_facts(s, sr, search, wc)
+    if part == "card":
+        return part_svc.card_facts(s, sr, repo.card_rows(db, "내국인 관광객", p), wc)
+    return part_svc.kind_facts(s, sr, search, wc, compare)
+
+
+@router.get("/insight/part", response_model=Insight, summary="화면 한 칸('그래서' 자리)의 날씨 × 관광 AI 인사이트",
+            description="part = 언제 왐서 mon·wx·plan / 어디 감나 spots·age·card·kind·wkind. 고른 기간·계절·종합 비교(compare)·유형(kind, wkind 만) 조건에서 그 칸의 집계값만 보냅니다. "
+                        "관계를 읽을 달이 6달보다 적으면(data.months < data.min_months) AI를 부르지 않고 result = null. data.plain = AI 없이 숫자로 만든 해석(AI가 늦거나 안 될 때 화면이 대신 보여 줌). " + INSIGHT_DESC)
+def insight_part(db: Db, part: Annotated[Literal["mon", "wx", "plan", "spots", "age", "card", "kind", "wkind"], Query(description="화면 칸")],
+                 season: Annotated[Literal["봄", "여름", "가을", "겨울"], Query(description="봄 | 여름 | 가을 | 겨울")],
+                 compare: Annotated[bool, Query(description="종합 비교 스위치가 켜졌는지 (mon·wx·plan·kind)")] = False,
+                 kind: Annotated[Literal["해변·바다", "오름·산", "숲·정원·자연", "테마·실내"] | None, Query(description="고른 관광지 유형 (wkind)")] = None,
+                 tone: Annotated[Literal["easy", "todo", "numbers"] | None, Query(description="다시 묻기 조건: easy 더 쉽게 · todo 할 일 위주 · numbers 근거 숫자만")] = None,
+                 start: StartParam = None, end: EndParam = None, preview: PreviewParam = False):
+    p = period(start, end)
+    facts, months, text = part_facts(db, part, season, compare, kind, p)
+    return part_svc.insight(part, season, compare, kind, p, facts, months, text, preview, before_ai=db.close, tone=tone)

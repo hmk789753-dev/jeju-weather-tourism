@@ -2,7 +2,8 @@
 import pytest
 
 from app.services import insight_service, season_insight_service as insight_svc, season_place_service as place_svc
-from app.services import season_when_service as when_svc, season_where_service as where_svc
+from app.services import season_part_service as part_svc, season_when_service as when_svc, season_where_service as where_svc
+from app.services.correlation_service import ALL, correlate
 from app.services.season_period import NoData, recent_years, season_months, span_years
 
 P = ("2024-03", "2026-02")
@@ -75,3 +76,81 @@ def test_ai_answer_keeps_only_known_evidence(monkeypatch):
     out = insight_svc.insight("when", "봄", None, P, pairs, {}, False, before_ai=lambda: order.append("close"))
     assert order == ["close", "ai"] and out["result"]["basis"] == [2]
     assert "- [1] 입도객 10명" in out["prompt"] and [e["n"] for e in out["evidence"]] == [1, 2]
+
+
+# ---------- '그래서' 자리 AI 해석 (2026-12-23) ----------
+def fake_correlation():
+    """봄 6달: 비가 많을수록 입도객이 적음"""
+    months = [f"{y}-{m}" for y in (2024, 2025) for m in ("03", "04", "05")]
+    v, rain = [100, 120, 140, 90, 110, 150], [12, 8, 5, 14, 10, 3]
+    by = {s: correlate(dict(zip(months, v)), dict(zip(months, rain)), s) for s in ("봄", ALL)}
+    return {"months": months, "visitors": v, "factors": [{"key": "rain_days", "label": "비 온 날", "unit": "일", "values": rain, "by_season": by}]}
+
+
+def test_part_facts_use_only_that_part():
+    wc = fake_correlation()
+    mon = part_svc.mon_facts("봄", wc, False)
+    assert "봄 월평균 입도객 118명 (6달)" == mon[0]                       # 기간에 봄만 있으면 '모든 달 평균'과 비교하지 않음
+    assert "2024년 3월 100명, +5.3%" in mon[1] and "비 온 날 12.0일(같은 달 평균 13.0일)" in mon[1]
+    assert "비 온 날 -1.00" in mon[-1] and not any("종합" in f for f in mon)
+    assert any(f.startswith("종합 비교") for f in part_svc.mon_facts("봄", wc, True))   # 종합 비교를 켰을 때만
+    assert "값이 작은 3달 평균 137명 → 큰 3달 평균 100명 (-26.8%)" in part_svc.wx_facts("봄", wc, False)[1]
+    assert [f[:2] for f in part_svc.plan_facts("봄", wc, False)[:3]] == ["3월", "4월", "5월"]
+
+
+def test_part_facts_without_data():
+    empty = {"months": [], "visitors": [], "factors": []}
+    sr = where_svc.group_search([], {}, P)
+    assert "자료가 없음" in part_svc.mon_facts("봄", empty, False)[0] and part_svc.wx_facts("봄", empty, False)
+    assert "자료가 없음" in part_svc.plan_facts("봄", empty, False)[0]
+    for f in (part_svc.spots_facts("봄", sr, [], [], empty), part_svc.age_facts("봄", sr, [], empty), part_svc.card_facts("봄", sr, [], empty),
+              part_svc.kind_facts("봄", sr, [], empty, True), part_svc.wkind_facts(None, [], {}, P)):
+        assert "없음" in f[0][0] and part_svc.plain("spots", "봄", False, empty, []) is None
+
+
+def test_part_insight_prompt_and_order(monkeypatch):
+    order = []
+    monkeypatch.setattr(insight_service.ai_client, "generate", lambda prompt, rule: order.append("ai") or '{"basis": [1, 7], "summary": "비가 많은 달에 30% 적었어요.", "actions": []}')
+    out = part_svc.insight("wkind", "봄", False, "해변·바다", ("2023-03", "2026-02"), ["근거 하나"], 9, None, False, before_ai=lambda: order.append("close"))
+    assert order == ["close", "ai"] and out["result"]["basis"] == [1] and out["result"]["unverified"] == ["30%"]
+    assert "해변·바다" in out["prompt"] and "방문객 수가 아니다" in out["prompt"] and out["period"]["label"] == "2023.03~2026.02"
+    gap = lambda part, p: part_svc.GAP_NOTE in part_svc.insight(part, "봄", False, None, p, ["x"], 9, None, True, before_ai=lambda: None)["facts"]  # noqa: E731
+    assert gap("spots", ("2023-03", "2026-02")) and not gap("spots", ("2024-03", "2026-02")) and not gap("mon", ("2023-03", "2026-02"))
+
+
+def test_part_insight_too_few_months_and_tone(monkeypatch):
+    # 달이 6달보다 적으면 AI를 부르지 않음 (토큰도 안 씀) · 다시 묻기 조건은 프롬프트에만 더해짐
+    asked = []
+    monkeypatch.setattr(insight_service.ai_client, "generate", lambda prompt, rule: asked.append(prompt) or '{"basis": [1], "summary": "요약", "actions": []}')
+    ask = lambda n, tone=None: part_svc.insight("wx", "봄", False, None, P, ["근거"], n, "숫자 해석", False, before_ai=lambda: None, tone=tone)  # noqa: E731
+    few = ask(3)
+    assert not asked and few["result"] is None and few["data"] == {"months": 3, "min_months": 6, "plain": None}
+    assert ask(6)["result"]["summary"] == "요약"
+    ask(6, "easy")
+    assert "쉬운 말로" not in asked[0] and "쉬운 말로" in asked[1]
+
+
+def test_part_months():
+    wc = {**fake_correlation(), "months": ["2024-03", "2024-04", "2024-07"]}
+    assert [part_svc.n_months(*a, wc) for a in (("wx", "봄", False), ("wx", "봄", True), ("kind", "봄", True))] == [2, 3, 2]
+    assert part_svc.n_kind_months([{"ym": "2023-05"}, {"ym": "2024-05"}, {"ym": "2024-05"}, {"ym": "2024-06"}], {"2023-05": {}, "2024-05": {}}) == 1
+
+
+def test_plain_says_only_what_numbers_say():
+    # AI 없이 만든 해석: 우연 수준을 넘은 날씨만, 같은 달끼리도 그런지에 따라 말이 달라짐
+    wc = fake_correlation()
+    rel = part_svc.relations([("입도객", dict(zip(wc["months"], wc["visitors"])))], wc, "봄")
+    wx = part_svc.plain("wx", "봄", False, wc, rel)
+    assert wx == "봄엔 비 온 날이 많은 달일수록 입도객이 함께 줄었고, 같은 달끼리 비교해도 그래요. 비 온 날이 많은 절반의 달은 나머지 절반보다 입도객이 26.8% 적았어요."
+    assert "가장 적게 온 2025년 3월(-5.3%)의 비 온 날은 14.0일, 평소엔 13.0일" in part_svc.plain("mon", "봄", False, wc, rel)
+    assert "가장 한산한 3월의 비 온 날은 13.0일, 가장 붐비는 5월은 4.0일이에요." in part_svc.plain("plan", "봄", False, wc, rel)
+    say = lambda *r: part_svc.plain("spots", "봄", False, wc, [(n, {"평균기온": (raw, .65, same, .65)}) for n, raw, same in r])  # noqa: E731
+    assert "뚜렷하게 함께 움직인 날씨가 없어요" in say(("성산일출봉", .5, .9))
+    assert "계절 영향일 수 있어요" in say(("성산일출봉", .8, .2))
+    assert say(("함덕해수욕장", .9, .7), ("비자림", .8, .1), ("협재해수욕장", .2, .1)).endswith("그런 것은 함덕해수욕장이에요. (3곳 중 2곳)")
+
+
+def test_part_answer_is_at_most_1000_chars():
+    assert part_svc._cap("짧은 글이에요.") == "짧은 글이에요."
+    long = part_svc._cap("바람이 강한 달에는 입도객이 적었어요. " * 80)
+    assert 900 < len(long) <= 1000 and long.endswith("적었어요.")

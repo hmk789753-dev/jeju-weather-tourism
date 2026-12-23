@@ -28,18 +28,18 @@ def test_ai_health_hides_server_address(monkeypatch):
     assert set(r.json()) == {"reachable", "token_set"}
 
 
-@pytest.mark.parametrize("path, tab", [("/api/season/insight", "when"), ("/api/season/insight", "where"),
+@pytest.mark.parametrize("path, tab", [("/api/season/insight", "when"), ("/api/season/insight", "where"), ("/api/season/insight/part", "when"),
                                        ("/api/insights/season", "who"), ("/api/insights/season", "what")])
 def test_ai_insight_returns_db_before_asking_ai(monkeypatch, team_db, path, tab):
     # 메뉴 4개 모두: AI를 부르는 순간 ORM 연결이 모두 돌아와 있어야 함
     from app.database import engine
     seen = []
 
-    def fake_ai(prompt):
+    def fake_ai(prompt, *rule):
         seen.append(engine.pool.checkedout())
         return '{"summary": "요약 987.6% 늘었어요", "actions": []}'
     monkeypatch.setattr(ai_client, "generate", fake_ai)
-    r = TestClient(app).get(path, params={"tab": tab, "season": "겨울"})
+    r = TestClient(app).get(path, params={"tab": tab, "season": "겨울", "part": "spots"})
     assert r.status_code == 200 and seen == [0]
     assert r.json()["result"]["unverified"] == ["987.6%"]
 

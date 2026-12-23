@@ -226,12 +226,16 @@ def where_all_facts(sr: Search) -> tuple[Facts, dict]:
 
 
 # ── 답 만들기 ──
+def period_line(p: Period) -> str:
+    """근거 맨 앞에 붙이는 기간 안내 ('그래서' 해석 season_part_service.py 도 같이 씀)"""
+    return (f"분석 기간: {p[0]} ~ {p[1]}, 월별 자료만, 계절은 3개월 단위(겨울 = 12월이 속한 해, 2024 겨울 = 2024.12~2025.02), "
+            f"기간 밖 달은 계산·비교에 넣지 않음, 코로나 = 2020-01~2023-12")
+
+
 def insight(tab: str, season: str, question: str | None, p: Period, pairs: Facts, data: dict, preview: bool, before_ai: Callable[[], None]) -> dict:
     """근거 → 프롬프트 → AI 답. before_ai = AI를 부르기 직전에 할 일 (라우터가 DB 세션 닫기를 넘김)"""
     q = (question or "").strip()
-    head = (f"분석 기간: {p[0]} ~ {p[1]}, 월별 자료만, 계절은 3개월 단위(겨울 = 12월이 속한 해, 2024 겨울 = 2024.12~2025.02), "
-            f"기간 밖 달은 계산·비교에 넣지 않음, 코로나 = 2020-01~2023-12")
-    facts = [head] + [t for t, _ in pairs]
+    facts = [period_line(p)] + [t for t, _ in pairs]
     task = (f"담당자 질문: \"{q}\" — 아래 숫자로만 이 질문에 답하고, 관광 기관이 할 일 2개를 제안해." if q
             else SEASON_ROLE_TASK[tab].format(s=season if season != "전체" else "4계절"))
     prompt = insight_service.numbered_prompt(SEASON_ROLE, task, facts, SEASON_CAUTION + (WHERE_CAUTION if tab == "where" else ""), SEASON_OUTPUT_RULE)

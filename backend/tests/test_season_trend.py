@@ -405,3 +405,28 @@ def test_year_compare_starts_at_first_full_season():
     for season in ("winter", "전체"):
         d = get("/api/season/insight", tab="when", season=season, preview="true", start="2020-01", end="2026-10")
         assert "2019" not in " ".join(str(f) for f in d["facts"])
+
+
+# ---------- '그래서' 자리 AI 해석 (2026-12-23) ----------
+@pytest.mark.parametrize("part", ["mon", "wx", "plan", "spots", "age", "card", "kind", "wkind"])
+def test_insight_part_preview(part):
+    # 칸마다 그 주제의 집계값과 날씨 상관만 · 고른 기간 그대로 · AI 는 부르지 않음
+    for season in ("봄", "여름", "가을", "겨울"):
+        d = get("/api/season/insight/part", part=part, season=season, compare="true", preview="true", start="2024-01", end="2025-12")
+        assert d["result"] is None and "2024-01 ~ 2025-12" in d["facts"][0] and any("상관 r" in f for f in d["facts"])
+        assert not any(y in f for f in d["facts"][1:] for y in ("2022년", "2026년", "nan", "None"))
+    assert len(d["prompt"]) < 4500
+
+
+def test_insight_part_short_period_and_bad_input():
+    for part in ("mon", "wx", "plan", "spots", "age", "card", "kind", "wkind"):   # 그 계절이 아예 없는 짧은 기간도 오류 없이
+        assert len(get("/api/season/insight/part", part=part, season="봄", preview="true", start="2025-06", end="2025-08")["facts"]) > 1
+    get("/api/season/insight/part", 422, part="없는칸", season="봄")
+    get("/api/season/insight/part", 422, part="mon", season="전체")
+
+
+def test_insight_part_numbers_match_screen():
+    # AI 근거의 월평균이 화면(입도객 월별 값)과 같음
+    w = [r["dom"] + r["fgn"] for r in get("/api/season/when")["monthly"] if r["ym"][5:] in ("03", "04", "05")]
+    f = get("/api/season/insight/part", part="mon", season="봄", preview="true")["facts"][1]
+    assert f"{round(sum(w) / len(w)):,}명 ({len(w)}달)" in f
