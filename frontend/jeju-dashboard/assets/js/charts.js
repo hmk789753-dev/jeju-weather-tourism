@@ -363,7 +363,7 @@ window.JejuCharts = (function () {
     else if (cur && cur.error) body = '<div class="msg"><b>AI 해설을 받지 못했습니다.</b> ' + esc(cur.error) + (q ? '' : ' 위 숫자는 AI 없이 계산한 것이라 그대로 볼 수 있습니다.') + '</div>';
     else if (cur && cur.result) body = '<div class="res' + (q || mode === 'summary' ? '' : ' two') + '"><div><h4>' + (q ? 'Q. ' + esc(q) : 'AI ' + modeName(mode, tab)) + (cur.is_mock ? ' · MOCK 응답' : '') + '</h4><p>' + esc(cur.result.summary) + '</p>' + cut + '</div>' +
       (q || mode === 'summary' ? '<div><h4>근거 데이터</h4>' + evBox(cur) + '</div>' : '') + '<div><h4>지자체·관광공사 제안</h4>' + li(cur.result.actions) + '</div></div>';
-    else if (!q && an && an.d) body = '<div class="msg">' + (mode === 'summary' ? '잠시 뒤 AI가 이 숫자를 읽고 해설을 씁니다.' : '\'AI 해설 받기\'를 누르면 AI가 이 숫자를 풀어 씁니다.') + ' 집계값만 보내고 원본 데이터는 보내지 않습니다.</div>';
+    else if (!q && an && an.d) body = '<div class="msg">\'AI 해설 받기\'를 누르면 AI가 이 숫자를 풀어 씁니다. 집계값만 보내고 원본 데이터는 보내지 않습니다.</div>';
     if (cur && cur.error && cur.facts) body += '<details class="jc-t"><summary>이 화면의 근거 숫자 ' + cur.facts.length + '줄</summary><pre>' + cur.facts.map(function (f) { return '· ' + esc(f); }).join('\n') + '</pre></details>';
     ensure(tab, season);
     return '<div class="jc-ai" data-ai-tab="' + tab + '" data-ai-season="' + season + '"><div class="top"><h3><i>✦</i>AI 인사이트 <small style="font-weight:400;color:' + T3 + '">' + season + '</small></h3>' +
@@ -378,7 +378,7 @@ window.JejuCharts = (function () {
   var MODES = { summary: '요약', trend: '추세 해설', anomaly: '평소와 다른 달', compare: '두 해 비교' };
   // 뭐에 쓰젠은 첫 타일이 이미 전체 추세라 '업종별 추세' (2026-12-23)
   function modeName(m, tab) { return m === 'trend' && tab === 'what' ? '업종별 추세' : MODES[m]; }
-  var AN = {}, autoT = null;
+  var AN = {};
   var ymKo = function (ym) { return ym.slice(0, 4) + '년 ' + (+ym.slice(5)) + '월'; };
   var diffC = function (v) { return v == null || !v ? '#fff' : v > 0 ? UP : DOWN; };
   function cmpOf(tab, season) { return (state.aiCmp || {})[tab + '|' + season] || {}; }   // 두 해 비교에서 고른 해 {base, target}
@@ -446,7 +446,7 @@ window.JejuCharts = (function () {
         (c.rows.some(function (r) { return r.note; }) ? ' 외국인 소비는 2026년 3월부터 집계 기준 변화가 의심되어 비교하지 않습니다.' : '') + (c.note ? ' ' + esc(c.note) : '') + '</p>';
     }
   };
-  // 드롭다운이 그려질 때: 계산값을 받고, 요약은 1.5초 뒤 AI 해설을 스스로 받음 (탭·계절마다 한 번 · 그 사이 질문하면 하지 않음)
+  // 드롭다운이 그려질 때: 계산값만 받음. AI는 'AI 해설 받기'를 누르거나 질문할 때만 부름 (팀 토큰 절약, 2026-12-23)
   function ensure(tab, season) {
     var k = anKey(tab, season), c = cmpOf(tab, season);
     if (!AN[k]) {
@@ -455,16 +455,8 @@ window.JejuCharts = (function () {
         AN[k] = { d: d }; redraw('ai');
       }, function (err) { AN[k] = { error: err && err.detail ? err.detail : 'API 서버에 연결하지 못했습니다.' }; redraw('ai'); setTimeout(function () { delete AN[k]; }, 3000); });
     }
-    clearTimeout(autoT);
-    if (modeOf() !== 'summary' || questionOf(tab, season) || AI[aiKey(tab, season, '')] || !AN[k].d) return;
-    autoT = setTimeout(function () {
-      var box = document.querySelector('.jc-ai'), inp = searchInput();
-      if (!box || !box.offsetParent || box.dataset.aiSeason !== season || (inp && inp.value.trim())) return;   // 닫았거나 질문을 쓰는 중
-      if (modeOf() === 'summary' && !questionOf(tab, season) && !AI[aiKey(tab, season, '')]) askAI(tab, season, '');
-    }, 1500);
   }
   function askAI(tab, season, q) {
-    clearTimeout(autoT);
     q = q || ''; state.aiQ = q ? { k: tab + '|' + season, q: q } : null;
     var k = aiKey(tab, season, q), c = !q && modeOf() === 'compare' ? cmpOf(tab, season) : {};
     if (AI[k] && AI[k].loading) { redraw('ai'); return; }   // 이미 묻는 중
