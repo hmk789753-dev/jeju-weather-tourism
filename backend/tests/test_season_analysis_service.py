@@ -39,3 +39,15 @@ def test_reasons_same_direction_only():
 def test_amount_text():
     assert [svc.amount(v, "명") for v in (999, 12345)] == ["999명", "1.2만 명"]
     assert [svc.amount(v, "원") for v in (235000, 5.42e7, 8.4e8, 1.95e11)] == ["23.5만 원", "5,420만 원", "8.4억 원", "1,950억 원"]
+
+
+def test_industry_trend_orders_by_money_and_skips_tiny():
+    """처음 해 → 마지막 해 금액 차이 순. 금액이 아주 작은 업종은 몇 배가 돼도 뺌."""
+    pts = [{"season_year": y, "start_month": f"{y}-03", "end_month": f"{y}-05", "days": 1} for y in (2023, 2024)]
+    v = {"외식": (50e8, 60e8), "면세점": (40e8, 30e8), "호텔": (10e8, 8e8), "여행업": (1e6, 9e6), "새업종": (0, 5e8)}
+    rows = [{"year_month": f"{y}-04", "k": k, "v": x[i]} for k, x in v.items() for i, y in enumerate((2023, 2024))]
+    g = svc.industry_trend("내국인", pts, rows + [{"year_month": "2024-08", "k": "외식", "v": 9e9}])   # 다른 계절 달은 세지 않음
+    assert [i.name for i in g.up] == ["외식", "새업종"] and [i.name for i in g.down] == ["면세점", "호텔"]
+    assert (g.up[0].change_text, g.up[0].pct_text) == ("+10.0억 원", "+20%") and g.up[1].change_pct is None
+    assert g.down[0].change_text == "-10.0억 원" and [p.covid for p in g.total] == [True, False]
+    assert svc.industry_trend("내국인", pts[:1], rows) is None

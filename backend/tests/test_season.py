@@ -404,3 +404,20 @@ def test_spending_total_excludes_airline():
     assert "항공운송(항공권 결제)을 뺀" in a["compare"]["note"] and not any("항공운송" in r["name"] for r in a["compare"]["rows"])
     mids = [i["industry_mid"] for i in client.get("/api/spending/season", params={"visitor_type": "내국인", "by": "mid"}).json()["items"]]
     assert "항공운송" in mids
+
+
+def test_season_industry_trend():
+    """뭐에 쓰젠 '업종별 추세': 전체는 첫 타일과 같은 값, 업종은 원본 합과 같음, 해가 하나뿐이면 비어 있음."""
+    ask = lambda **k: client.get("/api/insights/season/analysis", params={"tab": "what", "season": "가을", **k}).json()  # noqa: E731
+    d = ask()
+    for g, t in zip(d["industries"], d["trend"]):
+        assert g["who"] == t["name"] and all(abs(a["value"] - b["value"]) < 1 for a, b in zip(g["total"], t["points"]))
+        assert all(i["change"] > 0 for i in g["up"]) and all(i["change"] < 0 for i in g["down"]) and len(g["up"]) <= 3
+    i = d["industries"][0]["down"][0]
+    tr = client.get("/api/spending/season/trend", params={"visitor_type": "내국인", "industry_mid": i["name"], "start": "2023-03", "end": "2026-02"}).json()
+    auto = [x["daily_avg_krw"] for x in tr if x["season"] == "가을" and x["is_complete"]]
+    assert [round(p["value"]) for p in i["points"]] == auto
+    assert ask(start="2020-03", end="2021-02")["industries"] == [] and ask(tab="who")["industries"] == []
+    p = client.get("/api/insights/season", params={"tab": "what", "season": "가을", "mode": "trend", "preview": "true"}).json()
+    assert "내국인 업종별 추세(" in p["facts"][1] and "외국인 업종별 추세(" in p["facts"][2] and "업종 때문인지" in p["prompt"]
+    assert [e["opt"] for e in p["evidence"][:2]] == [{"vt": "dom"}, {"vt": "fo"}]

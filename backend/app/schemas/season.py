@@ -269,6 +269,23 @@ class AnalysisTrend(BaseModel):
     points: list[AnalysisPoint]
 
 
+class AnalysisIndustry(BaseModel):
+    name: str
+    change: float             # 하루 평균이 처음 해보다 늘거나 준 금액 (원)
+    change_text: str          # "+0.6억 원"
+    change_pct: float | None  # 처음 해에 소비가 없으면 None
+    pct_text: str
+    points: list[AnalysisPoint]
+
+
+class AnalysisIndustryTrend(BaseModel):
+    who: str                       # 내국인 / 외국인
+    total: list[AnalysisPoint]     # 이 계절 전체 하루 평균 (항공운송 제외)
+    change_text: str
+    up: list[AnalysisIndustry]     # 금액이 많이 늘어난 순
+    down: list[AnalysisIndustry]   # 금액이 많이 줄어든 순
+
+
 class AnalysisUnusual(BaseModel):
     year_month: str
     who: str
@@ -311,5 +328,6 @@ class SeasonAnalysisResponse(BaseModel):
     end: str
     headlines: list[AnalysisHeadline]
     trend: list[AnalysisTrend]
+    industries: list[AnalysisIndustryTrend]   # 어떤 업종이 소비를 움직였나 (뭐에 쓰젠만, 해가 하나뿐이면 빈 목록)
     unusual: AnalysisAnomaly
     compare: AnalysisCompare | None

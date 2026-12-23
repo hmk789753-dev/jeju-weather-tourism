@@ -18,7 +18,8 @@ from app.repositories import season_context_repository as ctx_repo
 from app.repositories import spending_season_repository as spend_repo
 from app.repositories import visitor_season_repository as visitor_repo
 from app.schemas.season import (
-    AnalysisAnomaly, AnalysisCompare, AnalysisCompareRow, AnalysisHeadline, AnalysisPoint, AnalysisTrend, AnalysisUnusual, SeasonAnalysisResponse,
+    AnalysisAnomaly, AnalysisCompare, AnalysisCompareRow, AnalysisHeadline, AnalysisIndustry, AnalysisIndustryTrend, AnalysisPoint, AnalysisTrend,
+    AnalysisUnusual, SeasonAnalysisResponse,
 )
 from app.services import visitor_season_service as visitor_svc
 from app.services.season_calc import COVID, SEASONS, group_by_season_year, season_of
@@ -30,6 +31,8 @@ MIN_SPREAD = 2.5            # 평소 흔들림의 몇 배
 FOREIGN_OPEN = "2023-01"    # 2020~2022년은 외국인이 거의 끊겨 '평소'를 정할 수 없음
 FOREIGN_SPEND_JUMP = "2026-03"   # 데이터랩 외국인 소비 집계 기준 변화 의심 (routers/season.py FOREIGN_JUMP 와 같은 달)
 MAX_ITEMS = 4
+MAX_INDUSTRIES = 3          # 업종별 추세에서 늘어난·줄어든 업종을 몇 개까지
+MIN_INDUSTRY = 0.005        # 전체 하루 소비의 0.5%보다 작은 변화는 뺌 (금액이 아주 작은 업종의 큰 % 를 막음)
 AIR_NOTE = "소비 금액과 업종 비중은 항공운송(항공권 결제)을 뺀 값입니다. 해마다 잡히는 금액이 크게 달라 추세를 흐리기 때문입니다."
 
 # 설날·추석 당일 (달력 사실, 팀 DB 에는 명절 표가 없음)
@@ -175,6 +178,46 @@ def trend_item(name: str, unit: str, pts: list[dict], value) -> AnalysisTrend | 
     )
 
 
+# ── 업종별 추세 (뭐에 쓰젠) ──
+def _eok(v: float) -> str:
+    """업종끼리 바로 견주게 모두 '억 원' (1억보다 작으면 소수 둘째 자리까지)."""
+    return f"{v / 1e8:,.1f}억 원" if v >= 1e8 else f"{v / 1e8:.2f}억 원"
+
+
+def _signed(v: float) -> str:
+    return ("+" if v > 0 else "-") + _eok(abs(v))
+
+
+def industry_trend(who: str, pts: list[dict], rows: list[dict]) -> AnalysisIndustryTrend | None:
+    """어떤 업종이 이 계절 소비를 움직였나: 처음 해 → 마지막 해 하루 평균이 많이 늘고 줄어든 업종 (금액 순).
+    pts = 석 달이 다 찬 이 계절의 해들, rows = {year_month, k 업종, v 소비}. 해가 하나뿐이면 None."""
+    if len(pts) < 2:
+        return None
+    day: dict[str, list[float]] = {}
+    for i, p in enumerate(pts):
+        for r in rows:
+            if p["start_month"] <= r["year_month"] <= p["end_month"]:
+                day.setdefault(r["k"], [0.0] * len(pts))[i] += (r["v"] or 0) / p["days"]
+    if not day:
+        return None
+
+    def points(vals):
+        return [AnalysisPoint(season_year=p["season_year"], value=round(v, 1), text=_eok(v), covid=_covid_season(p)) for p, v in zip(pts, vals)]
+
+    def item(k):
+        a, b = day[k][0], day[k][-1]
+        q = 100 * (b / a - 1) if a else None
+        return AnalysisIndustry(name=k, change=round(b - a, 1), change_text=_signed(b - a), change_pct=None if q is None else round(q, 1), points=points(day[k]),
+                                pct_text="처음 해엔 없음" if q is None else f"{b / a:,.0f}배" if q >= 900 else f"{q:+.0f}%")
+    total = [sum(v[i] for v in day.values()) for i in range(len(pts))]
+    diff = lambda k: day[k][-1] - day[k][0]  # noqa: E731
+    big = sorted((k for k in day if abs(diff(k)) >= MIN_INDUSTRY * total[-1]), key=diff)
+    return AnalysisIndustryTrend(
+        who=who, total=points(total), change_text=_signed(total[-1] - total[0]),
+        up=[item(k) for k in reversed(big) if diff(k) > 0][:MAX_INDUSTRIES], down=[item(k) for k in big if diff(k) < 0][:MAX_INDUSTRIES],
+    )
+
+
 # ── 두 해 비교 ──
 def _row(name: str, a: float, b: float, unit: str, pp: bool = False, note: str = "") -> AnalysisCompareRow:
     d = b - a if pp else (100 * (b / a - 1) if a else None)
@@ -316,6 +359,9 @@ def analyze(db: Session, tab: str, s: str, start: str, end: str, base: int | Non
         ok = [p for p in pts if key != "fs" or p["end_month"] < FOREIGN_SPEND_JUMP]
         trends.append(trend_item(name, unit, ok, lambda p, k=key: p[k] / p["days"]))
     trends = [t for t in trends if t]
+    industries = [] if tab == "who" else [t for t in (
+        industry_trend(name, [p for p in pts if key != "fs" or p["end_month"] < FOREIGN_SPEND_JUMP], ctx_repo.industry_mid_monthly(db, name, start, end))
+        for name, key, _ in SERIES[tab]) if t]
     odd = _unusual_items(db, tab, s, rows, ctx, start, end)
     by = {p["season_year"]: p for p in pts}
     years, cmp_ = sorted(by), None
@@ -324,7 +370,7 @@ def analyze(db: Session, tab: str, s: str, start: str, end: str, base: int | Non
         if a in by and b in by and a < b:
             cmp_ = compare(db, tab, s, by[a], by[b], years, ctx)
     return SeasonAnalysisResponse(tab=tab, season=s, start=start, end=end, headlines=headlines(tab, s, trends, odd, cmp_),
-                                  trend=trends, unusual=odd, compare=cmp_)
+                                  trend=trends, industries=industries, unusual=odd, compare=cmp_)
 
 
 def headlines(tab: str, s: str, trends: list[AnalysisTrend], odd: AnalysisAnomaly, cmp_: AnalysisCompare | None) -> list[AnalysisHeadline]:
@@ -356,6 +402,18 @@ def trend_facts(a: SeasonAnalysisResponse) -> list[str]:
     cov = " (2020~2023년은 코로나 기간)" if any(p.covid for t in said for p in t.points) else ""
     return [f"추세({a.season}마다 하루 평균 {NOUN[a.tab]}{cov}): " + " / ".join(
         f"{t.name} " + " → ".join(f"{p.season_year} {p.text}" for p in t.points) + f" = {t.text}" for t in said)]
+
+
+def industry_facts(a: SeasonAnalysisResponse) -> list[str]:
+    """뭐에 쓰젠 '업종별 추세' 근거: 내국인·외국인마다 한 줄."""
+    out = []
+    for g in a.industries:
+        cov = ", 2020~2023년은 코로나 기간" if any(p.covid for p in g.total) else ""
+        seq = lambda ps: " → ".join(f"{p.season_year} {p.text}" for p in ps)  # noqa: E731
+        say = lambda xs: ", ".join(f"{i.name} {seq(i.points)}({i.change_text}, {i.pct_text})" for i in xs) or "없음"  # noqa: E731
+        out.append(f"{g.who} 업종별 추세({a.season} 하루 평균, 항공운송 제외{cov}): 전체 {seq(g.total)}({g.change_text}) / "
+                   f"금액이 많이 늘어난 업종 {say(g.up)} / 많이 줄어든 업종 {say(g.down)}")
+    return out
 
 
 def unusual_facts(a: SeasonAnalysisResponse) -> list[str]:

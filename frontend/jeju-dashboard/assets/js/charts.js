@@ -361,7 +361,7 @@ window.JejuCharts = (function () {
     if (cur && cur.result && (cur.result.unverified || []).length) cut += '<p class="cut">확인 필요 · 근거 데이터에서 찾지 못한 숫자: ' + esc(cur.result.unverified.join(', ')) + '</p>';
     if (cur && cur.loading) body = '<div class="msg"><span class="jc-spin"></span>AI가 ' + season + ' 데이터를 읽고 ' + (q ? '답' : '해설') + '을 쓰는 중… (최대 1분)</div>';
     else if (cur && cur.error) body = '<div class="msg"><b>AI 해설을 받지 못했습니다.</b> ' + esc(cur.error) + (q ? '' : ' 위 숫자는 AI 없이 계산한 것이라 그대로 볼 수 있습니다.') + '</div>';
-    else if (cur && cur.result) body = '<div class="res' + (q || mode === 'summary' ? '' : ' two') + '"><div><h4>' + (q ? 'Q. ' + esc(q) : 'AI ' + MODES[mode]) + (cur.is_mock ? ' · MOCK 응답' : '') + '</h4><p>' + esc(cur.result.summary) + '</p>' + cut + '</div>' +
+    else if (cur && cur.result) body = '<div class="res' + (q || mode === 'summary' ? '' : ' two') + '"><div><h4>' + (q ? 'Q. ' + esc(q) : 'AI ' + modeName(mode, tab)) + (cur.is_mock ? ' · MOCK 응답' : '') + '</h4><p>' + esc(cur.result.summary) + '</p>' + cut + '</div>' +
       (q || mode === 'summary' ? '<div><h4>근거 데이터</h4>' + evBox(cur) + '</div>' : '') + '<div><h4>지자체·관광공사 제안</h4>' + li(cur.result.actions) + '</div></div>';
     else if (!q && an && an.d) body = '<div class="msg">' + (mode === 'summary' ? '잠시 뒤 AI가 이 숫자를 읽고 해설을 씁니다.' : '\'AI 해설 받기\'를 누르면 AI가 이 숫자를 풀어 씁니다.') + ' 집계값만 보내고 원본 데이터는 보내지 않습니다.</div>';
     if (cur && cur.error && cur.facts) body += '<details class="jc-t"><summary>이 화면의 근거 숫자 ' + cur.facts.length + '줄</summary><pre>' + cur.facts.map(function (f) { return '· ' + esc(f); }).join('\n') + '</pre></details>';
@@ -369,13 +369,15 @@ window.JejuCharts = (function () {
     return '<div class="jc-ai" data-ai-tab="' + tab + '" data-ai-season="' + season + '"><div class="top"><h3><i>✦</i>AI 인사이트 <small style="font-weight:400;color:' + T3 + '">' + season + '</small></h3>' +
       // 질문 입력은 상단 검색창(search.js 드롭다운)이 맡음 → 여기엔 분석 종류와 'AI 해설 받기' 버튼만
       '<button type="button" class="go" data-aigo' + (cur && cur.loading ? ' disabled' : '') + '>' + (cur && (cur.result || cur.error) ? '다시 받기' : 'AI 해설 받기') + '</button></div>' +
-      '<div class="jc-chips modes">' + Object.keys(MODES).map(function (m) { return '<button type="button" class="' + (!q && m === mode ? 'on' : '') + '" data-aimode="' + m + '">' + MODES[m] + '</button>'; }).join('') + '</div>' +
+      '<div class="jc-chips modes">' + Object.keys(MODES).map(function (m) { return '<button type="button" class="' + (!q && m === mode ? 'on' : '') + '" data-aimode="' + m + '">' + modeName(m, tab) + '</button>'; }).join('') + '</div>' +
       '<div class="jc-chips"><span class="lab">질문 예시</span>' + (examples || []).map(function (x) { return '<button type="button" data-aiq="' + esc(x) + '">' + esc(x) + '</button>'; }).join('') + '</div>' +
       (data ? '<div class="dbox">' + data + '</div>' : '') + body + '</div>';
   }
 
   /* 분석 종류: 숫자는 /api/insights/season/analysis 가 계산 (AI 서버가 꺼져 있어도 나옴), AI는 글로 풀기만 — 2026-12-23 */
   var MODES = { summary: '요약', trend: '추세 해설', anomaly: '평소와 다른 달', compare: '두 해 비교' };
+  // 뭐에 쓰젠은 첫 타일이 이미 전체 추세라 '업종별 추세' (2026-12-23)
+  function modeName(m, tab) { return m === 'trend' && tab === 'what' ? '업종별 추세' : MODES[m]; }
   var AN = {}, autoT = null;
   var ymKo = function (ym) { return ym.slice(0, 4) + '년 ' + (+ym.slice(5)) + '월'; };
   var diffC = function (v) { return v == null || !v ? '#fff' : v > 0 ? UP : DOWN; };
@@ -386,19 +388,39 @@ window.JejuCharts = (function () {
   function aiKey(tab, season, q) { return q ? tab + '|' + season + '|q|' + q : [tab, season, modeOf(), modeOf() === 'compare' ? anKey(tab, season) : ''].join('|'); }
   function periodQ() { var R = window.JejuPeriod && JejuPeriod.range; return R ? { start: R.start, end: R.end } : {}; }
   var graphBtn = function (k, opt, t) { return '<button type="button" class="eg" data-evgo="' + k + '" data-opt="' + esc(JSON.stringify(opt || {})) + '">' + t + ' 보기 →</button>'; };
+  // 업종별 추세: 내국인·외국인마다 처음 해 → 마지막 해에 하루 소비가 많이 늘고 줄어든 업종 (막대 = 달라진 금액)
+  function industryBox(d) {
+    if (!(d.industries || []).length) return '<p>고른 기간에 ' + d.season + '이 하나뿐이라 업종별 추세를 낼 수 없습니다. 기간을 넓혀 보세요.</p>';
+    var seq = function (ps) { return ps.map(function (p) { return p.text.replace(/ 원$/, ''); }).join(' → ') + ' 원'; };
+    var full = function (ps) { return ps.map(function (p) { return p.season_year + '년 ' + p.text + (p.covid ? ' (코로나 기간)' : ''); }).join('\n'); };
+    var y = d.industries[0].total, cov = d.industries.some(function (g) { return g.total[0].covid; });
+    return '<h4>' + y[0].season_year + '→' + y[y.length - 1].season_year + ' ' + d.season + ', 어떤 업종이 소비를 움직였나 (하루 평균)</h4><div class="tr3 ind3">' + d.industries.map(function (g) {
+      var all = g.up.concat(g.down), mx = Math.max.apply(null, all.map(function (i) { return Math.abs(i.change); })) || 1, n = g.total.length;
+      var rows = function (t, xs, c) {
+        return '<div class="gh">' + t + '</div>' + (xs.length ? xs.map(function (i) {
+          return '<div class="ir" data-tip="' + esc(i.name + '\n' + full(i.points)) + '"><span>' + esc(i.name) + '</span><i><b style="width:' + (Math.abs(i.change) / mx * 100) + '%;background:' + c + '"></b></i><em>' + i.change_text + '</em><em style="color:' + c + '">' + i.pct_text + '</em>' +
+            '<small>' + seq(n > 3 ? [i.points[0], i.points[n - 1]] : i.points) + '</small></div>';
+        }).join('') : '<p class="nt">눈에 띄게 ' + t + '이 없습니다.</p>');
+      };
+      return '<div><div class="tn"><b>' + g.who + '</b> 전체 ' + seq(n > 3 ? [g.total[0], g.total[n - 1]] : g.total) + '</div>' +
+        rows('늘어난 업종', g.up, UP) + rows('줄어든 업종', g.down, DOWN) + '</div>';
+    }).join('') + '</div><p class="nt">막대 = 처음 해와 마지막 해의 하루 소비 차이(내국인·외국인 칸마다 길이 기준이 다름). 물가가 오른 몫이 들어 있고, 항공운송(항공권 결제)은 뺐습니다.' +
+      (cov ? ' 처음 해가 코로나 기간(2020~2023년)이라 변화가 크게 나올 수 있습니다.' : '') + (d.end >= '2026-03' ? ' 외국인은 2026년 3월부터 집계 기준 변화가 의심되어 그 전까지만 봅니다.' : '') + ' ' + graphBtn('ind', {}, '업종 그래프') + '</p>';
+  }
   var DATA_BOX = {
     summary: function (d) {
       return '<h4>데이터로 바로 본 핵심</h4>' + (d.headlines.length ? '<ul class="hl">' + d.headlines.map(function (h) {
-        return '<li><button type="button" data-aimode="' + h.kind + '">' + MODES[h.kind] + '</button><span>' + esc(h.text) + '</span></li>';
+        return '<li><button type="button" data-aimode="' + h.kind + '">' + (h.kind === 'trend' && d.tab === 'what' ? '추세' : MODES[h.kind]) + '</button><span>' + esc(h.text) + '</span></li>';
       }).join('') + '</ul>' : '<p>고른 기간에 ' + d.season + '이 하나뿐이라 추세와 비교를 낼 수 없습니다.</p>');
     },
     trend: function (d) {
-      return '<h4>해마다 ' + d.season + ' 하루 평균 ' + (d.tab === 'who' ? '방문객' : '관광 소비') + '</h4><div class="tr3">' + d.trend.map(function (t) {
+      if (d.tab === 'what') return industryBox(d);
+      return '<h4>해마다 ' + d.season + ' 하루 평균 ' + '방문객</h4><div class="tr3">' + d.trend.map(function (t) {
         var mx = Math.max.apply(null, t.points.map(function (p) { return p.value; })) || 1;
         return '<div><div class="tn">' + t.name + ' <b style="color:' + diffC(t.direction) + '">' + (t.text || '해가 하나뿐이라 추세 없음') + '</b></div><div class="ebs">' + t.points.map(function (p) {
           return '<div class="eb"><span>' + p.season_year + (p.covid ? ' 코로나' : '') + '</span><i><b style="width:' + (p.value / mx * 100) + '%;opacity:' + (p.covid ? .5 : 1) + '"></b></i><em>' + p.text + '</em></div>';
         }).join('') + '</div></div>';
-      }).join('') + '</div><p class="nt">막대 길이는 칸마다 따로 잡았습니다. 옅은 막대 = 코로나 기간(2020~2023년)에 든 해.' + (d.tab === 'what' ? ' 항공운송(항공권 결제)은 뺀 금액입니다. 외국인 소비는 2026년 3월부터 집계 기준 변화가 의심되어 뺐습니다.' : '') + ' ' + graphBtn('monthly', d.tab === 'what' ? { trView: 'month' } : {}, '달마다 그래프') + '</p>';
+      }).join('') + '</div><p class="nt">막대 길이는 칸마다 따로 잡았습니다. 옅은 막대 = 코로나 기간(2020~2023년)에 든 해. ' + graphBtn('monthly', {}, '달마다 그래프') + '</p>';
     },
     anomaly: function (d) {
       var u = d.unusual;
