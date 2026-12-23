@@ -44,7 +44,7 @@
 | 공통 | **계절 버튼**, **기간 달력**(메인은 연도, 메뉴 화면은 **월 달력** — 고른 달 그대로 계산, 자료 2020.01~2026.10 월별만, 코로나 2020~2023 표시), 서버가 꺼지면 예시값 | 기간을 받는 API에 `start`·`end` 자동 전달 |
 | AI 인사이트 | 화면의 집계값을 교육용 AI 서버에 보내 요약 · 위험 · 제안 문장 생성 | `/api/insights/season`(누게 오맨 · 뭐에 쓰젠), `/api/season/insight` · `/insight/part`(언제 왐서 · 어디 감나). 토큰은 서버 `.env`의 `AI_TEAM_TOKEN`에만 |
 
-백엔드 API는 70개입니다 (`/health` 포함, 2026-12-23 코드 기준. [API 명세](docs/04_API_명세.md), 서버를 켜면 http://127.0.0.1:8000/docs).
+백엔드 API는 72개입니다 (`/health` 포함, 2026-12-23 코드 기준. [API 명세](docs/04_API_명세.md), 서버를 켜면 http://127.0.0.1:8000/docs).
 
 ## 화면
 
@@ -61,7 +61,7 @@
 ```mermaid
 flowchart LR
   A["원본 데이터<br/>기상청 · 제주관광빅데이터플랫폼<br/>한국관광 데이터랩 · VISIT JEJU"] -->|"Python 정제<br/>(weather/ region/ spending/ etl/)"| B[("PostgreSQL 18<br/>jeju_db · 테이블 72개")]
-  B -->|"SQLAlchemy ORM (층 구조)<br/>+ psycopg SQL (전환 전 라우터)"| C["FastAPI<br/>backend/ · API 70개"]
+  B -->|"SQLAlchemy ORM (층 구조)<br/>+ psycopg SQL (전환 전 라우터)"| C["FastAPI<br/>backend/ · API 72개"]
   C -->|"집계값만<br/>X-Team-Token"| D["교육용 AI 서버<br/>/ai/generate"]
   D -->|"요약 · 위험 · 제안 JSON"| C
   C -->|JSON| E["대시보드<br/>frontend/jeju-dashboard/<br/>HTML · CSS · JS"]
