@@ -27,14 +27,6 @@ def pct(col: str) -> str:
     return f"ROUND((100 * ({col}))::numeric, 2)::float"
 
 
-def r1(col: str) -> str:
-    return f"ROUND(({col})::numeric, 1)::float"
-
-
-def pct(col: str) -> str:
-    return f"ROUND((100 * ({col}))::numeric, 2)::float"
-
-
 # 소비 지표 (제주 전체, 월별, 담당: 김경철) → 서브쿼리 t(year_month, y)
 # 금액은 달마다 날짜 수가 달라(2월 윤년 등) 하루 평균으로 바꿔 비교합니다. 비율은 그대로 씁니다.
 _PER_DAY = "/ EXTRACT(DAY FROM (to_date(year_month, 'YYYY-MM') + INTERVAL '1 month - 1 day'))"

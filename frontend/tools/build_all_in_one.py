@@ -5,12 +5,11 @@
 #     → 만들 때 서버에서 받은 값을 파일 안에 저장해 두고, 서버 연결이 안 되면 그 값을 씀.
 #
 # 사용 (저장소 폴더에서, 백엔드를 켠 상태로):
-#   python -X utf8 frontend/tools/build_all_in_one.py <저장할 파일.html> [--sd <season_sd.js 폴더>] [--api http://127.0.0.1:8000]
+#   python -X utf8 frontend/tools/build_all_in_one.py <저장할 파일.html> [--api http://127.0.0.1:8000]
 #
 # 주의
 # - 만든 HTML 에는 팀 DB 값이 들어감 → GitHub 에 올리지 말 것 (이 스크립트만 올림)
 # - AI 해설(/api/insights/…)은 저장하지 않고, 만들 때 부르지도 않음 (팀 토큰 사용 안 함)
-# - --sd: 언제 왐서·어디 감나의 서버 꺼짐용 값·지도 해안선(season_sd.js, season_sd3.js, 로컬 전용). 없으면 섬 윤곽 없이 표시
 #
 # 구조: 화면마다 원래 HTML 을 그대로 쓰고(CSS·JS·사진을 안에 넣음), 바깥 틀(iframe)이 메뉴를 누를 때 화면을 바꿔 끼움
 import argparse, base64, datetime, json, re, urllib.parse, urllib.request
@@ -150,7 +149,7 @@ def patch_js(rel, t, page, day):
     return t
 
 
-def build(page, logo, sd, day):
+def build(page, logo, day):
     h = (ROOT / f'{page}.html').read_text(encoding='utf-8')
     h = re.sub(r'<link rel="stylesheet" href="(assets/css/[^"]+)">', lambda m: f'<style>\n{css(m.group(1))}\n</style>', h)
     h = h.replace('href="assets/img/logo.svg"', f'href="{logo}"').replace('src="assets/img/logo.svg"', f'src="{logo}"')
@@ -162,9 +161,6 @@ def build(page, logo, sd, day):
         t = patch_js(rel, (ROOT / rel).read_text(encoding='utf-8'), page, day)
         pre = ''
         if rel.endswith(f'pages/{page}.js') and page in ('when', 'where'):
-            for f in ['season_sd.js', 'season_sd3.js']:
-                if sd and (sd / f).exists():
-                    pre += f'<script>\n{js((sd / f).read_text(encoding="utf-8"))}\n</script>\n'
             if page == 'where':   # 제주 해안선 (GitHub 에 있는 공개 경계 파일)
                 coast = 'assets/js/pages/jeju_coast.js'
                 pre += f'<script>\n{js((ROOT / coast).read_text(encoding="utf-8"))}\n</script>\n'
@@ -181,15 +177,13 @@ def build(page, logo, sd, day):
 def main():
     ap = argparse.ArgumentParser(description='대시보드 5개 화면을 HTML 하나로 묶기')
     ap.add_argument('out', help='저장할 HTML 파일 (GitHub 에 올리지 말 것)')
-    ap.add_argument('--sd', help='season_sd.js · season_sd3.js 가 있는 폴더 (로컬 전용)')
     ap.add_argument('--api', default='http://127.0.0.1:8000', help='백엔드 주소')
     a = ap.parse_args()
     day = datetime.date.today().isoformat()
     snap = fetch_snapshot(a.api.rstrip('/'))
     img = {p.stem.replace('jeju-', ''): b64(p, 'image/jpeg') for p in (ROOT / 'assets/img').glob('jeju-*.jpg')}
     logo = b64(ROOT / 'assets/img/logo.svg', 'image/svg+xml')
-    sd = Path(a.sd) if a.sd else None
-    pages = {p: build(p, logo, sd, day) for p in PAGES}
+    pages = {p: build(p, logo, day) for p in PAGES}
     data = json.dumps({'img': img, 'pages': pages}, ensure_ascii=False).replace('</', '<\\/')
     snap_js = json.dumps(snap, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')
     shell = f"""<!DOCTYPE html>

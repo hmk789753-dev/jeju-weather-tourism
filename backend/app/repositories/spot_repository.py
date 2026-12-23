@@ -33,7 +33,7 @@ def popular_names_matching(db: Session, pattern: str) -> set[str]:
 
 def center_names(db: Session) -> list[str]:
     """동선 중심 관광지에 한 번이라도 든 이름."""
-    return list(db.scalars(select(distinct(Center.spot_name))))
+    return list(db.scalars(select(Center.spot_name).distinct()))
 
 
 # ── 검색 수 ──────────────────────────────────────────────────
@@ -51,7 +51,7 @@ def spot_search_monthly(db: Session, name: str, start: str, end: str) -> dict[st
 def center_rows(db: Session, name: str, start: str, end: str) -> list[dict]:
     """한 관광지의 달마다 동선 중심 순위 · 좌표 · 분류."""
     stmt = select(Center.year_month.label("ym"), Center.rank, Center.lat, Center.lon, Center.category_mid).where(
-        Center.spot_name == name, Center.year_month.between(start, end))
+        Center.spot_name == name, Center.year_month.between(start, end)).order_by(Center.year_month, Center.rank)
     return [dict(r._mapping) for r in db.execute(stmt)]
 
 
@@ -70,6 +70,7 @@ def center_spot_agg(db: Session, start: str, end: str, mm: list[str] | None, not
         .where(Center.year_month.between(start, end), _mm(Center.year_month, mm),
                Center.category_large == "관광지", ~Center.spot_name.regexp_match(not_pattern))
         .group_by(Center.spot_name)
+        .order_by(Center.spot_name)
     )
     return [dict(r._mapping) for r in db.execute(stmt)]
 
