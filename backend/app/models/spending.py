@@ -41,16 +41,15 @@ class IjtoForeignSpendingCountryMonthly(Base):
     spending_krw: Mapped[int] = mapped_column(BigInteger, comment="소비 금액 (원)")
 
 
-class DatalabForeignSpendingCountryShare(Base):
-    """외국인 관광소비 국가별 비율 (연 단위, 데이터랩, %). 2026년은 01~10월. 업종·계절 구분 없음, 원본에 없는 나라는 행 없음.
-    DB에는 기본키가 없어 (집계 시작, 끝, 나라)를 ORM 키로만 씀. 열 정의는 db/migrations/versions/0004_existing_tables.py."""
+class DatalabForeignSpendingCountryShareMonthly(Base):
+    """외국인 관광소비 국가별 비율 (월, 데이터랩, %). 업종 구분 없음, 원본에 없는 나라는 행 없음.
+    여러 달을 합칠 때는 그 달 외국인 소비 금액으로 가중 평균. 열 정의는 db/migrations/versions/0007_foreign_country_monthly.py."""
 
-    __tablename__ = "datalab_foreign_spending_country_share"
+    __tablename__ = "datalab_foreign_spending_country_share_monthly"
 
-    year_month_start: Mapped[str] = mapped_column(CHAR(7), primary_key=True, comment="집계 시작 연월")
-    year_month_end: Mapped[str] = mapped_column(CHAR(7), primary_key=True, comment="집계 종료 연월")
+    year_month: Mapped[str] = mapped_column(CHAR(7), primary_key=True, comment="기준연월 YYYY-MM")
     country: Mapped[str] = mapped_column(Text, primary_key=True, comment="국가 ('기타' 포함)")
-    spending_share_pct: Mapped[float | None] = mapped_column(Numeric(5, 1), comment="외국인 관광소비 중 비율 (%)")
+    spending_share_pct: Mapped[float] = mapped_column(Numeric(5, 1), comment="그 달 외국인 관광소비 중 비율 (%)")
 
 
 class IjtoDiningPriceMonthly(Base):
