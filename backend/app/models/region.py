@@ -48,6 +48,24 @@ class WeatherRegionMonthly(Base):
     region_name: Mapped[str | None] = mapped_column(Text)
     avg_temp_c: Mapped[float | None] = mapped_column(Numeric(5, 1))
     rain_mm: Mapped[float | None] = mapped_column(Numeric(6, 1))
+    # 2026-12-23 /api/weather 전환 때 추가
+    sigungu: Mapped[str | None] = mapped_column(Text)
+    station_name: Mapped[str | None] = mapped_column(Text)
+    avg_max_temp_c: Mapped[float | None] = mapped_column(Numeric(5, 1))
+    avg_min_temp_c: Mapped[float | None] = mapped_column(Numeric(5, 1))
+    max_temp_c: Mapped[float | None] = mapped_column(Numeric(5, 1))
+    min_temp_c: Mapped[float | None] = mapped_column(Numeric(5, 1))
+    avg_wind_ms: Mapped[float | None] = mapped_column(Numeric(5, 1))
+    max_gust_ms: Mapped[float | None] = mapped_column(Numeric(5, 1))
+    avg_humidity_pct: Mapped[float | None] = mapped_column(Numeric(5, 1))
+    max_daily_rain_mm: Mapped[float | None] = mapped_column(Numeric(6, 1))
+    sunshine_hr: Mapped[float | None] = mapped_column(Numeric(6, 1))
+    rain_days: Mapped[int | None] = mapped_column(SmallInteger)
+    heatwave_days: Mapped[int | None] = mapped_column(SmallInteger)
+    tropical_night_days: Mapped[int | None] = mapped_column(SmallInteger)
+    discomfort_index: Mapped[float | None] = mapped_column(Numeric(5, 2))
+    apparent_temp_c: Mapped[float | None] = mapped_column(Numeric(5, 2))
+    wbgt_c: Mapped[float | None] = mapped_column(Numeric(5, 2))
 
 
 class NavigationArrivalRegionMonthly(Base):

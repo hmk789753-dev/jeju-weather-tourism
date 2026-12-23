@@ -3,10 +3,21 @@
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import CHAR, Date, Integer, Numeric
+from sqlalchemy import CHAR, Date, Double, Integer, Numeric, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
+
+
+class WeatherStation(Base):
+    """기상청 제주 관측소 4곳 (184 제주시 · 185 고산 · 188 성산 · 189 서귀포)."""
+
+    __tablename__ = "weather_station"
+
+    station_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    station_name: Mapped[str | None] = mapped_column(Text)
+    lat: Mapped[float | None] = mapped_column(Double)
+    lon: Mapped[float | None] = mapped_column(Double)
 
 
 class WeatherStationMonthly(Base):
@@ -28,6 +39,13 @@ class WeatherStationMonthly(Base):
     sunshine_hr: Mapped[Decimal | None] = mapped_column(Numeric)
     heatwave_days: Mapped[Decimal | None] = mapped_column(Numeric)
     tropical_night_days: Mapped[Decimal | None] = mapped_column(Numeric)
+    # 2026-12-23 /api/weather 전환 때 추가
+    station_name: Mapped[str | None] = mapped_column(Text)
+    max_temp_c: Mapped[Decimal | None] = mapped_column(Numeric)
+    max_daily_rain_mm: Mapped[Decimal | None] = mapped_column(Numeric)
+    discomfort_index: Mapped[Decimal | None] = mapped_column(Numeric)
+    apparent_temp_c: Mapped[Decimal | None] = mapped_column(Numeric)
+    wbgt_c: Mapped[Decimal | None] = mapped_column(Numeric)
 
 
 class WeatherStationDaily(Base):
@@ -55,6 +73,11 @@ class WeatherMonsoon(Base):
     year: Mapped[int] = mapped_column(Integer, primary_key=True)
     start_date: Mapped[date] = mapped_column(Date)
     end_date: Mapped[date] = mapped_column(Date)
+    # 2026-12-23 /api/weather 전환 때 추가
+    station_name: Mapped[str | None] = mapped_column(Text)
+    monsoon_days: Mapped[int | None] = mapped_column(Integer)
+    monsoon_rain_days: Mapped[int | None] = mapped_column(Integer)
+    monsoon_rain_mm: Mapped[Decimal | None] = mapped_column(Numeric)
 
 
 class WeatherColdwaveDaily(Base):
