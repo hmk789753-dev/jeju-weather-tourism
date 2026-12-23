@@ -51,6 +51,53 @@
 .bf-lg .k-outdoor i{background:var(--accent)}.bf-lg .k-indoor i{border:calc(2*var(--u)) solid var(--accent);box-sizing:border-box}.bf-lg .k-busy i{background:rgba(255,255,255,.35)}
 .bf-lg .nxl i{height:1px;border-bottom:1px solid #fff;border-radius:0}
 .bf-rule{margin:0;font-size:calc(11*var(--u));line-height:1.5;opacity:.75}
+/* ① 1년 흐름 선 그래프 (2026-12-23) — 선 2px, 격자는 흐리게, 점 · 글자는 HTML */
+.bf-lgd{display:flex;flex-wrap:wrap;gap:calc(14*var(--u));font-size:calc(11.5*var(--u));opacity:.9}
+.bf-lgd span{display:inline-flex;align-items:center;gap:calc(6*var(--u))}
+.bf-lgd i{display:inline-block;width:calc(18*var(--u));height:0;border-top:calc(2*var(--u)) solid rgba(255,255,255,.6)}
+.bf-lgd .f i{border-top:calc(3*var(--u)) solid var(--accent)}
+.bf-lgd .b i{height:calc(10*var(--u));border:0;background:var(--accent);opacity:.3;border-radius:calc(2*var(--u))}
+.bf-lgd .a i{border-top:1px dashed rgba(255,255,255,.7)}
+.bf-chart{flex:1;min-height:calc(170*var(--u));display:flex;flex-direction:column;padding-left:calc(34*var(--u))}
+.bf-chart .plot{position:relative;flex:1;min-height:0}
+.bf-chart svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.bf-chart .usual{fill:none;stroke:rgba(255,255,255,.6);stroke-width:2;vector-effect:non-scaling-stroke;stroke-linejoin:round}
+.bf-chart .fc{fill:none;stroke:var(--accent);stroke-width:3;vector-effect:non-scaling-stroke;stroke-linejoin:round;stroke-linecap:round}
+.bf-chart .band{fill:var(--accent);opacity:.25}
+.bf-chart .g{position:absolute;left:0;right:0;height:0;border-top:1px solid rgba(255,255,255,.12)}
+.bf-chart .g i,.bf-chart .avg i{position:absolute;right:calc(100% + 6*var(--u));top:calc(-7*var(--u));font-style:normal;font-size:calc(10.5*var(--u));opacity:.7;white-space:nowrap}
+.bf-chart .avg{position:absolute;left:0;right:0;height:0;border-top:1px dashed rgba(255,255,255,.55)}
+.bf-chart .avg i{right:calc(2*var(--u));top:calc(-16*var(--u));opacity:.8}
+.bf-chart .mk{position:absolute;top:0;bottom:0;width:0;border-left:1px dashed rgba(255,255,255,.5)}
+.bf-chart .mk b{position:absolute;top:0;left:calc(5*var(--u));font-size:calc(11*var(--u));font-weight:600;white-space:nowrap;padding:calc(2*var(--u)) calc(6*var(--u));border-radius:calc(8*var(--u));background:rgba(255,255,255,.16)}
+.bf-chart .mk.pk{border-left:calc(2*var(--u)) solid rgba(255,150,120,.85)}
+.bf-chart .mk.pk b{background:rgba(255,150,120,.45)}
+.bf-chart .mk.pr b{top:calc(22*var(--u))}
+.bf-chart .dt{position:absolute;width:calc(10*var(--u));height:calc(10*var(--u));margin:calc(-5*var(--u)) 0 0 calc(-5*var(--u));border-radius:50%;
+  background:var(--accent);box-shadow:0 0 0 calc(2*var(--u)) rgba(20,40,70,.55)}
+.bf-chart .dt i{position:absolute;left:50%;bottom:calc(100% + 5*var(--u));transform:translateX(-50%);font-style:normal;font-size:calc(12*var(--u));font-weight:700;white-space:nowrap}
+.bf-chart .hit{position:absolute;top:0;bottom:0;width:calc(100% / 12);z-index:2}
+.bf-chart .hit:hover{background:rgba(255,255,255,.07)}
+.bf-chart .tip{display:none;position:absolute;left:50%;top:calc(4*var(--u));min-width:calc(170*var(--u));padding:calc(8*var(--u)) calc(10*var(--u));border-radius:calc(12*var(--u));
+  font-size:calc(11.5*var(--u));line-height:1.55;white-space:nowrap;color:#0a2233;background:rgba(255,255,255,.94);box-shadow:0 calc(4*var(--u)) calc(14*var(--u)) rgba(0,0,0,.18)}
+.bf-chart .tip b{display:block;font-size:calc(13*var(--u))}
+.bf-chart .tip u{text-decoration:none;font-weight:700}
+.bf-chart .hit.r .tip{left:auto;right:50%}
+.bf-chart .hit:hover .tip{display:block}
+.bf-chart .ax{position:relative;height:calc(20*var(--u));margin-top:calc(4*var(--u))}
+.bf-chart .ax span{position:absolute;top:0;transform:translateX(-50%);font-size:calc(11.5*var(--u));opacity:.75}
+.bf-chart .ax span.on{opacity:1;font-weight:700;color:var(--accent)}
+.bf-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:calc(10*var(--u))}
+.bf-card{display:flex;flex-direction:column;gap:calc(4*var(--u));padding:calc(8*var(--u)) calc(10*var(--u));border-radius:calc(14*var(--u));background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.18)}
+.bf-card .t{display:flex;align-items:center;justify-content:space-between;gap:calc(6*var(--u))}
+.bf-card .t b{font-size:calc(17*var(--u));font-weight:700}
+.bf-card .n{font-size:calc(12*var(--u))}.bf-card .n strong{font-size:calc(17*var(--u));font-weight:600}
+.bf-card .i{display:flex;align-items:center;gap:calc(6*var(--u));min-height:calc(20*var(--u))}
+.bf-card .ri{display:inline-grid;place-items:center;width:calc(22*var(--u));height:calc(22*var(--u));border-radius:50%;background:rgba(255,200,90,.35);font-size:calc(13*var(--u))}
+.bf-card .fe{font-size:calc(11*var(--u));padding:calc(2*var(--u)) calc(7*var(--u));border-radius:calc(9*var(--u));background:rgba(255,255,255,.16)}
+.bf-card .fe.k-outdoor{background:rgba(255,255,255,.3);font-weight:700}
+.bf-card .s{font-size:calc(11*var(--u));opacity:.8;display:flex;align-items:center;gap:calc(4*var(--u));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bf-card .s svg{font-size:calc(12*var(--u));flex:none}
 /* 아래로 스크롤하는 구역 ④ ⑤ ⑥ (long: true) — 첫 화면 2 · 3줄은 스크롤 없던 때와 비슷한 높이 */
 body[data-page="briefing"] .tiles.long{grid-template-rows:calc(124*var(--u)) calc(262*var(--u)) calc(262*var(--u))}
 .bf-more{gap:calc(9*var(--u))}
@@ -76,6 +123,9 @@ body[data-page="briefing"] .tiles.long{grid-template-rows:calc(124*var(--u)) cal
 .bf-tags{display:flex;flex-wrap:wrap;gap:calc(6*var(--u))}
 .bf-rule b{font-weight:700;opacity:1}
 @media (max-width:860px){
+  .bf-cards{grid-template-columns:1fr}
+  .bf-chart{min-height:calc(240*var(--u))}
+  .bf-chart .mk b{font-size:calc(10*var(--u))}
   .bf-ops .tile-h,.bf-fest .tile-h{flex-direction:column;align-items:flex-start;gap:calc(4*var(--u))}
   .bf-ops .tile-h small,.bf-fest .tile-h small{white-space:normal}
   .bf-cal{min-height:calc(200*var(--u))}

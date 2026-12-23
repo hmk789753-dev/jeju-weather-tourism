@@ -59,29 +59,81 @@
     ];
   }
 
-  /* ── ① 운영 · 인력 준비 ── */
+  /* ── ① 운영 · 인력 준비 — 1년 흐름 속 다음 3개월 (2026-12-23 선 그래프로) ──
+     · 얇은 흰 선 = 평소(최근 3년) 1~12월 하루 평균 · 굵은 선 + 띠 = 다음 3개월 예측과 범위(10번 중 8번)
+     · 점선 = 1년 하루 평균, 세로 표시 = 성수기 시작 · 준비 마감
+     · 선은 SVG(viewBox, 가로세로 늘림 + non-scaling-stroke), 글자 · 점은 % 위치의 HTML (main.js 월별 곡선과 같은 방식) */
+  var DAYS = function (ym) { return new Date(+ym.slice(0, 4), +ym.slice(5), 0).getDate(); };
+  function opsChart(b) {
+    var cal = b.festival_calendar, U = b.usual_daily;
+    var usual = cal.map(function (c) { return U * (1 + c.crowd_pct / 100); });
+    var fc = b.months.map(function (m) {
+      var d = DAYS(m.year_month);
+      return { m: +m.year_month.slice(5), v: m.daily_avg, lo: m.low / d, hi: m.high / d, x: m };
+    });
+    var all = usual.concat(fc.map(function (p) { return p.lo; }), fc.map(function (p) { return p.hi; }));
+    var mn = Math.min.apply(null, all), mx = Math.max.apply(null, all), pad = (mx - mn) * 0.12;
+    var lo = mn - pad, hi = mx + pad;
+    var X = function (m) { return (m - 0.5) / 12 * 100; };                 // %
+    var Y = function (v) { return (1 - (v - lo) / (hi - lo)) * 100; };      // % (위 = 많음)
+    var pts = function (arr) { return arr.map(function (p) { return (X(p[0]) * 12) + ',' + (Y(p[1]) * 3); }).join(' '); };   // viewBox 1200×300
+    var usualPts = pts(usual.map(function (v, k) { return [k + 1, v]; }));
+    var fcPts = pts(fc.map(function (p) { return [p.m, p.v]; }));
+    var band = pts(fc.map(function (p) { return [p.m, p.hi]; }).concat(fc.slice().reverse().map(function (p) { return [p.m, p.lo]; })));
+    // 눈금 3개 (만 명 단위로 깔끔한 값)
+    var step = (hi - lo) > 9000 ? 5000 : 2500, ticks = [];
+    for (var t = Math.ceil(lo / step) * step; t <= hi; t += step) ticks.push(t);
+    var grid = ticks.map(function (t) { return '<span class="g" style="top:' + Y(t) + '%"><i>' + f1(t / 10000) + '만</i></span>'; }).join('');
+    var avgLine = '<span class="avg" style="top:' + Y(U) + '%"><i>1년 평균 ' + fmt(U) + '</i></span>';
+    var marks = '';
+    if (b.peak) {
+      var pm = +b.peak.year_month.slice(5), pr = +b.peak.prepare_by.slice(5);
+      marks += '<span class="mk pk" style="left:' + X(pm) + '%"><b>' + pm + '월 성수기 시작</b></span>';
+      if (pr !== pm) marks += '<span class="mk pr" style="left:' + X(pr) + '%"><b>' + pr + '월까지 준비</b></span>';
+    }
+    var dots = fc.map(function (p) {
+      return '<span class="dt" style="left:' + X(p.m) + '%;top:' + Y(p.v) + '%"><i>' + f1(p.v / 10000) + '만</i></span>';
+    }).join('');
+    // 마우스를 올리면 그 달 숫자 (달마다 세로 칸 = 점보다 넓은 자리)
+    var hits = cal.map(function (c, k) {
+      var f = fc.filter(function (p) { return p.m === c.month; })[0];
+      var tip = '<b>' + c.month + '월</b>평소 하루 ' + fmt(usual[k]) + '명 (1년 평균 ' + sgn(c.crowd_pct) + '%)' +
+        (f ? '<br><u>예측 ' + YM(f.x.year_month) + '</u> 하루 ' + fmt(f.v) + '명 · 평소 대비 ' + sgn(f.x.vs_usual_pct) + '%<br>범위 ' + fmt(f.lo) + ' ~ ' + fmt(f.hi) + '명' : '');
+      return '<span class="hit' + (k > 8 ? ' r' : '') + '" style="left:' + (k / 12 * 100) + '%"><span class="tip">' + tip + '</span></span>';
+    }).join('');
+    var axis = cal.map(function (c) {
+      var on = fc.some(function (p) { return p.m === c.month; });
+      return '<span' + (on ? ' class="on"' : '') + ' style="left:' + X(c.month) + '%">' + c.month + '월</span>';
+    }).join('');
+    return '<div class="bf-chart">' +
+      '<div class="plot">' + grid + avgLine +
+        '<svg viewBox="0 0 1200 300" preserveAspectRatio="none" aria-hidden="true">' +
+          '<polygon class="band" points="' + band + '"/>' +
+          '<polyline class="usual" points="' + usualPts + '"/>' +
+          '<polyline class="fc" points="' + fcPts + '"/></svg>' +
+        marks + dots + hits + '</div>' +
+      '<div class="ax">' + axis + '</div></div>';
+  }
+
   function opsTile(b) {
-    var max = Math.max.apply(null, b.months.map(function (m) { return m.daily_avg; }).concat([b.usual_daily])) * 1.15;
-    var usualAt = b.usual_daily / max * 100;
-    var rows = b.months.map(function (m, k) {
-      var spots = (b.spots[m.season] || []).map(function (t) { return esc(t.name) + '<em>' + esc(t.region_name) + '</em>'; }).join(' · ');
-      var risks = m.risks.map(function (r) { return '<span class="bf-tag warn">' + use(RISK_ICON[r.kind] || 'info') + esc(r.label) + '</span>'; }).join('');
-      return '<div class="bf-m">' +
-        '<div class="bf-mh"><b>' + M(m.year_month) + '</b><small>' + esc(m.season) + '</small></div>' +
-        '<div class="bf-mbar"><span class="tr"><i style="width:' + (m.daily_avg / max * 100) + '%;--k:' + k + '"></i><u style="left:' + usualAt + '%" title="평소"></u></span>' +
-          '<span class="bf-num">하루 <b>' + fmt(m.daily_avg) + '</b>명</span>' +
-          '<span class="bf-lv lv-' + (m.level === '붐빔' ? 'hi' : m.level === '한산' ? 'lo' : 'mid') + '">' + esc(m.level) + ' ' + sgn(m.vs_usual_pct) + '%</span></div>' +
-        '<div class="bf-mi">' + risks +
-          (m.festival ? '<span class="bf-tag k-' + m.festival.kind + '">' + use('cal') + esc(m.festival.label) + '</span>' : '') +
-          '<span class="bf-tag soft">작년 대비 ' + (m.yoy_pct == null ? '--' : sgn(m.yoy_pct) + '%') + '</span></div>' +
-        (spots ? '<div class="bf-sp">' + use('pin') + '몰릴 곳 ' + spots + '</div>' : '') +
+    var cards = b.months.map(function (m) {
+      var lv = m.level === '붐빔' ? 'hi' : m.level === '한산' ? 'lo' : 'mid';
+      var risks = m.risks.map(function (r) { return '<span class="ri" title="' + esc(r.label) + '">' + use(RISK_ICON[r.kind] || 'info') + '</span>'; }).join('');
+      var sp = (b.spots[m.season] || [])[0];
+      var tip = m.risks.map(function (r) { return r.label; }).concat(m.festival ? [m.festival.label] : []).join(' · ');
+      return '<div class="bf-card" title="' + esc(tip) + '">' +
+        '<div class="t"><b>' + M(m.year_month) + '</b><span class="bf-lv lv-' + lv + '">' + esc(m.level) + ' ' + sgn(m.vs_usual_pct) + '%</span></div>' +
+        '<div class="n">하루 <strong>' + fmt(m.daily_avg) + '</strong>명</div>' +
+        '<div class="i">' + risks + (m.festival ? '<span class="fe k-' + m.festival.kind + '">' + esc(KIND[m.festival.kind]) + '</span>' : '') + '</div>' +
+        (sp ? '<div class="s">' + use('pin') + esc(sp.name) + ' 외 몰림</div>' : '') +
       '</div>';
     }).join('');
     var pk = b.peak;
     var prep = pk ? '<div class="bf-prep">' + use('arrow') + '<span><b>' + M(pk.year_month) + '부터 성수기</b> (평소 ' + sgn(pk.crowd_pct) + '%) → 안내 · 안전 · 청소 인력 준비는 <b>' + M(pk.prepare_by) + '까지</b></span></div>' : '';
     return { col: 7, row: '2 / 4', cls: 'bf-ops', html: function () {
-      return P.head('① 운영 · 인력 준비 — 얼마나 붐빌까', '막대 = 예측 하루 평균 · 흰 선 = 평소(' + esc(b.usual_years) + ' ' + fmt(b.usual_daily) + '명)') +
-        '<div class="bf-ms">' + rows + '</div>' + prep;
+      return P.head('① 운영 · 인력 준비 — 1년 흐름 속 다음 3개월', '하루 평균 입도객 · 마우스를 올리면 숫자') +
+        '<div class="bf-lgd"><span class="u"><i></i>평소 (' + esc(b.usual_years) + ')</span><span class="f"><i></i>예측 ' + esc(YM(b.months[0].year_month)) + ' – ' + esc(YM(b.months[b.months.length - 1].year_month)) + '</span><span class="b"><i></i>예측 범위 (10번 중 8번)</span><span class="a"><i></i>1년 평균</span></div>' +
+        opsChart(b) + '<div class="bf-cards">' + cards + '</div>' + prep;
     } };
   }
 
