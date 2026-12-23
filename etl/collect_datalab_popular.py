@@ -23,7 +23,6 @@ DB 적재는 etl/load_datalab_popular.py
 import argparse
 import csv
 import json
-import os
 import random
 import sys
 import time
@@ -146,9 +145,10 @@ def fetch(params, throttle, retries=3):
     raise BlockedError("재시도 초과")
 
 
-def months():
-    y, m = START_YM
-    while (y, m) <= END_YM:
+def months(start=START_YM, end=END_YM):
+    """start ~ end 의 달을 YYYYMM 으로 하나씩."""
+    y, m = start
+    while (y, m) <= end:
         yield f"{y}{m:02d}"
         y, m = (y + 1, 1) if m == 12 else (y, m + 1)
 

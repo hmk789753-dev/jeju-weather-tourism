@@ -84,7 +84,9 @@ cd ..\db
    ```
 
 3. `alembic upgrade head --sql`로 SQL을 확인
-4. PR로 올려 리뷰받기 → 병합 후 DB 관리자가 팀 DB에 `alembic upgrade head`
+4. PR로 올려 리뷰받기 → 병합 후 DB 관리자가 팀 DB에 적용
+   - 먼저 `alembic current`로 지금 번호를 보고, `pg_dump -Fc jeju_db -f before_<번호>.dump`로 백업 (백업 파일은 GitHub에 올리지 않음)
+   - 그다음 `alembic upgrade head`. 이미 적용한 마이그레이션 파일은 고치지 않고 새 번호를 추가
 5. 적재 스크립트도 새 열에 맞게 고치기
 
 ## 파일

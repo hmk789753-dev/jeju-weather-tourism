@@ -22,7 +22,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import collect_datalab_popular as base  # Throttle · fetch · BlockedError 재사용
+import collect_datalab_popular as base  # Throttle · fetch · BlockedError · months 재사용
 
 START_YM, END_YM = (2020, 1), (2026, 10)
 SGG_CD = "50"                 # 제주특별자치도 전체
@@ -38,10 +38,7 @@ COLS = ["BASE_YM", "RK", "CNTRL_TAR_NM", "CNTRL_SGG_CD", "CNTRL_SGG_NM", "CNTRL_
 
 
 def months():
-    y, m = START_YM
-    while (y, m) <= END_YM:
-        yield f"{y}{m:02d}"
-        y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+    return base.months(START_YM, END_YM)
 
 
 def params(ym):
