@@ -206,13 +206,16 @@ def test_who_insight_matches_screen():
 
 
 def test_spending_country_share():
-    """나라별 비중 (데이터랩, 연 단위): 겹치는 해마다 하나, 처음 보여 줄 해 = 고른 기간 안에 다 들어가는 마지막 해."""
-    d = client.get("/api/spending/season/country-share", params={"start": "2023-03", "end": "2026-02"}).json()
-    assert [y["year"] for y in d["years"]] == [2023, 2024, 2025, 2026] and d["default_year"] == 2025
-    for y in d["years"]:
-        assert abs(sum(i["share_pct"] for i in y["items"]) - 100) < 1 and len(y["items"]) > 20   # 비중 합 = 100
-        assert y["items"][-1]["country"] == "그 외 나라"
-    assert client.get("/api/spending/season/country-share", params={"start": "2018-03", "end": "2019-02"}).status_code == 422
+    """나라별 비중 (데이터랩 월별 → 계절별 가중 평균): 계절마다 합 100, '그 외 나라'는 맨 뒤, 고른 기간을 따름."""
+    get = lambda a, b: client.get("/api/spending/season/country-share", params={"start": a, "end": b})  # noqa: E731
+    d = get("2023-03", "2026-02").json()
+    assert d["months_per_season"] == {"봄": 9, "여름": 9, "가을": 9, "겨울": 9} and len(d["items"]) > 20
+    for s in ("봄", "여름", "가을", "겨울"):
+        assert abs(sum(i["share_pct"][s] or 0 for i in d["items"]) - 100) < 1.5
+    assert d["items"][-1]["country"] == "그 외 나라"
+    one = get("2025-03", "2025-05").json()
+    assert one["items"][0]["share_pct"]["봄"] and one["items"][0]["share_pct"]["여름"] is None
+    assert get("2018-03", "2019-02").status_code == 422
 
 
 def test_spending_country():

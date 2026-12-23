@@ -7,7 +7,7 @@
        /api/spending/season              업종별 계절 하루 평균 소비 (고른 기간 합계) → 업종 비중
        /api/spending/season/decompose    비교 기준 → 마지막 계절 소비 변화를 입도객·1인당·물가로 나눔
        /api/spending/season/country      외국인 카드 소비(제주관광공사): 카드 발급 국가별 업종 구성·1회 평균 결제액 → 나라 창 '외국인 평균의 몇 배'
-       /api/spending/season/country-share 외국인 소비 나라별 비중 (데이터랩, 연 단위 → 국기 카드 · 2026-12-23)
+       /api/spending/season/country-share 외국인 소비 나라별 비중 (데이터랩 월별 → 계절별, 국기 카드 · 2026-12-23)
        /api/spending/season?by=mid       업종 중분류 22개 (면세점·골프장·렌터카 등)
        /api/spending/season/age          연령별 관광 소비 비중 (계절별, 데이터랩 읍면동 구성비 · 2026-12-22, sigungu 로 제주시·서귀포시 구분 · 2026-12-23)
        /api/spending/season/industry-age 업종마다 연령대 몫 (제주시·서귀포시, 고른 기간 평균 · 2026-12-23)
@@ -61,7 +61,7 @@
       var natCall = soft(JejuAPI.get('/api/visitors/season/national', { start: R.start, end: R.end }));
       var indAgeCall = soft(JejuAPI.get('/api/spending/season/industry-age', { start: R.start, end: R.end }));
       var flowCall = soft(JejuAPI.get('/api/spending/season/flow', { start: R.start, end: R.end }));
-      var shareCall = soft(JejuAPI.get('/api/spending/season/country-share', { start: R.start, end: R.end }));   // 나라별 비중 (연 단위)
+      var shareCall = soft(JejuAPI.get('/api/spending/season/country-share', { start: R.start, end: R.end }));   // 나라별 비중 (계절별)
       return Promise.all([
         JejuAPI.get('/api/spending/tour/industry/monthly', { industry_large: '전체', start: R.start, end: R.end }),
         soft(JejuAPI.get('/api/spending/season', { visitor_type: '내국인' })),
@@ -404,7 +404,7 @@
     return { close: close, use: function (x) { ctx = x; if (open) setTimeout(function () { if (open) { render(); mark(); } }, 0); } };   // 계절을 바꾸면 열린 창도 새 계절로
   })();
   /* ── '외국인'을 고르면 업종 옆에 나오는 나라별 비중 (2026-12-23 김경철, /api/spending/season/country-share) ──
-     데이터랩 연 단위 자료라 계절과 상관없이 해마다 하나 · 관광공사 자료에도 있는 나라(›)는 누르면 나라 창(CTY) */
+     월별 비율을 그 달 외국인 소비 금액으로 가중 평균한 계절별 값 · 관광공사 자료에도 있는 나라(›)는 누르면 나라 창(CTY) */
   var XF = {   // 국기: h 가로줄, v 세로줄, n 북유럽 십자
     '독일': 'h#000,#dd0000,#ffce00', '프랑스': 'v#0055a4,#fff,#ef4135', '리투아니아': 'h#fdb913,#006a44,#c1272d', '네덜란드': 'h#ae1c28,#fff,#21468b', '벨기에': 'v#000,#fae042,#ed2939',
     '이탈리아': 'v#009246,#fff,#ce2b37', '아일랜드': 'v#169b62,#fff,#ff883e', '러시아': 'h#fff,#0039a6,#d52b1e', '스페인': 'h#aa151b,#f1bf00,#f1bf00,#aa151b', '인도': 'h#ff9933,#fff,#138808', '멕시코': 'v#006847,#fff,#ce1126',
@@ -433,29 +433,31 @@
     return '<g transform="translate(1,1)">' + b + '</g><rect x="1" y="1" width="46" height="30" rx="3" style="fill:none;stroke:rgba(255,255,255,.55)"/>';
   }
   function ctyPanel(d, ko) {
-    return JejuCharts.live('cyr', function () {
-      var C = JejuCharts, ys = d.share ? d.share.years : [], CR = countryRows(d.country, ko), head = '<div class="cx-h"><b>외국인 소비, 어느 나라가 많이 쓰나?</b>';
-      if (CR && CR.rows.length) CTY.use({ ko: ko, cr: CR }); else CTY.close();
-      if (!ys.length) return head + '</div>' + none(NODATA, '나라별 비중은 2020년부터');
-      var y = ys.filter(function (q) { return String(q.year) === C.state.cyr; })[0] || ys.filter(function (q) { return q.year === d.share.default_year; })[0];
-      var last = +y.end.slice(5), xs = y.items.filter(function (i) { return i.country !== '그 외 나라'; }), etc = y.items.filter(function (i) { return i.country === '그 외 나라'; }), mx = xs[0].share_pct || 1;
-      var has = function (n) { return !!CR && n !== '그 외 나라' && CR.rows.some(function (r) { return r.country === n; }); };
-      var tip = function (n) {
-        return C.esc(n + ' · 외국인 소비 중 비중\n' + ys.map(function (q) { var f = q.items.filter(function (i) { return i.country === n; })[0]; return q.year + '년 ' + (f ? P.f1(f.share_pct) + '%' : '자료 없음'); }).join('\n') + (has(n) ? '\n(누르면 어느 업종에 더 쓰는지)' : ''));
+    var C = JejuCharts, xs = shareRows(d.share, ko), CR = countryRows(d.country, ko), head = '<div class="cx-h"><b>외국인 소비, 어느 나라가 많이 쓰나?</b>';
+    if (CR && CR.rows.length) CTY.use({ ko: ko, cr: CR }); else CTY.close();
+    if (!xs.length) return head + '</div>' + none(NODATA, '나라별 비중은 2020년부터');
+    var mx = xs[0].share_pct[ko] || 1;
+    var has = function (n) { return !!CR && n !== '그 외 나라' && CR.rows.some(function (r) { return r.country === n; }); };
+    var tip = function (i) {
+      return C.esc(i.country + ' · 외국인 소비 중 비중\n' + C.SEASONS.map(function (s) { return s + ' ' + (i.share_pct[s] == null ? '자료 없음' : P.f1(i.share_pct[s]) + '%') + (s === ko ? ' ◀' : ''); }).join('\n') + (has(i.country) ? '\n(누르면 어느 업종에 더 쓰는지)' : ''));
+    };
+    var card = function (cls, bar) {
+      return function (i) {
+        var n = C.esc(i.country), go = has(i.country), v = i.share_pct[ko];
+        return (go ? '<button type="button" class="' + cls + ' go" data-ctn="' + n + '" aria-haspopup="dialog"' : '<div class="' + cls + '" tabindex="0"') + ' data-tip="' + tip(i) + '"><svg viewBox="0 0 48 32" aria-hidden="true">' + flagOf(i.country) + '</svg><span>' + n + '</span><b>' + P.f1(v) + '%</b>' +
+          (bar ? '<i><u style="width:' + (v / mx * 100) + '%"></u></i>' : '') + (go ? '</button>' : '</div>');
       };
-      var card = function (cls, bar) {
-        return function (i) {
-          var n = C.esc(i.country), go = has(i.country);
-          return (go ? '<button type="button" class="' + cls + ' go" data-ctn="' + n + '" aria-haspopup="dialog"' : '<div class="' + cls + '" tabindex="0"') + ' data-tip="' + tip(i.country) + '"><svg viewBox="0 0 48 32" aria-hidden="true">' + flagOf(i.country) + '</svg><span>' + n + '</span><b>' + P.f1(i.share_pct) + '%</b>' +
-            (bar ? '<i><u style="width:' + (i.share_pct / mx * 100) + '%"></u></i>' : '') + (go ? '</button>' : '</div>');
-        };
-      };
-      return head + '<span>' + y.year + '년' + (last < 12 ? ' 1~' + last + '월' : '') + ' 전체 · 연 단위 자료라 계절로는 못 나눔</span></div>' +
-        C.chips('cyr', ys.map(function (q) { return [q.year, q.year + '년']; }), y.year) +
-        (CR && CR.rows.length ? '<div class="jc-how" style="margin-top:calc(8*var(--u))"><b>› 표시가 있는 나라를 누르면</b> 어느 업종에 더 쓰는지 외국인 평균과 비교해 보여 줍니다.</div>' : '') +
-        '<div class="cx-g">' + xs.slice(0, 10).map(card('cx-c', true)).join('') + '</div>' +
-        (xs.length > 10 ? '<details class="cx-m"><summary>나머지 ' + (xs.length - 10) + '개 나라도 보기</summary><div class="cx-r">' + xs.slice(10).concat(etc).map(card('cx-s')).join('') + '</div></details>' : '');
-    });
+    };
+    return head + '<span>' + ko + ' · ' + PT() + '</span></div>' +
+      (CR && CR.rows.length ? '<div class="jc-how"><b>› 표시가 있는 나라를 누르면</b> 어느 업종에 더 쓰는지 외국인 평균과 비교해 보여 줍니다.</div>' : '') +
+      '<div class="cx-g">' + xs.slice(0, 10).map(card('cx-c', true)).join('') + '</div>' +
+      (xs.length > 10 ? '<details class="cx-m"><summary>나머지 ' + xs.slice(10).filter(function (i) { return i.country !== '그 외 나라'; }).length + '개 나라도 보기</summary><div class="cx-r">' + xs.slice(10).map(card('cx-s')).join('') + '</div></details>' : '');
+  }
+  /* 이 계절에 자료가 있는 나라를 큰 순서로 ('그 외 나라'는 맨 뒤) */
+  function shareRows(share, ko) {
+    var etc = function (i) { return i.country === '그 외 나라' ? 1 : 0; };
+    return (share ? share.items : []).filter(function (i) { return i.share_pct[ko] != null; })
+      .sort(function (a, b) { return etc(a) - etc(b) || b.share_pct[ko] - a.share_pct[ko]; });
   }
   (function () {
     var css = document.createElement('style');
@@ -650,7 +652,7 @@
         (i.real_spending_change_pct != null ? ', 물가를 빼면 <b>' + pct(i.real_spending_change_pct) + '</b>' : '');
     };
 
-    var CR = countryRows(d.country, ko), SH = d.share && d.share.years.filter(function (y) { return y.year === d.share.default_year; })[0], AG = ageRows(d.age, ko);
+    var CR = countryRows(d.country, ko), SH = shareRows(d.share, ko)[0], AG = ageRows(d.age, ko);
     var tiles = [];
     tiles.push({ col: 12, row: '4', cls: 'more', html: function () { return whoTile(ko, d.age, d.ageCity); } });
     tiles.push(
@@ -661,7 +663,7 @@
           x.dF && dec1(x.dF) + (x.jump ? ' (집계 기준 변화 뒤)' : ''),
           '가장 많이 쓰는 업종: 내국인 ' + indTop('dom') + ', 외국인 ' + indTop('fo'),
           AG && '관광 소비에서 가장 큰 연령대 <b>' + AG.top.age_group + '</b>(' + P.f1(AG.top.share_pct[ko]) + '%)' + (AG.up ? ', 네 계절 평균보다 가장 많이 느는 연령대 <b>' + AG.up.age_group + '</b>(+' + P.f1(AG.up.diff_pp[ko]) + '%p)' : ''),
-          SH && '외국인 소비 1위 <b>' + SH.items[0].country + '</b>(' + SH.year + '년 ' + P.f1(SH.items[0].share_pct) + '%)',
+          SH && '외국인 소비 1위 <b>' + SH.country + '</b>(' + P.f1(SH.share_pct[ko]) + '%)',
           CR && CR.rows.length && '외국인 카드 결제 1건 평균이 가장 큰 나라 <b>' + CR.rows.filter(function (r) { return r.perUse && r.country !== '그 외 나라'; }).sort(function (a, b) { return b.perUse - a.perUse; })[0].country + '</b>',
           searchLine(ko, d.national, sp),
           touristLine(ko, d.flow)
@@ -669,7 +671,7 @@
         return P.head('한눈에 — ' + ko, '위 그래프 숫자 요약 · 전국 비교 · 소비 금액은 항공운송 제외') + '<ul class="jc-sum">' + li.map(function (t) { return '<li>' + t + '</li>'; }).join('') + '</ul>';
       } },
       { col: 12, row: '6', cls: 'more', html: function () {
-        return '<div class="jc-note"><b>해석할 때 주의</b> · 금액은 카드 결제 기준 명목값입니다(현금·일부 해외카드 제외). · 소비 총액·1인당 소비·늘고 줄어든 정도는 <b>항공운송(항공권 결제)을 뺀 값</b>입니다. 원본에서 내국인 항공운송이 한 달 2021년 3억~13억 원, 2024년 170억~411억 원, 2025년 2~11월 64억~137억 원으로 해마다 크게 달라, 넣으면 추세가 흐려지기 때문입니다. \'어디에 쓰나\'의 업종 비중에는 들어 있습니다. · 비교는 고른 기간(' + PT() + ') 안에서 석 달이 다 찬 처음 계절 → 마지막 계절입니다(그 계절이 하나뿐이면 비교하지 않고, 기간 밖 자료는 쓰지 않음). 두 해 이상 떨어지면 연평균 증감률을 함께 적고, 비교 기준이 코로나 기간(2020~2023)이면 숫자 카드에 표시합니다. · \'물가를 빼면\'은 제주 외식 메뉴 8개 평균 가격으로 나눈 근사치이며 숙박·교통 물가는 반영하지 못합니다. · 업종 비중은 고른 기간의 해당 계절 합계 기준입니다. · 데이터랩 외국인 소비는 2026년 3월부터 약 1.6~1.9배로 계단식으로 올랐는데(같은 기간 외국인 입도객 약 1.2배) 집계 기준 변화일 수 있어, 그 뒤 외국인 수치는 그대로 비교하지 마세요. (제주관광공사 외국인 카드 소비에는 이런 급등이 없습니다: 2026.2→3월 +10%.) · 나라별 비중은 데이터랩 연 단위 비율이라 계절·업종으로 나눌 수 없습니다. · 국기를 누르면 나오는 \'외국인 평균의 몇 배\'는 제주관광공사 카드 자료 안에서만 비교한 값입니다. 카드 발급 국가 기준(국적 아님)이고 알리페이 등 간편결제가 빠져 있으며, 업종을 나누는 기준이 데이터랩과 달라 비율을 원그래프와 바로 비교하지 마세요. · 연령별 소비 비중은 데이터랩 읍면동 구성비(%)를 그 달 내국인 관광객 카드 매출로 가중해 합친 값으로, 내국인 카드 결제 기준(외국인은 연령 정보 없음)이며 현지인(도민) 관광소비가 약 5% 섞여 있습니다. · 업종마다 연령대 몫은 데이터랩 월별 비율의 평균이고 내국인·외국인 구분이 없습니다. · 외국인 카드 소비는 2020년부터, 그래프의 어두운 띠는 코로나 기간(2020~2023)입니다.<br>출처: 한국관광 데이터랩 업종별 관광 소비·외국인 소비 나라별 비율·읍면동 성·연령 구성비·업종별 연령 구성비, 제주관광공사 외국인 카드 소비(모두 2020.01 – 2026.10만 사용)·외식 가격·입도객</div>';
+        return '<div class="jc-note"><b>해석할 때 주의</b> · 금액은 카드 결제 기준 명목값입니다(현금·일부 해외카드 제외). · 소비 총액·1인당 소비·늘고 줄어든 정도는 <b>항공운송(항공권 결제)을 뺀 값</b>입니다. 원본에서 내국인 항공운송이 한 달 2021년 3억~13억 원, 2024년 170억~411억 원, 2025년 2~11월 64억~137억 원으로 해마다 크게 달라, 넣으면 추세가 흐려지기 때문입니다. \'어디에 쓰나\'의 업종 비중에는 들어 있습니다. · 비교는 고른 기간(' + PT() + ') 안에서 석 달이 다 찬 처음 계절 → 마지막 계절입니다(그 계절이 하나뿐이면 비교하지 않고, 기간 밖 자료는 쓰지 않음). 두 해 이상 떨어지면 연평균 증감률을 함께 적고, 비교 기준이 코로나 기간(2020~2023)이면 숫자 카드에 표시합니다. · \'물가를 빼면\'은 제주 외식 메뉴 8개 평균 가격으로 나눈 근사치이며 숙박·교통 물가는 반영하지 못합니다. · 업종 비중은 고른 기간의 해당 계절 합계 기준입니다. · 데이터랩 외국인 소비는 2026년 3월부터 약 1.6~1.9배로 계단식으로 올랐는데(같은 기간 외국인 입도객 약 1.2배) 집계 기준 변화일 수 있어, 그 뒤 외국인 수치는 그대로 비교하지 마세요. (제주관광공사 외국인 카드 소비에는 이런 급등이 없습니다: 2026.2→3월 +10%.) · 나라별 비중은 데이터랩 월별 비율을 그 달 외국인 소비 금액으로 가중 평균한 값이고, 업종으로는 나눌 수 없습니다. · 국기를 누르면 나오는 \'외국인 평균의 몇 배\'는 제주관광공사 카드 자료 안에서만 비교한 값입니다. 카드 발급 국가 기준(국적 아님)이고 알리페이 등 간편결제가 빠져 있으며, 업종을 나누는 기준이 데이터랩과 달라 비율을 원그래프와 바로 비교하지 마세요. · 연령별 소비 비중은 데이터랩 읍면동 구성비(%)를 그 달 내국인 관광객 카드 매출로 가중해 합친 값으로, 내국인 카드 결제 기준(외국인은 연령 정보 없음)이며 현지인(도민) 관광소비가 약 5% 섞여 있습니다. · 업종마다 연령대 몫은 데이터랩 월별 비율의 평균이고 내국인·외국인 구분이 없습니다. · 외국인 카드 소비는 2020년부터, 그래프의 어두운 띠는 코로나 기간(2020~2023)입니다.<br>출처: 한국관광 데이터랩 업종별 관광 소비·외국인 소비 나라별 비율·읍면동 성·연령 구성비·업종별 연령 구성비, 제주관광공사 외국인 카드 소비(모두 2020.01 – 2026.10만 사용)·외식 가격·입도객</div>';
       } }
     );
     return tiles;

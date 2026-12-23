@@ -97,7 +97,7 @@ python spending/load_cleaned_xxx.py --by kkc --note "무엇을 왜"   # 4. (Merg
 | `datalab_foreign_visitor_monthly` | 외래객 방한현황 - 외국인 방문자수 | 82 | year_month |
 | `datalab_foreign_visitor_country_share` | 국가별 방문자 비율 (연 단위) | 174 | year_month_start, country |
 | `datalab_foreign_spending_country_share` | 국가별 관광소비 비율 (연 단위) | 236 | year_month_start, country |
-| `datalab_foreign_spending_country_share_monthly` | 국가별 관광소비 비율 (월 단위, 마이그레이션 `0007`, 적재 전) | 2,733 | year_month, country |
+| `datalab_foreign_spending_country_share_monthly` | 국가별 관광소비 비율 (월 단위, 마이그레이션 `0007`) | 2,733 | year_month, country |
 | `datalab_foreign_easypay_country_share` | 간편결제 국적별 비율 (연 단위, 2024~) | 11 | year_month_start, country |
 | `datalab_foreign_easypay_industry_monthly` | 간편결제 업종별 소비액 (2024-01~) | 272 | year_month, industry_large |
 | `datalab_region_gender_age_spending_share` | 읍면동 관광소비 성·연령 구성비 | 35,260 | year_month, region_name, gender, age_group |
@@ -110,7 +110,7 @@ python spending/load_cleaned_xxx.py --by kkc --note "무엇을 왜"   # 4. (Merg
 
 업종별 성·연령 소비 구성비와 관광수요 지수 2개는 마이그레이션 `0005_industry_demand`(PR #35)로 표를 만들고 2026-12-23 적재 (`data_update_log` id 164~166)
 
-외국인 소비 국가별 비율 월별은 마이그레이션 `0007_foreign_country_monthly`가 팀 DB에 적용된 뒤 적재합니다. 원본은 데이터랩에서 한 달씩 받은 zip이고 `data/raw/spending/foreign_monthly/`에 받은 이름 그대로 둡니다 (파일 안에 달이 없어 이름의 `YYYYMM-YYYYMM`으로 구분).
+외국인 소비 국가별 비율 월별은 2026-12-23에 적재했습니다 (마이그레이션 `0007_foreign_country_monthly`, 2,733행). 원본은 데이터랩에서 한 달씩 받은 zip이고 `data/raw/spending/foreign_monthly/`에 받은 이름 그대로 둡니다 (파일 안에 달이 없어 이름의 `YYYYMM-YYYYMM`으로 구분).
 
 ### 참고
 - 인기동네·인기관광지는 월별이 아니라 **기간 집계**(연 단위, 2026년은 01~10월)라 `year_month_start`/`year_month_end`로 표시

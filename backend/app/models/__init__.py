@@ -6,7 +6,7 @@ from app.models.night import NightPoiRank, NightSpendingRatioMonthly, NightVisit
 from app.models.region import DimRegion, MarineRegionCoastalType, NavigationArrivalRegionMonthly, RegionWeatherStation, WeatherRegionMonthly
 from app.models.spending import (
     BccardIndustrySpendingMonthly,
-    DatalabForeignSpendingCountryShare,
+    DatalabForeignSpendingCountryShareMonthly,
     DatalabIndustryGenderAgeSpendingShare,
     DatalabRegionGenderAgeSpendingShare,
     DatalabTourSpendingIndustryMonthly,
@@ -27,7 +27,7 @@ from app.models.weather import WeatherColdwaveDaily, WeatherMonsoon, WeatherStat
 
 __all__ = [
     "BccardIndustrySpendingMonthly", "CardRegionIndustrySales", "DatalabDemandIndexMonthly", "DatalabDemandIndicatorMonthly",
-    "DatalabForeignSpendingCountryShare", "DatalabIndustryGenderAgeSpendingShare", "DatalabRegionGenderAgeSpendingShare",
+    "DatalabForeignSpendingCountryShareMonthly", "DatalabIndustryGenderAgeSpendingShare", "DatalabRegionGenderAgeSpendingShare",
     "DatalabTourSpendingIndustryMonthly", "DimMonth",
     "DomesticVisitorPurposeMonthly", "DomesticVisitorTypeMonthly", "ForeignVisitorCountryMonthly",
     "IjtoDiningPriceMonthly", "IjtoForeignSpendingCountryMonthly", "MarineRegionCoastalType", "RegionWeatherStation",

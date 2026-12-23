@@ -138,21 +138,14 @@ class CountrySpendResponse(BaseModel):
 
 class CountryShareItem(BaseModel):
     country: str
-    share_pct: float
-
-
-class CountryShareYear(BaseModel):
-    year: int
-    start: str
-    end: str
-    items: list[CountryShareItem]
+    share_pct: SeasonValues
 
 
 class CountryShareResponse(BaseModel):
     start: str
     end: str
-    default_year: int
-    years: list[CountryShareYear]
+    months_per_season: dict[str, int]
+    items: list[CountryShareItem]
 
 
 # ── 뭐에 쓰젠: 1인당 소비 ──
