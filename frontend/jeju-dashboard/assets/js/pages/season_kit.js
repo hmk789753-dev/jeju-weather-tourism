@@ -549,9 +549,19 @@ window.SK = (function () {
   function page(name, d) {
     def = d;
     const need = s => Promise.all(def.need(s).map(([p, o]) => qget(p, o)));
+    // 지금 계절을 다 받으면 나머지 계절도 미리 받아 둠 → 계절 버튼을 누르면 바로 나옴. 한 계절씩 차례로, 한 번만 (2026-12-23, 빨리 보이게)
+    let warmed = false;
+    const warm = ko => {
+      if (warmed || document.documentElement.classList.contains('api-demo')) return;   // 예시값일 땐 미리 받지 않음
+      warmed = true;
+      setTimeout(() => SS.filter(s => s !== ko).reduce((q, s) => q.then(() => Promise.all(def.need(s).map(([p, o]) => JejuAPI.get(p, withPK(p, o)).catch(() => null)))), Promise.resolve()), 300);
+    };
     JejuSub.page(name, {
       long: true,
-      load: key => base().then(M => (M ? need(JEJU.seasons[key].ko).then(() => M) : null)),
+      load: key => {   // 공통 자료와 이 계절 자료를 한꺼번에 부름 (전에는 공통 자료를 다 받은 뒤에 불렀음)
+        const ko = JEJU.seasons[key].ko, rest = need(ko);
+        return base().then(M => (M ? rest.then(() => { warm(ko); return M; }) : null));
+      },
       tiles: (s, M) => {
         if (!M) {   // 서버가 꺼짐: 예시값을 그리지 않고 안내만 (빈 화면을 '사람이 안 온다'로 잘못 읽지 않게)
           cur = null;
@@ -692,6 +702,11 @@ window.SK = (function () {
   .sk-row button[disabled]{cursor:not-allowed}
   .sk-row button[disabled]:hover{background:none}
   .sk-meta{max-width:calc(620*var(--u));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  /* 등장 효과를 짧게: 자료를 다 받아도 칸이 떠오르느라 다 보이기까지 1.7~2.0초 걸렸음 → 0.6~0.8초 (2026-12-23). 공용 sub.css 는 그대로 두고 내 두 화면만 */
+  .intro .page-head>*{animation-duration:.4s;animation-delay:0s}
+  .intro .panel{animation-duration:.45s;animation-delay:0s}
+  .intro .tile{animation-duration:.35s;animation-delay:min(.2s,calc(var(--i) * 20ms))}
+  .intro .vbars .c i,.intro .hb .tr i{animation-duration:.5s;animation-delay:calc(.15s + var(--k) * .03s)}
   #tiles.sk-busy{opacity:.55;cursor:progress;transition:opacity .2s}
   #tiles.sk-in .tile{animation:skIn .4s var(--e-out) both;animation-delay:calc(var(--i) * 25ms)}
   @keyframes skIn{from{opacity:0;transform:translateY(calc(6*var(--u)))}to{opacity:1;transform:none}}
