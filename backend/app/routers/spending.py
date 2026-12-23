@@ -12,12 +12,13 @@
   datalab_night_spending_region / datalab_night_visitor_region  읍면동 야간 비율 순위
   datalab_night_poi_rank / datalab_night_poi_category_rank       야간 인기 관광지 순위
   datalab_tour_spending_industry_share / datalab_tour_spending_sigungu_share  소비 비중
+
+층: URL·검사는 여기, 읽기는 repositories/spending_repository.py, 응답 모양은 schemas/spending.py (2026-12-23 ORM 전환). 계산이 거의 없어 서비스는 없음.
 """
 from typing import Annotated, Literal
 
-import psycopg
 from fastapi import APIRouter, Depends, Query
-from pydantic import BaseModel
+from sqlalchemy.orm import Session
 
 from app.common import (
     DEFAULT_END,
@@ -28,26 +29,19 @@ from app.common import (
     YearMonth,
     check_range,
 )
-from app.db import get_conn
+from app.database import get_db
+from app.repositories import spending_repository as repo
+from app.schemas.spending import (
+    IndustryMonthly, IndustrySales, NightMonthly, NightPoi, NightRegion, RegionMonthlySales,
+    TourIndustryMonthly, TourIndustryShare, TourMonthly, TourSigunguShare,
+)
 
 router = APIRouter(prefix="/api/spending", tags=["소비"])
 
-Conn = Annotated[psycopg.Connection, Depends(get_conn)]
+Db = Annotated[Session, Depends(get_db)]
 ConsumerType = Annotated[
     str | None, Query(description="소비자 구분 (값은 DB 기준, 비우면 전체 합계)")
 ]
-
-
-class RegionMonthlySales(BaseModel):
-    year_month: str
-    region_name: str
-    sales_krw: int
-
-
-class IndustrySales(BaseModel):
-    industry_name: str
-    sales_krw: int
-    share_pct: float
 
 
 @router.get(
@@ -56,7 +50,7 @@ class IndustrySales(BaseModel):
     summary="읍면동별 월간 카드 매출 합계",
 )
 def region_monthly(
-    conn: Conn,
+    db: Db,
     start: StartMonth = DEFAULT_START,
     end: EndMonth = DEFAULT_END,
     region_name: RegionName = None,
@@ -64,26 +58,7 @@ def region_monthly(
     industry_name: Annotated[str | None, Query(description="업종 (비우면 전체 업종 합계)")] = None,
 ):
     check_range(start, end)
-    rows = conn.execute(
-        """
-        SELECT year_month, region_name, SUM(sales_krw)::bigint AS sales_krw
-        FROM card_region_industry_sales
-        WHERE year_month BETWEEN %(start)s AND %(end)s
-          AND (%(region)s::text   IS NULL OR region_name   = %(region)s)
-          AND (%(consumer)s::text IS NULL OR consumer_type = %(consumer)s)
-          AND (%(industry)s::text IS NULL OR industry_name = %(industry)s)
-        GROUP BY year_month, region_name
-        ORDER BY year_month, region_name
-        """,
-        {
-            "start": start,
-            "end": end,
-            "region": region_name,
-            "consumer": consumer_type,
-            "industry": industry_name,
-        },
-    ).fetchall()
-    return rows
+    return repo.card_region_monthly(db, start, end, region_name, consumer_type, industry_name)
 
 
 @router.get(
@@ -92,42 +67,18 @@ def region_monthly(
     summary="한 달·한 읍면동의 업종별 매출 순위",
 )
 def region_industry(
-    conn: Conn,
+    db: Db,
     year_month: YearMonth,
     region_name: Annotated[str, Query(description="읍면동 이름", examples=["노형동"])],
     consumer_type: ConsumerType = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 10,
 ):
-    rows = conn.execute(
-        """
-        WITH s AS (
-            SELECT industry_name, SUM(sales_krw)::bigint AS sales_krw
-            FROM card_region_industry_sales
-            WHERE year_month = %(ym)s
-              AND region_name = %(region)s
-              AND (%(consumer)s::text IS NULL OR consumer_type = %(consumer)s)
-            GROUP BY industry_name
-        )
-        SELECT industry_name,
-               sales_krw,
-               ROUND(100.0 * sales_krw / NULLIF(SUM(sales_krw) OVER (), 0), 2)::float AS share_pct
-        FROM s
-        ORDER BY sales_krw DESC
-        LIMIT %(limit)s
-        """,
-        {"ym": year_month, "region": region_name, "consumer": consumer_type, "limit": limit},
-    ).fetchall()
-    return rows
+    return repo.card_region_industry(db, year_month, region_name, consumer_type, limit)
 
 
 # ---------------------------------------------------------------------------
 # 업종별 월간 소비 (BC카드)
 # ---------------------------------------------------------------------------
-class IndustryMonthly(BaseModel):
-    year_month: str
-    consumer_type: str
-    industry_name: str
-    spending_krw: int
 
 
 @router.get(
@@ -136,7 +87,7 @@ class IndustryMonthly(BaseModel):
     summary="업종별 월간 소비 (BC카드)",
 )
 def industry_monthly(
-    conn: Conn,
+    db: Db,
     start: StartMonth = DEFAULT_START,
     end: EndMonth = DEFAULT_END,
     consumer_type: Annotated[
@@ -148,17 +99,7 @@ def industry_monthly(
     ] = None,
 ):
     check_range(start, end)
-    return conn.execute(
-        """
-        SELECT year_month, consumer_type, industry_name, spending_krw
-        FROM bccard_industry_spending_monthly
-        WHERE year_month BETWEEN %(start)s AND %(end)s
-          AND (%(consumer)s::text IS NULL OR consumer_type = %(consumer)s)
-          AND (%(industry)s::text IS NULL OR industry_name = %(industry)s)
-        ORDER BY year_month, consumer_type, industry_name
-        """,
-        {"start": start, "end": end, "consumer": consumer_type, "industry": industry_name},
-    ).fetchall()
+    return repo.bccard_monthly(db, start, end, consumer_type, industry_name)
 
 
 # ---------------------------------------------------------------------------
@@ -170,42 +111,19 @@ VisitorType4 = Annotated[
 VisitorType2 = Annotated[str | None, Query(description="내국인 / 외국인 (비우면 전부)")]
 
 
-class TourMonthly(BaseModel):
-    year_month: str
-    visitor_type: str
-    spending_krw: int
-
-
 @router.get(
     "/tour/monthly",
     response_model=list[TourMonthly],
     summary="월간 관광 총소비 (데이터랩)",
 )
 def tour_monthly(
-    conn: Conn,
+    db: Db,
     start: StartMonth = DEFAULT_START,
     end: EndMonth = DEFAULT_END,
     visitor_type: VisitorType4 = None,
 ):
     check_range(start, end)
-    return conn.execute(
-        """
-        SELECT year_month, visitor_type, spending_krw
-        FROM datalab_tour_spending_monthly
-        WHERE year_month BETWEEN %(start)s AND %(end)s
-          AND (%(visitor)s::text IS NULL OR visitor_type = %(visitor)s)
-        ORDER BY year_month, visitor_type
-        """,
-        {"start": start, "end": end, "visitor": visitor_type},
-    ).fetchall()
-
-
-class TourIndustryMonthly(BaseModel):
-    year_month: str
-    visitor_type: str
-    industry_large: str
-    industry_mid: str
-    spending_krw: int
+    return repo.tour_monthly(db, start, end, visitor_type)
 
 
 @router.get(
@@ -215,7 +133,7 @@ class TourIndustryMonthly(BaseModel):
     description="`industry_large='전체'`(관광총소비) 합계 행은 `industry_large=전체`로 요청할 때만 나옵니다.",
 )
 def tour_industry_monthly(
-    conn: Conn,
+    db: Db,
     start: StartMonth = DEFAULT_START,
     end: EndMonth = DEFAULT_END,
     visitor_type: VisitorType2 = None,
@@ -226,35 +144,12 @@ def tour_industry_monthly(
     industry_mid: Annotated[str | None, Query(description="중분류 (예: 호텔, 골프장)")] = None,
 ):
     check_range(start, end)
-    return conn.execute(
-        """
-        SELECT year_month, visitor_type, industry_large, industry_mid, spending_krw
-        FROM datalab_tour_spending_industry_monthly
-        WHERE year_month BETWEEN %(start)s AND %(end)s
-          AND (%(visitor)s::text IS NULL OR visitor_type = %(visitor)s)
-          AND (CASE WHEN %(large)s::text IS NULL THEN industry_large <> '전체'
-                    ELSE industry_large = %(large)s END)
-          AND (%(mid)s::text IS NULL OR industry_mid = %(mid)s)
-        ORDER BY year_month, visitor_type, industry_large, industry_mid
-        """,
-        {
-            "start": start,
-            "end": end,
-            "visitor": visitor_type,
-            "large": industry_large,
-            "mid": industry_mid,
-        },
-    ).fetchall()
+    return repo.tour_industry_monthly(db, start, end, visitor_type, industry_large, industry_mid)
 
 
 # ---------------------------------------------------------------------------
 # 야간관광 (데이터랩)
 # ---------------------------------------------------------------------------
-class NightMonthly(BaseModel):
-    year_month: str
-    visitor_type: str
-    night_visitor_cnt: int | None
-    night_spending_ratio: float | None
 
 
 @router.get(
@@ -264,28 +159,13 @@ class NightMonthly(BaseModel):
     description="방문자 수는 내국인·외국인만 있고, 외지인·현지인은 소비 비율만 있어 방문자 수가 `null`입니다.",
 )
 def night_monthly(
-    conn: Conn,
+    db: Db,
     start: StartMonth = DEFAULT_START,
     end: EndMonth = DEFAULT_END,
     visitor_type: VisitorType4 = None,
 ):
     check_range(start, end)
-    return conn.execute(
-        """
-        SELECT COALESCE(v.year_month, r.year_month)::text AS year_month,
-               COALESCE(v.visitor_type, r.visitor_type)    AS visitor_type,
-               v.night_visitor_cnt,
-               r.night_spending_ratio::float               AS night_spending_ratio
-        FROM datalab_night_visitor_monthly v
-        FULL JOIN datalab_night_spending_ratio_monthly r
-          ON r.year_month = v.year_month AND r.visitor_type = v.visitor_type
-        WHERE COALESCE(v.year_month, r.year_month) BETWEEN %(start)s AND %(end)s
-          AND (%(visitor)s::text IS NULL
-               OR COALESCE(v.visitor_type, r.visitor_type) = %(visitor)s)
-        ORDER BY 1, 2
-        """,
-        {"start": start, "end": end, "visitor": visitor_type},
-    ).fetchall()
+    return repo.night_monthly(db, start, end, visitor_type)
 
 
 Year = Annotated[int, Query(ge=2018, le=2026, description="집계 연도 (2026은 1~10월)", examples=[2025])]
@@ -293,16 +173,6 @@ Year = Annotated[int, Query(ge=2018, le=2026, description="집계 연도 (2026�
 
 def year_start(year: int) -> str:
     return f"{year}-01"
-
-
-class NightRegion(BaseModel):
-    year_month_start: str
-    year_month_end: str
-    rank: int
-    sigungu_name: str
-    region_name: str
-    visitor_type: str
-    ratio_pct: float
 
 
 @router.get(
@@ -315,41 +185,14 @@ class NightRegion(BaseModel):
     ),
 )
 def night_region(
-    conn: Conn,
+    db: Db,
     year: Year,
     metric: Literal["spending", "visitor"] = "spending",
     visitor_type: VisitorType4 = None,
     region_name: RegionName = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 43,
 ):
-    table, col = {
-        "spending": ("datalab_night_spending_region", "night_spending_ratio"),
-        "visitor": ("datalab_night_visitor_region", "night_visitor_ratio"),
-    }[metric]  # 사용자 입력이 아니라 고정 목록에서 고르므로 SQL에 넣어도 안전
-    return conn.execute(
-        f"""
-        SELECT year_month_start, year_month_end, rank, sigungu_name, region_name,
-               visitor_type, {col}::float AS ratio_pct
-        FROM {table}
-        WHERE year_month_start = %(ys)s
-          AND (%(visitor)s::text IS NULL OR visitor_type = %(visitor)s)
-          AND (%(region)s::text  IS NULL OR region_name  = %(region)s)
-        ORDER BY visitor_type, rank
-        LIMIT %(limit)s
-        """,
-        {"ys": year_start(year), "visitor": visitor_type, "region": region_name, "limit": limit},
-    ).fetchall()
-
-
-class NightPoi(BaseModel):
-    year_month_start: str
-    year_month_end: str
-    rank: int
-    sigungu_name: str
-    poi_name: str
-    road_address: str | None
-    category_mid: str | None
-    category_sub: str | None
+    return repo.night_region(db, year_start(year), metric, visitor_type, region_name, limit)
 
 
 @router.get(
@@ -359,7 +202,7 @@ class NightPoi(BaseModel):
     description="`category_mid`를 주면 카테고리별 순위 표를, 안 주면 전체 순위 표를 씁니다.",
 )
 def night_poi(
-    conn: Conn,
+    db: Db,
     year: Year,
     sigungu_name: Annotated[str | None, Query(description="제주시 / 서귀포시")] = None,
     category_mid: Annotated[
@@ -368,33 +211,12 @@ def night_poi(
     ] = None,
     limit: Annotated[int, Query(ge=1, le=500)] = 20,
 ):
-    table = "datalab_night_poi_category_rank" if category_mid else "datalab_night_poi_rank"
-    return conn.execute(
-        f"""
-        SELECT year_month_start, year_month_end, rank, sigungu_name, poi_name,
-               road_address, category_mid, category_sub
-        FROM {table}
-        WHERE year_month_start = %(ys)s
-          AND (%(sigungu)s::text  IS NULL OR sigungu_name = %(sigungu)s)
-          AND (%(category)s::text IS NULL OR category_mid = %(category)s)
-        ORDER BY rank, poi_name
-        LIMIT %(limit)s
-        """,
-        {"ys": year_start(year), "sigungu": sigungu_name, "category": category_mid, "limit": limit},
-    ).fetchall()
+    return repo.night_poi(db, year_start(year), sigungu_name, category_mid, limit)
 
 
 # ---------------------------------------------------------------------------
 # 관광 소비 비중 (데이터랩, 연 단위)
 # ---------------------------------------------------------------------------
-class TourIndustryShare(BaseModel):
-    year_month_start: str
-    year_month_end: str
-    visitor_type: str
-    industry_large: str
-    industry_mid: str
-    large_share_pct: float
-    mid_share_pct: float
 
 
 @router.get(
@@ -403,26 +225,8 @@ class TourIndustryShare(BaseModel):
     summary="관광 업종별 소비 비중 (연 단위)",
     description="`large_share_pct`는 전체 중 대분류 비중, `mid_share_pct`는 대분류 안에서 중분류 비중입니다.",
 )
-def tour_industry_share(conn: Conn, year: Year, visitor_type: VisitorType2 = None):
-    return conn.execute(
-        """
-        SELECT year_month_start, year_month_end, visitor_type, industry_large, industry_mid,
-               large_share_pct::float AS large_share_pct, mid_share_pct::float AS mid_share_pct
-        FROM datalab_tour_spending_industry_share
-        WHERE year_month_start = %(ys)s
-          AND (%(visitor)s::text IS NULL OR visitor_type = %(visitor)s)
-        ORDER BY visitor_type, large_share_pct DESC, mid_share_pct DESC
-        """,
-        {"ys": year_start(year), "visitor": visitor_type},
-    ).fetchall()
-
-
-class TourSigunguShare(BaseModel):
-    year_month_start: str
-    year_month_end: str
-    visitor_type: str
-    sigungu_name: str
-    share_pct: float
+def tour_industry_share(db: Db, year: Year, visitor_type: VisitorType2 = None):
+    return repo.tour_industry_share(db, year_start(year), visitor_type)
 
 
 @router.get(
@@ -430,15 +234,5 @@ class TourSigunguShare(BaseModel):
     response_model=list[TourSigunguShare],
     summary="시군구별 관광 소비 비중 (연 단위, 제주시·서귀포시)",
 )
-def tour_sigungu_share(conn: Conn, year: Year, visitor_type: VisitorType2 = None):
-    return conn.execute(
-        """
-        SELECT year_month_start, year_month_end, visitor_type, sigungu_name,
-               share_pct::float AS share_pct
-        FROM datalab_tour_spending_sigungu_share
-        WHERE year_month_start = %(ys)s
-          AND (%(visitor)s::text IS NULL OR visitor_type = %(visitor)s)
-        ORDER BY visitor_type, sigungu_name
-        """,
-        {"ys": year_start(year), "visitor": visitor_type},
-    ).fetchall()
+def tour_sigungu_share(db: Db, year: Year, visitor_type: VisitorType2 = None):
+    return repo.tour_sigungu_share(db, year_start(year), visitor_type)
