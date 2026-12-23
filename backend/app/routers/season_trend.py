@@ -19,10 +19,9 @@ import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
-from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
-from app.database import db_unavailable, get_db
+from app.database import get_db
 from app.db import get_conn
 from app.repositories import spot_repository
 from app.schemas.spot import SpotResponse
@@ -466,10 +465,7 @@ def spot(
 ):
     """층 구조 (2026-12-22): 계산 services/spot_service.py · 조회 repositories/spot_repository.py (ORM)"""
     p = period(start, end)
-    try:
-        out = spot_service.spot_info(db, spot_name, season, pick(season), p, years_of=lambda s: recent_years(s, p), kind_of=kind_of)
-    except OperationalError as e:
-        raise db_unavailable(e) from e
+    out = spot_service.spot_info(db, spot_name, season, pick(season), p, years_of=lambda s: recent_years(s, p), kind_of=kind_of)
     if out is None:
         raise HTTPException(status_code=404, detail=f"'{spot_name}' 관광지를 찾지 못했습니다.")
     return out
