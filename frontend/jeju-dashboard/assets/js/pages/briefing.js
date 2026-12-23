@@ -1,11 +1,12 @@
 /* ─────────────────────────────────────────────────────────────
-   기관 브리핑 (briefing.html) — 관광 정책 담당자용 '다음 3개월 준비' (담당: 홍미경, 2026-12-23)
-   · 화면: 숫자 카드 4 → ① 운영 · 인력 준비(달별 붐빔 · 날씨 위험 · 몰릴 곳 · 성수기 준비) + ② 축제 · 행사 적기(추천 달 · 1년 달력)
-           → (아래로 스크롤) ④ 외국인 수요 · 안내 언어 ⑤ 요일별 붐빔 ⑥ 야간 관광 (2026-12-23)
+   기관 브리핑 (briefing.html) — 제주관광공사 · 도 관광 부서용 '다음 3개월 홍보 · 분산 계획' (담당: 홍미경, 2026-12-23)
+   · 기획서 주 사용자의 일 = 비수기 대책 · 홍보 시기와 소재 · 지역 분산 · 기상 악화 대응 → 문구도 이 네 가지로 (12-23 수정, 현장 인력 배치 문구 뺌)
+   · 화면: 숫자 카드 4 → ① 홍보 시기(1년 흐름 속 다음 3개월 · 몰릴 곳 · 성수기 분산 안내) + ② 축제 · 행사 적기(추천 달 · 1년 달력)
+           → (아래로 스크롤) ④ 외국인 시장 · 홍보 언어 ⑤ 요일별 붐빔 · 평일 상품 ⑥ 야간 관광 상품 ⑦ 30일 붐빌 곳 · 분산 안내
    · 데이터: /api/briefing (backend/app/routers/briefing.py — 예측 · 평소 대비 붐빔 · 평년 날씨 · 행사 적합도 계산)
              /api/season/spots (계절별 검색 상위 관광지 → '사람이 몰릴 곳')
    · 계절 버튼: 아래 1년 달력에서 그 계절의 달을 강조 (브리핑 숫자는 계절과 상관없이 '오늘 기준 다음 3개월')
-   · 인력 '몇 명'은 계산하지 않음 (자료 없음) → '평소 대비 붐빔 %'로 판단 근거만
+   · 한산한 달 = 비수기 홍보 집중, 붐비는 달 = 분산 안내 (평소 대비 붐빔 %로 판단)
    · 서버가 꺼져 있으면 data 가 null → 안내 문구만 (예시값 저장본에 /api/briefing 이 들어가면 그 값으로 그려짐)
    ───────────────────────────────────────────────────────────── */
 (function () {
@@ -44,24 +45,26 @@
     var ms = b.months, sum = ms.reduce(function (a, m) { return a + m.predicted; }, 0);
     var acc = ms.map(function (m) { return m.accuracy_pct; });
     var top = ms.slice().sort(function (a, c) { return c.vs_usual_pct - a.vs_usual_pct; })[0];
+    var low = ms.slice().sort(function (a, c) { return a.vs_usual_pct - c.vs_usual_pct; })[0];
+    var quiet = low.level === '한산', focus = quiet ? low : top;   // 한산한 달이 있으면 비수기 홍보, 없으면 가장 붐비는 달 분산 안내
     var risky = ms.filter(function (m) { return m.risks.length; });
     var kinds = []; risky.forEach(function (m) { m.risks.forEach(function (r) { if (kinds.indexOf(r.label.split(' (')[0]) < 0) kinds.push(r.label.split(' (')[0]); }); });
     var pick = b.festival_pick;
     return [
       P.kpi('users', '다음 3개월 입도객 (예측)', f1(sum / 10000), '만 명',
         YM(ms[0].year_month) + ' – ' + YM(ms[ms.length - 1].year_month) + ' · 정확도 ' + Math.round(Math.min.apply(null, acc)) + '~' + Math.round(Math.max.apply(null, acc)) + '%'),
-      P.kpi('up', '가장 붐빌 달', M(top.year_month), esc(top.level),
-        '하루 ' + fmt(top.daily_avg) + '명 · 평소 대비 ' + sgn(top.vs_usual_pct) + '%'),
+      P.kpi(quiet ? 'flag' : 'up', quiet ? '홍보 집중 달 (가장 한산)' : '분산 안내 달 (가장 붐빔)', M(focus.year_month), esc(focus.level),
+        '하루 ' + fmt(focus.daily_avg) + '명 · 평소 대비 ' + sgn(focus.vs_usual_pct) + '% → ' + (quiet ? '비수기 홍보' : '분산 안내')),
       P.kpi('info', '날씨 위험', risky.length ? esc(kinds.join(' · ')) : '없음', '',
-        risky.length ? risky.map(function (m) { return M(m.year_month); }).join(' · ') + ' 평년 기준 · 안전 안내 준비' : '다음 3개월 평년 날씨 무난'),
+        risky.length ? risky.map(function (m) { return M(m.year_month); }).join(' · ') + ' 평년 기준 · 결항 · 실내 관광지 안내 준비' : '다음 3개월 평년 날씨 무난'),
       P.kpi('cal', '행사 추천 달', pick ? M(pick.year_month) : '없음', pick ? esc(KIND[pick.kind]) : '',
         pick ? '관광객 ' + sgn(pick.crowd_pct) + '% · 비 ' + f1(pick.rain_days) + '일 · ' + f1(pick.temp_c) + '℃' : '다음 3개월은 이미 붐비는 달')
     ];
   }
 
-  /* ── ① 운영 · 인력 준비 — 1년 흐름 속 다음 3개월 (2026-12-23 선 그래프로) ──
+  /* ── ① 홍보 시기 — 1년 흐름 속 다음 3개월 (2026-12-23 선 그래프로) ──
      · 얇은 흰 선 = 평소(최근 3년) 1~12월 하루 평균 · 굵은 선 + 띠 = 다음 3개월 예측과 범위(10번 중 8번)
-     · 점선 = 1년 하루 평균, 세로 표시 = 성수기 시작 · 준비 마감
+     · 점선 = 1년 하루 평균, 세로 표시 = 성수기 시작 · 분산 안내 준비 마감
      · 선은 SVG(viewBox, 가로세로 늘림 + non-scaling-stroke), 글자 · 점은 % 위치의 HTML (main.js 월별 곡선과 같은 방식) */
   var DAYS = function (ym) { return new Date(+ym.slice(0, 4), +ym.slice(5), 0).getDate(); };
   function opsChart(b) {
@@ -89,7 +92,7 @@
     if (b.peak) {
       var pm = +b.peak.year_month.slice(5), pr = +b.peak.prepare_by.slice(5);
       marks += '<span class="mk pk" style="left:' + X(pm) + '%"><b>' + pm + '월 성수기 시작</b></span>';
-      if (pr !== pm) marks += '<span class="mk pr" style="left:' + X(pr) + '%"><b>' + pr + '월까지 준비</b></span>';
+      if (pr !== pm) marks += '<span class="mk pr" style="left:' + X(pr) + '%"><b>' + pr + '월까지 분산 안내 준비</b></span>';
     }
     var dots = fc.map(function (p) {
       return '<span class="dt" style="left:' + X(p.m) + '%;top:' + Y(p.v) + '%"><i>' + f1(p.v / 10000) + '만</i></span>';
@@ -131,10 +134,14 @@
         (sp ? '<div class="s"' + (sp.tip ? ' title="' + esc(sp.tip) + '"' : '') + '>' + use('pin') + esc(sp.name) + ' 외 몰림' + (sp.pred ? '<em>예측</em>' : '') + '</div>' : '') +
       '</div>';
     }).join('');
-    var pk = b.peak;
-    var prep = pk ? '<div class="bf-prep">' + use('arrow') + '<span><b>' + M(pk.year_month) + '부터 성수기</b> (평소 ' + sgn(pk.crowd_pct) + '%) → 안내 · 안전 · 청소 인력 준비는 <b>' + M(pk.prepare_by) + '까지</b></span></div>' : '';
+    // 아래 한 줄: 한산한 달 → 비수기 홍보, 다가오는 성수기 → 분산 안내 준비 마감
+    var pk = b.peak, lows = b.months.filter(function (m) { return m.level === '한산'; });
+    var lowTxt = lows.length ? '<b>' + lows.map(function (m) { return M(m.year_month); }).join(' · ') + ' 한산</b> → 비수기 상품 · 할인 홍보' : '';
+    var pkTxt = pk ? '<b>' + M(pk.year_month) + ' 성수기</b> (' + sgn(pk.crowd_pct) + '%) → 분산 안내는 <b>' + M(pk.prepare_by) + '까지</b> 준비' : '';
+    var prepTip = '비수기 홍보 = 평소보다 한산한 달에 상품 · 할인 홍보를 모음. 분산 안내 = 성수기에 덜 붐비는 관광지 · 평일 상품을 VisitJeju · 안내소에서 함께 알림 (성수기 2개월 전까지 준비).';
+    var prep = lowTxt || pkTxt ? '<div class="bf-prep" title="' + esc(prepTip) + '">' + use('arrow') + '<span>' + [lowTxt, pkTxt].filter(Boolean).join(' · ') + '</span></div>' : '';
     return { col: 7, row: '2 / 4', cls: 'bf-ops', html: function () {
-      return P.head('① 운영 · 인력 준비 — 1년 흐름 속 다음 3개월', '하루 평균 입도객 · 마우스를 올리면 숫자') +
+      return P.head('① 홍보 시기 — 1년 흐름 속 다음 3개월', '하루 평균 입도객 · 마우스를 올리면 숫자') +
         '<div class="bf-lgd"><span class="u"><i></i>평소 (' + esc(b.usual_years) + ')</span><span class="f"><i></i>예측 ' + esc(YM(b.months[0].year_month)) + ' – ' + esc(YM(b.months[b.months.length - 1].year_month)) + '</span><span class="b"><i></i>예측 범위 (10번 중 8번)</span><span class="a"><i></i>1년 평균</span></div>' +
         opsChart(b) + '<div class="bf-cards">' + cards + '</div>' + prep;
     } };
@@ -165,7 +172,7 @@
     } };
   }
 
-  /* ── ④ 외국인 수요 · 안내 언어 ── */
+  /* ── ④ 외국인 시장 · 홍보 언어 ── */
   function foreignTile(b) {
     var f = b.foreign;
     var rows = f.months.map(function (m) {
@@ -175,13 +182,13 @@
     }).join('');
     var langs = f.languages.slice(0, 5).map(function (l, i) { return { n: l.language, v: l.share_pct, label: f1(l.share_pct), on: i === 0 }; });
     return { col: 4, row: '4', cls: 'bf-more', html: function () {
-      return P.head('④ 외국인 수요 · 안내 언어', '같은 달 최근 3년 국적 비중') + rows +
-        '<div class="bf-sub">안내 언어 (다음 3개월 외국인 중 %)</div>' + P.hbars(langs, Math.max.apply(null, langs.map(function (l) { return l.v; })), '%') +
-        '<p class="bf-rule">통역 · 안내소 · 외국어 안내물을 이 비중으로 준비하세요. 국적 \'기타\'는 영어로 셈.</p>';
+      return P.head('④ 외국인 시장 · 홍보 언어', '같은 달 최근 3년 국적 비중') + rows +
+        '<div class="bf-sub">홍보 · 안내 언어 (다음 3개월 외국인 중 %)</div>' + P.hbars(langs, Math.max.apply(null, langs.map(function (l) { return l.v; })), '%') +
+        '<p class="bf-rule">해외 홍보 · VisitJeju 외국어 콘텐츠 · 관광안내소 외국어 안내를 이 비중에 맞추세요. 국적 \'기타\'는 영어로 셈.</p>';
     } };
   }
 
-  /* ── ⑤ 요일별 붐빔 ── */
+  /* ── ⑤ 요일별 붐빔 · 평일 상품 ── */
   function weekTile(b) {
     var w = b.weekdays, lim = Math.max.apply(null, w.overall.map(function (x) { return Math.abs(x.pct); })) || 1;
     var cols = w.overall.map(function (x) {
@@ -193,13 +200,13 @@
       return '<div class="bf-line"><b>' + M(m.year_month) + '</b><span>가장 붐빔 <strong>' + m.busiest + '</strong> ' + sgn(m.busiest_pct) + '% · 가장 한산 <strong>' + m.quietest + '</strong> ' + sgn(m.quietest_pct) + '%</span></div>';
     }).join('');
     return { col: 4, row: '4', cls: 'bf-more', html: function () {
-      return P.head('⑤ 요일별 붐빔', '같은 달 최근 3년 ' + w.days + '일 · 하루 평균 대비') +
+      return P.head('⑤ 요일별 붐빔 · 평일 상품', '같은 달 최근 3년 ' + w.days + '일 · 하루 평균 대비') +
         '<div class="bf-week">' + cols + '</div>' + lines +
-        '<p class="bf-rule">금 · 토 · 일이 월 ~ 목보다 <b>' + (w.weekend_gap_pct == null ? '--' : sgn(w.weekend_gap_pct)) + '%p</b> 붐빔 → 주말에 안내 · 안전 인력을 더 두고, 가장 한산한 요일에 교육 · 휴무를 배치하세요. (입도객 = 그날 제주에 들어온 사람)</p>';
+        '<p class="bf-rule">금 · 토 · 일이 월 ~ 목보다 <b>' + (w.weekend_gap_pct == null ? '--' : sgn(w.weekend_gap_pct)) + '%p</b> 붐빔 → 한산한 평일에 맞춘 평일 상품 · 할인을 홍보하고, 주말은 덜 붐비는 곳을 함께 안내하세요. (입도객 = 그날 제주에 들어온 사람)</p>';
     } };
   }
 
-  /* ── ⑥ 야간 관광 ── */
+  /* ── ⑥ 야간 관광 상품 ── */
   function nightTile(b) {
     var n = b.night;
     var lines = n.months.map(function (m) {
@@ -212,14 +219,14 @@
     var indoor = b.months.filter(function (m) { return m.festival && m.festival.kind === 'indoor'; }).map(function (m) { return M(m.year_month); });
     var places = n.places.map(function (p) { return '<span class="bf-tag">' + use('pin') + esc(p.name) + '</span>'; }).join('');
     return { col: 4, row: '4', cls: 'bf-more', html: function () {
-      return P.head('⑥ 야간 관광', '동네 · 장소 기간 ' + esc(n.regions_period || '')) + lines + reg +
+      return P.head('⑥ 야간 관광 상품', '동네 · 장소 기간 ' + esc(n.regions_period || '')) + lines + reg +
         '<div class="bf-sub">' + (indoor.length ? indoor.join(' · ') + ' 실내 · 야간 행사 후보 장소' : '야간 인기 장소 (숙박 제외)') + '</div>' +
         '<div class="bf-tags">' + places + '</div>' +
-        '<p class="bf-rule">관광객 소비의 약 ' + (n.spending_ratio_year_pct == null ? '--' : Math.round(n.spending_ratio_year_pct)) + '%가 밤에 일어납니다. 동네 % = 그 동네 방문 중 야간 비율.</p>';
+        '<p class="bf-rule">야간 상품 · 행사 소재로 쓰세요. 관광객 소비의 약 ' + (n.spending_ratio_year_pct == null ? '--' : Math.round(n.spending_ratio_year_pct)) + '%가 밤에 일어납니다. 동네 % = 그 동네 방문 중 야간 비율.</p>';
     } };
   }
 
-  /* ── ⑦ 앞으로 30일 붐빌 곳 (한국관광공사 관광지 집중률 예측, 2026-12-23) ──
+  /* ── ⑦ 앞으로 30일 붐빌 곳 · 분산 안내 (한국관광공사 관광지 집중률 예측, 2026-12-23) ──
      칸 = 하루, 진할수록 그 관광지가 가장 붐빌 때(100)에 가까움 (한 가지 색의 진하기 = 크기, 40 이하는 가장 옅게). 80 이상은 테두리로 표시 */
   var WD = ['일', '월', '화', '수', '목', '금', '토'];
   function crowdTile(b) {
@@ -238,10 +245,10 @@
         '<span class="k"><strong>' + p.busy_days + '일</strong> 붐빔 · 최고 ' + +p.peak_date.slice(5, 7) + '/' + +p.peak_date.slice(8) + '</span></div>';
     }).join('');
     return { col: 12, row: '5', cls: 'bf-crowd', html: function () {
-      return P.head('⑦ 앞으로 30일 붐빌 곳', '관광공사 예측 ' + esc(c.start.slice(5).replace('-', '.')) + ' ~ ' + esc(c.end.slice(5).replace('-', '.')) + ' · 인기관광지 ' + c.matched + '곳 중') +
+      return P.head('⑦ 30일 붐빌 곳 · 분산 안내', '관광공사 예측 ' + esc(c.start.slice(5).replace('-', '.')) + ' ~ ' + esc(c.end.slice(5).replace('-', '.')) + ' · 인기관광지 ' + c.matched + '곳 중') +
         '<div class="bf-heat"><div class="r h"><b></b><div class="c">' + head + '</div><span class="k"></span></div>' + rows + '</div>' +
         '<div class="bf-hl"><span>40 이하</span><i></i><span>100 = 그 관광지가 가장 붐빌 때</span><em><i class="hi"></i>80 이상 = 붐비는 날</em></div>' +
-        '<p class="bf-rule">붐비는 날이 많은 곳부터 주차 · 셔틀 · 안전 요원을 배치하세요. 집중률은 관광지마다 자기 최고 붐빔 대비 값이라 관광지끼리 방문객 수를 비교하는 숫자는 아닙니다. 출처: 한국관광공사 관광지 집중률 방문자 추이 예측.</p>';
+        '<p class="bf-rule">붐비는 날이 많은 곳은 VisitJeju · 관광안내소에서 혼잡한 날짜를 미리 알리고, 근처 한산한 관광지를 함께 추천해 나누세요. 집중률은 관광지마다 자기 최고 붐빔 대비 값이라 관광지끼리 방문객 수를 비교하는 숫자는 아닙니다. 출처: 한국관광공사 관광지 집중률 방문자 추이 예측.</p>';
     } };
   }
 

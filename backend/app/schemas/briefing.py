@@ -44,7 +44,7 @@ class FestivalPick(MonthProfile):
 class Peak(BaseModel):
     year_month: str = Field(description="예측 기간 뒤 처음 오는 성수기 달")
     crowd_pct: float
-    prepare_by: str = Field(description="인력 · 안전 준비를 마칠 달 (성수기 2개월 전)")
+    prepare_by: str = Field(description="분산 안내(덜 붐비는 곳 · 평일 상품) 준비를 마칠 달 (성수기 2개월 전)")
 
 
 class CountryShare(BaseModel):
