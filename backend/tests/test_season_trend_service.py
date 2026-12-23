@@ -90,6 +90,39 @@ def test_ai_answer_keeps_only_known_evidence(monkeypatch):
     assert "- [1] 입도객 10명" in out["prompt"] and [e["n"] for e in out["evidence"]] == [1, 2]
 
 
+def springs_and_summers(first):
+    """봄에는 나오름, 여름에는 가해변을 많이 찾은 두 해"""
+    return [search(f"{y}-{m:02d}", n, v) for y in (first, 2025) for m in range(3, 9) for n, v in (("가해변", 100 if m < 6 else 300), ("나오름", 300 if m < 6 else 100 + y % 10))]
+
+
+def where_ai(rows, p, s="봄", topic=None):
+    pairs, data = insight_svc.where_facts(s, where_svc.group_search(rows, REGIONS, p), rows, [], [], {})
+    return insight_svc.insight("where", s, None, p, insight_svc.pick_topic("where", topic, pairs), data, True, before_ai=lambda: None, topic=topic)
+
+
+def test_ai_window_warns_about_2023_search_gap():
+    # 2023년 4~8월 검색 자료는 11곳이 비어 있음 → 핵심 한 줄 · 근거 카드 · AI 프롬프트에 모두 '참고만'
+    p = ("2023-03", "2026-02")
+    out = where_ai(springs_and_summers(2023), p)
+    head = {h["kind"]: h["text"] for h in out["data"]["view"]["headlines"]}
+    assert "참고만" in head["region"] and where_svc.GAP_NOTE in out["prompt"]
+    assert all("참고만" in e["text"] for e in out["evidence"] if "2023" in e["text"]) and any("→2025" in e["text"] for e in out["evidence"])
+    assert where_svc.GAP_NOTE not in where_ai(springs_and_summers(2023), p, topic="wkind")["prompt"]   # 2024~ 달만 쓰는 주제
+    assert "참고만" not in str(where_ai(springs_and_summers(2024), P))                                  # 빈 달이 없는 기간
+    assert not where_svc.gap_compare("가을", [2023, 2025]) and not where_svc.gap_compare("봄", [2023]) and not where_svc.gap_compare("봄", [2022, 2024])
+
+
+def test_one_season_period_has_no_season_ranking():
+    # 기간에 봄만 있으면 모두 1.0배 · 1위라서, '봄에만 뜨는 곳' · '4계절 중 1위'를 AI에 보내지 않음
+    one = where_ai(two_springs(), P)
+    assert one["data"]["lift"] == [] and not any("에만 뜨는 곳" in e["text"] for e in one["evidence"]) and "×1.0" not in one["prompt"]
+    assert any("봄에만 뜨는 곳" in e["text"] and "나오름 ×" in e["text"] for e in where_ai(springs_and_summers(2024), P)["evidence"])
+    spring = [visitors(f"2025-{m}", 90, 10) for m in ("03", "04", "05")]
+    first = lambda rows: insight_svc.when_facts("봄", P, rows, {}, [])[0][0][0]  # noqa: E731
+    assert "위" not in first(spring)
+    assert first(spring + [visitors("2025-07", 200, 0)]).endswith("기간 안 계절 2개 중 2위")
+
+
 # ---------- '그래서' 자리 AI 해석 (2026-12-23) ----------
 def fake_correlation():
     """봄 6달: 비가 많을수록 입도객이 적음"""
@@ -126,7 +159,7 @@ def test_part_insight_prompt_and_order(monkeypatch):
     out = part_svc.insight("wkind", "봄", False, "해변·바다", ("2023-03", "2026-02"), ["근거 하나"], 9, None, False, before_ai=lambda: order.append("close"))
     assert order == ["close", "ai"] and out["result"]["basis"] == [1] and out["result"]["unverified"] == ["30%"]
     assert "해변·바다" in out["prompt"] and "방문객 수가 아니다" in out["prompt"] and out["period"]["label"] == "2023.03~2026.02"
-    gap = lambda part, p: part_svc.GAP_NOTE in part_svc.insight(part, "봄", False, None, p, ["x"], 9, None, True, before_ai=lambda: None)["facts"]  # noqa: E731
+    gap = lambda part, p: where_svc.GAP_NOTE in part_svc.insight(part, "봄", False, None, p, ["x"], 9, None, True, before_ai=lambda: None)["facts"]  # noqa: E731
     assert gap("spots", ("2023-03", "2026-02")) and not gap("spots", ("2024-03", "2026-02")) and not gap("mon", ("2023-03", "2026-02"))
 
 

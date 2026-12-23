@@ -101,11 +101,13 @@ def _season_rank(agg: dict) -> list[tuple[float, str]]:
 def _change_facts(s: str, rec: list[dict], agg: dict, covid: list[str]) -> Facts:
     """기간 평균 · 기간 처음 → 끝"""
     avg, fp = _season_avg(agg, s)
-    rk = [x for _, x in _season_rank(agg)].index(s) + 1
+    order = [x for _, x in _season_rank(agg)]
+    # 기간에 계절이 하나뿐이면 순위를 말하지 않음 ('4계절 중 1위'라는 틀린 근거가 AI에 가지 않게)
+    rk = f" · {'기간 안 4계절' if len(order) == 4 else f'기간 안 계절 {len(order)}개'} 중 {order.index(s) + 1}위" if len(order) > 1 else ""
     a, b = rec[0], rec[-1]
     month_avg = lambda r: round(agg[(r["season_year"], s)]["v"] / agg[(r["season_year"], s)]["n"])  # noqa: E731
     lab = lambda r: f"{r['season_year']}{' (기간 안 일부 달만)' if r['is_partial'] else ''}"  # noqa: E731
-    f = [(f"기간 변화 · {s} 월평균 입도객(기간 평균, {sum(o['n'] for (_, x), o in agg.items() if x == s)}달): {round(avg):,}명 · 외국인 비중 {fp:.1f}% · 기간 안 4계절 중 {rk}위", "kpi")]
+    f = [(f"기간 변화 · {s} 월평균 입도객(기간 평균, {sum(o['n'] for (_, x), o in agg.items() if x == s)}달): {round(avg):,}명 · 외국인 비중 {fp:.1f}%{rk}", "kpi")]
     if a is b:
         return f + [(f"기간 변화 · 기간 처음 → 끝: 기간 안에 {s}이 {lab(b)} 한 번뿐이라 비교 없음", "kpi")]
     return f + [(f"기간 변화 · 기간 처음 → 끝 {s}(월평균): {lab(a)} {month_avg(a):,}명 → {lab(b)} {month_avg(b):,}명 ({pct(month_avg(b), month_avg(a)):+.1f}%), "
@@ -174,7 +176,7 @@ def when_all_facts(p: Period, rows: list[dict]) -> tuple[Facts, dict]:
 def where_facts(s: str, sr: Search, search: list[dict], center: list[dict], cards: list[dict], wx: dict[str, dict]) -> tuple[Facts, dict]:
     """한 계절 근거 — 지역 관심 · 홍보 소재 · 실제 동선·소비 · 날씨별 유형. search·center·cards = 기간 안 검색 · 동선 중심 · 카드 매출 행"""
     W = where_svc.where_data(sr, [s])
-    data: dict[str, Any] = {"top": W["top"][s][:5], "lift": W["lift"][s][:3]}
+    data: dict[str, Any] = {"top": W["top"][s][:5], "lift": where_svc.hot_spots(W, s)[:3]}
     try:
         rc = where_svc.region_change(sr, s, 3)
     except NoData:
@@ -203,19 +205,26 @@ def where_facts(s: str, sr: Search, search: list[dict], center: list[dict], card
 def _region_facts(s: str, rc: dict) -> Facts:
     names = lambda xs: ", ".join(f"{x['region_name']} {x['change_pp']:+.1f}%p" for x in xs) or "없음"  # noqa: E731
     a, b = rc["span"][s]
-    return [(f"지역 관심 · 읍면동 검색 비중 변화({a}→{b} {s}): 늘어난 곳 {names(rc['rising'])} / 줄어든 곳 {names(rc['falling'])}", "region"),
-            (f"지역 관심 · 상위 3개 읍면동 검색 쏠림: {rc['top3_share_pct']['base']}% → {rc['top3_share_pct']['recent']}%", "region")]
+    care = _care(s, [a, b])
+    return [(f"지역 관심 · 읍면동 검색 비중 변화({a}→{b} {s}): 늘어난 곳 {names(rc['rising'])} / 줄어든 곳 {names(rc['falling'])}{care}", "region"),
+            (f"지역 관심 · 상위 3개 읍면동 검색 쏠림: {rc['top3_share_pct']['base']}% → {rc['top3_share_pct']['recent']}%{care}", "region")]
+
+
+def _care(s: str, years: list[int]) -> str:
+    """검색 자료가 빈 2023 봄·여름과 견준 근거에 붙이는 말. 근거 카드와 AI 프롬프트에 함께 나감"""
+    return " (2023년 4~8월 검색 자료에 협재·곽지·이호테우 등 11곳이 빠져 있어 참고만 할 것)" if where_svc.gap_compare(s, years) else ""
 
 
 def _spot_facts(s: str, W: dict) -> Facts:
     """홍보 소재: 뜨는 곳 · 검색 Top · 유형 변화 · 연령대별 1위"""
-    f = [(f"홍보 소재 · {s}에만 뜨는 곳(1년 평균 대비 검색 비중 배수, 홍보 소재 후보): " + ", ".join(f"{x['name']} ×{x['lift']}" for x in W["lift"][s][:3]), "lift"),
-         (f"홍보 소재 · {s} 검색 Top 5: " + ", ".join(f"{x['name']}({x['region']}·{x['kind']})" for x in W["top"][s][:5]), "top")]
+    hot = where_svc.hot_spots(W, s)[:3]
+    f = [(f"홍보 소재 · {s}에만 뜨는 곳(1년 평균 대비 검색 비중 배수, 홍보 소재 후보): " + ", ".join(f"{x['name']} ×{x['lift']}" for x in hot), "lift")] if hot else []
+    f += [(f"홍보 소재 · {s} 검색 Top 5: " + ", ".join(f"{x['name']}({x['region']}·{x['kind']})" for x in W["top"][s][:5]), "top")]
     ys = W["span"][s]
     ks = {x["sy"]: x for x in W["kind_share"] if x["sy"] in ys}
     if len(ks) > 1:
         k0, k1 = ks[ys[0]], ks[ys[-1]]
-        f.append((f"홍보 소재 · {s} 관광지 유형 검색 비중 {ys[0]} → {ys[-1]}: " + ", ".join(f"{k} {k0[k]:.1f}→{k1[k]:.1f}%" for k in KINDS[:4]), "kind"))
+        f.append((f"홍보 소재 · {s} 관광지 유형 검색 비중 {ys[0]} → {ys[-1]}: " + ", ".join(f"{k} {k0[k]:.1f}→{k1[k]:.1f}%" for k in KINDS[:4]) + _care(s, ys), "kind"))
     age = W["by_age"][s]
     if any(age[a] for a in AGES):
         f.append((f"홍보 대상 참고 · {s} 연령대별 검색 1위: " + ", ".join(f"{a} {age[a][0]}" for a in AGES if age[a]), "age"))
@@ -241,8 +250,9 @@ def where_all_facts(sr: Search) -> tuple[Facts, dict]:
     f: Facts = []
     for s in SEASONS:
         f.append((f"{s} 검색 Top 5: " + ", ".join(f"{x['name']}({x['kind']})" for x in W["top"][s][:5]), "top"))
-        f.append((f"{s}에만 뜨는 곳(1년 평균 대비 검색 비중 배수): " + ", ".join(f"{x['name']} ×{x['lift']}" for x in W["lift"][s][:3]), "lift"))
-    return f, {s: {"top": W["top"][s][:5], "lift": W["lift"][s][:3]} for s in SEASONS}
+        if hot := where_svc.hot_spots(W, s)[:3]:
+            f.append((f"{s}에만 뜨는 곳(1년 평균 대비 검색 비중 배수): " + ", ".join(f"{x['name']} ×{x['lift']}" for x in hot), "lift"))
+    return f, {s: {"top": W["top"][s][:5], "lift": where_svc.hot_spots(W, s)[:3]} for s in SEASONS}
 
 
 # ── 답 만들기 ──
@@ -256,7 +266,8 @@ def insight(tab: str, season: str, question: str | None, p: Period, pairs: Facts
             topic: str | None = None) -> dict:
     """근거 → 프롬프트 → AI 답. before_ai = AI를 부르기 직전에 할 일 (라우터가 DB 세션 닫기를 넘김). topic = 주제 탭 (질문이 있으면 라우터가 비움)"""
     q = (question or "").strip()
-    facts = [period_line(p)] + [t for t, _ in pairs]
+    gap = tab == "where" and topic != "wkind" and where_svc.has_gap(p)   # wkind 는 코로나 뒤(2024~) 달만 씀
+    facts = [period_line(p) + (f". {where_svc.GAP_NOTE}" if gap else "")] + [t for t, _ in pairs]
     task = (f"담당자 질문: \"{q}\" — 아래 숫자로만 이 질문에 답하고, 관광 기관이 할 일 2개를 제안해." if q
             else (TOPIC_TASK[topic] if topic else SEASON_ROLE_TASK[tab]).format(s=season if season != "전체" else "4계절"))
     prompt = insight_service.numbered_prompt(SEASON_ROLE, task, facts, SEASON_CAUTION + (WHERE_CAUTION if tab == "where" else ""), SEASON_OUTPUT_RULE)

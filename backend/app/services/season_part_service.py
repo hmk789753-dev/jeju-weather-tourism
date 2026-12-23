@@ -52,10 +52,6 @@ LONG_RULE = "\n\n아주 중요: 계산 과정 없이 바로 JSON만. summary는 
 TOPIC_WX = ("avg_temp_c", "rain_days", "max_gust_ms", "heatwave_days", "freezing_days")   # 검색·소비와 짝지을 날씨 (그 계절에 뜻이 있는 것만)
 
 
-GAP = ("2023-04", "2023-08")   # 이 다섯 달은 원본 검색 자료에 협재·곽지·이호테우 등 11곳이 없음
-GAP_NOTE = "자료 주의: 2023년 4~8월 검색 자료에는 협재·곽지·이호테우 등 11곳이 빠져 있어, 그때와의 비교는 참고만 할 것"
-
-
 # ── 공통 계산 ──
 def _won(n: float) -> str:
     return f"{round(n):,}명"
@@ -423,8 +419,8 @@ def insight(part: str, s: str, compare: bool, kind: str | None, p: Period, facts
     text = AI 없이 숫자로 만든 해석. AI가 3초 안에 답하지 않거나 실패하면 화면이 이것을 보여 줌"""
     topic = TOPIC[part].format(s=s, k=kind or "관광지 유형")
     lines = [period_line(p), *facts]
-    if part in WHERE_PARTS and part != "wkind" and p[0] <= GAP[1] and p[1] >= GAP[0]:   # wkind 는 코로나 뒤(2024~) 달만 씀
-        lines.append(GAP_NOTE)
+    if part in WHERE_PARTS and part != "wkind" and where_svc.has_gap(p):   # wkind 는 코로나 뒤(2024~) 달만 씀
+        lines.append(where_svc.GAP_NOTE)
     prompt = insight_service.numbered_prompt(SEASON_ROLE, TASK.format(t=topic) + TONE.get(tone or "", ""), lines, SEASON_CAUTION + (WHERE_CAUTION if part in WHERE_PARTS else ""), OUTPUT_RULE)
     before_ai()
     params = {"part": part, "season": s, "compare": compare, "kind": kind, "tone": tone, "start": p[0], "end": p[1]}

@@ -5,7 +5,7 @@ AI 창을 열면 '데이터로 바로 본 핵심'(headlines, 주제마다 한 �
 - 숫자는 모두 여기서 계산하고 화면은 그리기만 합니다. 고른 기간 안의 자료만 씁니다.
 - 막대 묶음 = { title, chart('그래프 보기'로 갈 칸), note, signed(0 기준 좌우 막대), rows[{ name, v(막대 길이), text(보이는 값), dim(코로나), on(고른 계절) }] }
 """
-from app.services import season_when_service as when_svc
+from app.services import season_when_service as when_svc, season_where_service as where_svc
 from app.services.season_calc import SEASONS, season_of
 from app.services.season_period import covid_season, pct
 
@@ -126,14 +126,16 @@ def _region(s: str, rc: dict | None) -> tuple[str, list[dict]]:
     a, b = rc["span"][s]
     up, down, top3 = rc["rising"], rc["falling"], rc["top3_share_pct"]
     moved = [f"가장 {w} 동네 {xs[0]['region_name']} {xs[0]['change_pp']:+.1f}%p" for w, xs in (("늘어난", up), ("줄어든", down)) if xs]
-    return (f"{a}→{b} {s} 검색 비중: " + " · ".join([*moved, f"상위 3개 동네 몫 {top3['base']}% → {top3['recent']}%"]), [
-        _block(f"{a}→{b} 관심이 달라진 동네", [_row(x["region_name"], x["change_pp"], f"{x['change_pp']:+.1f}%p") for x in [*up, *down[::-1]]], "돈도 쓸까", "제주 전체 검색 중 그 동네 관광지의 비중", signed=True),
+    gap = where_svc.gap_compare(s, [a, b])   # 2023 봄·여름 검색 자료는 11곳이 비어 있음 → 화면 카드처럼 '참고만'
+    care = " · 2023년 4~8월 검색 자료에 협재 등 11곳이 빠져 있어 참고만 하세요" if gap else ""
+    return (f"{a}→{b} {s} 검색 비중: " + " · ".join([*moved, f"상위 3개 동네 몫 {top3['base']}% → {top3['recent']}%"]) + care, [
+        _block(f"{a}→{b} 관심이 달라진 동네", [_row(x["region_name"], x["change_pp"], f"{x['change_pp']:+.1f}%p") for x in [*up, *down[::-1]]], "돈도 쓸까", "제주 전체 검색 중 그 동네 관광지의 비중" + care, signed=True),
         _block("상위 3개 동네에 몰린 정도", [_row(f"{a}", top3["base"], f"{top3['base']}%"), _row(f"{b}", top3["recent"], f"{top3['recent']}%")], "돈도 쓸까"),
     ])
 
 
 def _spot(s: str, W: dict) -> tuple[str, list[dict]]:
-    lift, top = [x for x in W["lift"][s] if x["lift"] > 1][:5], W["top"][s][:5]   # 한 계절만 골랐으면 모두 1배 → '이 계절에만' 이라고 말하지 않음
+    lift, top = where_svc.hot_spots(W, s)[:5], W["top"][s][:5]
     head = [f"{s}에 유독 많이 찾는 곳 {lift[0]['name']} (검색 비중이 1년 평균의 {lift[0]['lift']:.1f}배)"] if lift else []
     head += [f"{s} 검색 1위 {top[0]['name']}"] if top else []
     return " · ".join(head), [
