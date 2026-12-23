@@ -173,7 +173,21 @@ def test_unverified_numbers():
     ("같은 달 2,224억", "2,224억 원", []),
     ("같은 달 2억", "2% 늘었어요", ["2%"]),
     ("평균기온 7.9℃", "평균 7.9도", []),                        # 말만 다르고 같은 단위
+    ("비 온 날 12.0일(같은 달 평균 13.0일)", "비 온 날이 20일로 평소 13일보다 많았어요", ["20일"]),   # 날 수도 확인
+    ("비 온 날 월 12일", "비 온 날이 월 15일이에요", ["15일"]),    # '월 15일' = 한 달에 15일
+    ("일조시간 150.2시간", "일조시간 150시간, 99시간", ["99시간"]),
+    ("비 온 날 12일", "12시간 내렸어요", ["12시간"]),
+    ("비 온 날 10→12일", "10일에서 12일로", []),
+    ("입도객 3만 명", "1일 평균 3만 명, 3월 5일부터 2박 3일 상품", []),   # 날짜 · 여행 일정 · '1일 평균' 은 자료의 날 수가 아님
 ])
 def test_unverified_checks_unit(fact, answer, want):
     # 2026-12-23 강사 피드백 2-4: 숫자만 보지 말고 단위까지
     assert ai_client.unverified({"summary": answer, "risks": [], "actions": []}, [fact]) == want
+
+
+def test_long_rule_falls_back_to_short_rule_when_cut(monkeypatch):
+    # 긴 답을 부탁했다가 잘리면 두 번째는 짧은 규칙으로 물음
+    asked, answers = [], ['{"summary": "끝난 문장이에요. 잘린', '{"summary": "짧은 답", "actions": []}']
+    monkeypatch.setattr(ai_client, "_ask", lambda p: asked.append(p) or answers.pop(0))
+    assert ai_client.parse_ai_result(ai_client.generate("긴 질문", " 길게"))["summary"] == "짧은 답"
+    assert asked == ["긴 질문 길게", "긴 질문" + ai_client.SHORT_RULE]

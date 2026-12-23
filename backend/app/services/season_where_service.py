@@ -23,11 +23,24 @@ KIND_RULES = [
 ]
 # 관광지 순위에서 뺄 곳: 공항·항구·부두·여객터미널·선착장, 대형마트, 면세점 (관심 비중 계산에는 그대로 둠). spot_service 도 같이 씀
 NOT_SPOT = "공항|항$|항/|항제|부두|터미널|여객|선착장|마트|홈플러스|면세점"
+# 2023년 4~8월 원본 검색 자료에는 협재·곽지·이호테우 등 11곳이 없음 (인기가 떨어진 것이 아니라 자료가 빈 것). 원본이 채워지면 이 줄들과 아래 두 함수를 지우면 됨
+GAP = ("2023-04", "2023-08")
+GAP_NOTE = "자료 주의: 2023년 4~8월 검색 자료에는 협재·곽지·이호테우 등 11곳이 빠져 있어, 그때와의 비교는 참고만 할 것"
 SEARCH_NOTE = "인기관광지 검색 수(월별 연령대별 Top 30) 기준 관심도이며 실제 방문객 수가 아님"
 
 
 def kind_of(name: str) -> str:
     return next((k for k, p in KIND_RULES if re.search(p, name)), "기타")
+
+
+def has_gap(p: Period) -> bool:
+    """고른 기간에 검색 자료가 빈 달(GAP)이 들어 있는지"""
+    return p[0] <= GAP[1] and p[1] >= GAP[0]
+
+
+def gap_compare(s: str, years: list[int]) -> bool:
+    """첫해 → 마지막 해 비교의 한쪽이 자료가 빈 2023년 봄·여름인지 (화면 where.js 의 gapCmp 와 같은 기준)"""
+    return s in ("봄", "여름") and len(years) > 1 and 2023 in (years[0], years[-1])
 
 
 def ranked(d: dict[str, float], limit: int | None = None) -> list[tuple[str, float]]:
@@ -101,6 +114,11 @@ def where_data(sr: Search, seasons: list[str]) -> dict[str, Any]:
             W["region"][s]["first"], W["region"][s]["last"] = (_shares(sr.region_total([(y, s)]), 1) for y in (ys[0], ys[-1]))
     W["rank_first"] = {s: {n: rank for n, h in W["rank_hist"][s].items() if (rank := h.get(str(W["span"][s][0])))} for s in seasons if W["span"][s]}
     return W
+
+
+def hot_spots(W: dict[str, Any], s: str) -> list[dict]:
+    """그 계절에 1년 평균보다 많이 찾는 곳. 기간에 계절이 하나뿐이면 모두 1배라 빈 목록 → '이 계절에만 뜬다'고 말하지 않음"""
+    return [x for x in W["lift"][s] if x["lift"] > 1]
 
 
 def _where_lift(sr: Search, total: dict[str, dict[str, float]], seasons: list[str]) -> dict[str, list[dict]]:
@@ -209,8 +227,9 @@ def region_change(sr: Search, season: str, limit: int) -> dict[str, Any]:
         return _shares({k: v for k, v in sr.region_total([(ys[i], s) for s, ys in span.items()]).items() if k != "-"})
 
     b, r = share(0), share(-1)
+    # 변화 폭이 같으면 지금 비중이 큰 동네 먼저, 그다음 이름 순 (서버를 다시 켜도 순서가 같게)
     items = sorted(({"region_name": k, "share_pct": round(r.get(k, 0), 1), "base_share_pct": round(b.get(k, 0), 1),
-                     "change_pp": round(r.get(k, 0) - b.get(k, 0), 1)} for k in set(b) | set(r)), key=lambda x: -x["change_pp"])
+                     "change_pp": round(r.get(k, 0) - b.get(k, 0), 1)} for k in set(b) | set(r)), key=lambda x: (-x["change_pp"], -x["share_pct"], x["region_name"]))
     top3 = lambda d: round(sum(sorted(d.values(), reverse=True)[:3]), 1)  # noqa: E731
     return {
         "params": {"season": season, "recent": recent_label(sr.p), "limit": limit},

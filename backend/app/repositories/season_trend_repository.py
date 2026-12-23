@@ -1,5 +1,6 @@
 """언제 왐서 · 어디 감나 조회 (2026-12-22 최글라라). SQL 문장 대신 ORM(select)으로 읽기만 합니다.
-계산은 services/season_*_service.py. 모든 함수는 고른 기간(p = (시작 연월, 끝 연월)) 안의 달만 읽습니다."""
+계산은 services/season_*_service.py. 모든 함수는 고른 기간(p = (시작 연월, 끝 연월)) 안의 달만 읽습니다.
+순위를 매기는 조회는 꼭 정렬해서 읽습니다: 값이 같은 곳은 먼저 읽힌 쪽이 앞 순위라, 정렬이 없으면 부를 때마다 순위가 바뀔 수 있음 (2026-12-23)."""
 from sqlalchemy import Float, case, cast, func, select
 from sqlalchemy.orm import Session
 
@@ -50,6 +51,7 @@ def search_rows(db: Session, p: Period, age_group: str | None = None) -> list[di
                Search.age_group.label("age"), Search.spot_name.label("name"), Search.search_count.label("n"))
         .join(DimMonth, DimMonth.year_month == Search.year_month)
         .where(Search.year_month.between(*p))
+        .order_by(Search.year_month, Search.age_group, Search.search_count.desc(), Search.spot_name)
     )
     return _rows(db, stmt.where(Search.age_group == age_group) if age_group else stmt)
 
@@ -139,16 +141,18 @@ def center_rows(db: Session, p: Period) -> list[dict]:
         select(Center.year_month.label("ym"), Center.poi_id.label("id"), Center.spot_name.label("name"), Center.sigungu,
                Center.category_mid.label("kind"), Center.centrality, Center.lat, Center.lon)
         .where(Center.year_month.between(*p), Center.category_large.is_distinct_from("숙박"), ~Center.spot_name.regexp_match(CENTER_EXCLUDE))
+        .order_by(Center.year_month, Center.rank, Center.poi_id)
     )
     return _rows(db, stmt)
 
 
-def card_rows(db: Session, consumer: str, p: Period) -> list[dict]:
-    """달 × 읍면동 × 업종 카드 매출(원)"""
+def card_rows(db: Session, consumer: str, p: Period, months: list[str] | None = None) -> list[dict]:
+    """달 × 읍면동 × 업종 카드 매출(원). months(연월 목록)를 주면 그 달만 읽음 — 한 계절만 볼 때 4계절을 다 읽지 않게 (2026-12-23)"""
     stmt = (
         select(Card.year_month.label("ym"), Card.region_name.label("region"), Card.industry_name.label("industry"),
                cast(func.sum(Card.sales_krw), Float).label("krw"))
         .where(Card.consumer_type == consumer, Card.year_month.between(*p))
         .group_by(Card.year_month, Card.region_name, Card.industry_name)
+        .order_by(Card.year_month, Card.region_name, Card.industry_name)
     )
-    return _rows(db, stmt)
+    return _rows(db, stmt if months is None else stmt.where(Card.year_month.in_(months)))

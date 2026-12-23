@@ -64,9 +64,10 @@ def weather_correlation(db: Session, period: tuple[str, str]) -> dict:
     s, e = period
     visitor = repo.visitors(db, s, e)
     months = sorted(visitor)
+    weather = repo.weather(db, [key for key, *_ in WEATHER], s, e)
     factors = []
     for key, label, unit, seasons in WEATHER:
-        v = repo.weather(db, key, s, e)
+        v = weather[key]
         if v is None:   # 팀 DB 에 표가 아직 없음
             continue
         factors.append({"key": key, "label": label, "unit": unit,
