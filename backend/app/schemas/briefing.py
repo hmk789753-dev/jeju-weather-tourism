@@ -176,7 +176,7 @@ class Share(BaseModel):
     vs_year_pp: float = Field(description="그 달 비중 − 1년 비중 (%p). + 면 그 달에 특히 많음")
 
 
-class CountryShare(BaseModel):
+class CountryPct(BaseModel):   # 위 CountryShare(① 안내 언어용)와 이름이 겹쳐 API 문서에 __1 · __2 로 보이던 것 (2026-12-23 강사 피드백)
     name: str
     share_pct: float = Field(description="그 달 외국인 중 비중 (%)")
 
@@ -186,7 +186,7 @@ class Who(BaseModel):
     types: list[Share] = Field(description="내국인 방문 형태 (개별여행 · 패키지 · 부분패키지)")
     ages: list[Share] = Field(description="연령대 (10대 → 70대+)")
     origins: list[Share] = Field(description="거주 시도 상위 5 (통신 기반 방문 건수)")
-    countries: list[CountryShare] = Field(description="외국인 국적 상위 5 ('기타' 제외)")
+    countries: list[CountryPct] = Field(description="외국인 국적 상위 5 ('기타' 제외)")
 
 
 class MonthSpot(BaseModel):

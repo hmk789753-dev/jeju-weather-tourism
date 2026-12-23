@@ -151,7 +151,7 @@ def test_kma_client_skips_without_key_or_future(monkeypatch):
 
 def test_kma_client_short_timeout_and_remembers_failure(monkeypatch):
     """기상청이 느리거나 실패해도 오래 기다리지 않음 (12-23 리뷰): 3초 제한 + 실패를 10분 기억."""
-    assert kma_client.TIMEOUT <= 3
+    assert kma_client.TIMEOUT.connect + kma_client.TIMEOUT.read <= 3
     monkeypatch.setenv("DATA_GO_KR_KEY", "x")
     kma_client._cache.clear()
     calls = []

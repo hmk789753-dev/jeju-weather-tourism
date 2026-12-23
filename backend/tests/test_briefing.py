@@ -218,6 +218,37 @@ def test_tour_client_pages_and_shape(monkeypatch):
     assert rows[0] == {"name": "용두암", "city": "제주시", "date": "2027-01-01", "rate": 88.5}
 
 
+def test_tour_client_total_time_limit(monkeypatch):
+    """쪽마다 2.8초씩 걸려도 모두 합쳐 TOTAL_SEC 를 넘기면 그만 받고 None → '몰릴 곳'만 비고 브리핑은 실제 값 (2026-12-23 강사 피드백).
+    실제로 기다리지 않게 시계(time.monotonic)를 가짜로 돌림."""
+    from app import tour_client as tc
+
+    now = [0.0]
+    timeouts = []
+
+    class R:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"response": {"header": {"resultCode": "0000", "resultMsg": "OK"},
+                                 "body": {"items": {"item": [{"tAtsNm": "용두암", "baseYmd": "20270101", "cnctrRate": "1"}] * tc.ROWS},
+                                          "totalCount": tc.ROWS * 3}}}
+
+    def slow(url, params, timeout):
+        timeouts.append(timeout.connect + timeout.read)   # 한 번 호출에 기다리는 최대 시간
+        now[0] += 2.8
+        return R()
+    monkeypatch.setenv("DATA_GO_KR_KEY", "k")
+    monkeypatch.setattr(tc, "CITIES", {"50110": "제주시"})   # 한 시만 (스레드 하나라 시계 계산이 단순)
+    monkeypatch.setattr(tc.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(tc.httpx, "get", slow)
+    monkeypatch.setattr(tc, "_cache", {})
+    assert tc.concentration() is None
+    assert len(timeouts) == 2                                 # 0초 · 2.8초에 부르고, 5.6초에는 시간이 지나 안 부름
+    assert timeouts[0] <= tc.TIMEOUT and timeouts[1] <= tc.TOTAL_SEC - 2.8 + 1e-9   # 한 번은 3초까지, 다음은 남은 시간만
+
+
 # ── ② 선택한 달 살펴보기 (/api/briefing/months, 2026-12-23) — DB 없이 가짜 묶음 행으로 ──
 def test_shares_vs_year():
     """1월 비중과 1년 비중 차이(%p): 1월에 교육여행이 몰리면 + 로 나옴."""
