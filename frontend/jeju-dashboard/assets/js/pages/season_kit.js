@@ -7,8 +7,8 @@
    · 2026-12-17 최글라라: '보기' 탭 대신 한 페이지를 스크롤하며 보는 구성으로 바꿈 (sub.js long 모드)
        KPI 4개 → 섹션(번호·제목·질문 + 칸) 여러 개. 오른쪽 위 목차 칩을 누르면 그 섹션으로 이동
        순위·비중은 표 대신 그래프: 순위 막대(hrank) · 순위 흐름(bump) · 도넛(donut) · 링(ring)
-   · 서버가 꺼져 있으면 season_sd.js · season_sd3.js (v3 와 같은 DB 추출값)로 그림
-   · AI 인사이트(교육용 AI 서버) 버튼은 넣지 않음 — 팀 토큰 사용 규칙을 정한 뒤 붙임
+   · 서버가 꺼져 있으면 api.js 가 저장된 예시값(api_example.js)을 대신 줌
+   · AI 는 버튼을 눌렀을 때만 부름: 검색창 아래 AI 창(aiDrop) · 칸마다 '그래서' 해석(aiPart)
    ───────────────────────────────────────────────────────────── */
 window.SK = (function () {
   /* ── 기준 (v3 와 같음) ── */
@@ -43,7 +43,6 @@ window.SK = (function () {
 
   /* ── 데이터: 기관 질문 API (필터 조합마다) ── */
   const QD = {};
-  let SRC = 'api';
   /* 2026-12-21 최글라라: 기간 = 고른 날짜의 달 그대로 (9월만 고르면 9월만)
      · 공용 기간 달력(period.js)은 계절 단위·최소 1년으로 늘려 JejuPeriod.range 에 담음 → 팀 API(누게 오맨·뭐에 쓰젠)는 그대로 그걸 씀
      · 내 화면(언제 왐서·어디 감나)의 /api/season/* 호출에만 고른 달(JejuPeriod.picked)을 직접 붙임 (api.js 는 직접 준 start·end 를 건드리지 않음) */
@@ -62,11 +61,7 @@ window.SK = (function () {
   function qget(p, o) {
     const k = qkey(p, o);
     if (QD[k]) return Promise.resolve(QD[k]);
-    return JejuAPI.get(p, withPK(p, o)).then(j => (QD[k] = safe(j)), () => {
-      const v = (window.SD3 || {})[k];
-      if (v) { SRC = 'file'; QD[k] = v; }
-      return v || null;
-    });
+    return JejuAPI.get(p, withPK(p, o)).then(j => (QD[k] = safe(j)), () => null);
   }
   const Q = (p, o) => QD[qkey(p, o)] || null;
 
@@ -74,18 +69,16 @@ window.SK = (function () {
   let baseP = null, baseErr = null;
   function base() {
     if (baseP) return baseP;
-    const off = window.SD;
     baseP = Promise.all([JejuAPI.get('/api/season/when', withPK('/api/season/when')), JejuAPI.get('/api/season/where', withPK('/api/season/where'))]).then(safe).then(([w, h]) => {
       const where = Object.assign({}, h); delete where.season; delete where.recent;
-      // 해안선은 DB 에 없는 지도 모양 → jeju_coast.js (없으면 로컬 season_sd.js)
-      const C = window.JEJU_COAST || (off && off.where) || {};
+      // 해안선은 DB 에 없는 지도 모양 → jeju_coast.js
+      const C = window.JEJU_COAST || {};
       where.coast = C.coast; where.islets = C.islets;
-      return prep({ monthly: w.monthly, weather: w.weather, meta: { recent: w.recent }, where }, 'api');
-    }, e => { baseErr = e; return off ? prep(off, 'file') : null; });
+      return prep({ monthly: w.monthly, weather: w.weather, meta: { recent: w.recent }, where });
+    }, e => { baseErr = e; return null; });
     return baseP;
   }
-  function prep(D, src) {
-    if (src === 'file') SRC = 'file';
+  function prep(D) {
     const R0 = D.meta.recent[0], R1 = D.meta.recent[1];
     // 2026-12-21 최글라라: 고른 기간 안의 달만 씀 (계절 단위·최소 1년으로 늘리지 않음 → 9월만 고르면 9월만)
     const P = PK || (window.JejuPeriod && (JejuPeriod.range || JejuPeriod.DEFAULT)) || { start: '2023-03', end: '2026-02' };
@@ -110,7 +103,7 @@ window.SK = (function () {
     const winY = s => { const ys = YEARS.filter(y => has(y, s)); return ys.length ? ys[ys.length - 1] : null; };
     const shareW = s => { if (!SS.every(k => winY(k) != null)) return null; const t = SS.reduce((a, k) => a + G(winY(k), k).v, 0); return 100 * G(winY(s), s).v / t; };
     const fgnW = s => { if (!SS.every(k => winY(k) != null)) return null; const t = SS.reduce((a, k) => a + G(winY(k), k).f, 0); return 100 * G(winY(s), s).f / t; };
-    return { D, W: D.where, src, R0, R1, RL: `${R0}~${R1}`, VY, MON, G, full, lastFull, share, avgPd, inP, inYm, has, part, winY, shareW, fgnW, P };
+    return { D, W: D.where, R0, R1, RL: `${R0}~${R1}`, VY, MON, G, full, lastFull, share, avgPd, inP, inYm, has, part, winY, shareW, fgnW, P };
   }
 
   /* ── 분석 기간 (상단 기간 달력 period.js → /api/season/when 의 recent = [첫 계절연도, 끝 계절연도]) ──
@@ -340,11 +333,6 @@ window.SK = (function () {
   const T = (col, row, html, cls = '') => ({ col, row, cls, html: () => html });
   const K = (icon, label, value, sub, cls = '') => ({ col: 3, row: '1', cls: 'kpi sk-k ' + cls, html: () => `<div class="lb">${use(icon)}${label}</div><div class="v">${value}</div><div class="s">${sub}</div>` });
   const so = (...ys) => ((...xs) => `<div class="sk-so"><b class="t">그래서</b>${xs.length > 1 ? `<ul>${xs.map(x => `<li>${x}</li>`).join('')}</ul>` : `<div>${xs[0]}</div>`}</div>`)(...ys.filter(Boolean));   // 빈 문장은 뺌
-  // AI 인사이트 자리 (표시만 · 실제 AI 호출 없음). items 가 있으면 그 자리에 숫자로 만든 자동 요약을 미리 보여 줌
-  const ai = (title, items) => `<div class="sk-ai" aria-label="AI 인사이트 자리 (준비 중)"><div class="sk-ai-h"><b>AI 인사이트</b><span class="sk-badge">준비 중</span></div>
-    ${items ? `<div class="sk-ai-lab">${title} · 지금은 숫자로 만든 자동 요약</div><ul>${items.map(x => `<li>${x}</li>`).join('')}</ul>` : ''}
-    <div class="sk-note">${items ? '' : '이 보기의 해설·주의할 점·제안 자리 · '}연결 예정</div></div>`;
-  const auto = (title, items) => ai(title, items);
   const note = s => `<div class="sk-note">${s}</div>`;
   // 안내 문구 (2026-12-22 강사 피드백): 서버 주소·파일 이름·오류 코드는 화면에 쓰지 않음
   const OFF_TX = '현재 서버가 켜져 있지 않습니다', LATER = '잠시 후 다시 이용해 주세요', LATER_HTML = `<span style="font-size:calc(12*var(--u));color:rgba(255,255,255,.8)">${LATER}</span>`;
@@ -360,8 +348,6 @@ window.SK = (function () {
       <span>자료가 월 단위라 고른 기간 안의 달만 계산해요. ${S}(${{ 봄: '3~5', 여름: '6~8', 가을: '9~11', 겨울: '12~2' }[S]}월)이 들어가게 기간을 넓히거나, 기간 안에 있는 계절을 보세요.</span>
       <div>${ok.map(s => `<button type="button" data-skgo="${EN[s]}">${s} 보기</button>`).join('')}</div></div>`;
   };
-  // 오른쪽 세로 칸 (그래서 · 자동 요약)
-  const rail = html => T(3, '2 / 4', html.includes('sk-ai') ? html : html + ai(), 'sk-rail');
 
   /* ── 관광 × 날씨 함께 보기 (2026-12-22 최글라라) ──
      pts = [{ ym, s(계절), v(입도객·검색 비중), w(날씨 값), on(고른 계절이면 진하게) }] · 달마다 한 점 (월별 자료)
@@ -549,9 +535,19 @@ window.SK = (function () {
   function page(name, d) {
     def = d;
     const need = s => Promise.all(def.need(s).map(([p, o]) => qget(p, o)));
+    // 지금 계절을 다 받으면 나머지 계절도 미리 받아 둠 → 계절 버튼을 누르면 바로 나옴. 한 계절씩 차례로, 한 번만 (2026-12-23, 빨리 보이게)
+    let warmed = false;
+    const warm = ko => {
+      if (warmed || document.documentElement.classList.contains('api-demo')) return;   // 예시값일 땐 미리 받지 않음
+      warmed = true;
+      setTimeout(() => SS.filter(s => s !== ko).reduce((q, s) => q.then(() => Promise.all(def.need(s).map(([p, o]) => JejuAPI.get(p, withPK(p, o)).catch(() => null)))), Promise.resolve()), 300);
+    };
     JejuSub.page(name, {
       long: true,
-      load: key => base().then(M => (M ? need(JEJU.seasons[key].ko).then(() => M) : null)),
+      load: key => {   // 공통 자료와 이 계절 자료를 한꺼번에 부름 (전에는 공통 자료를 다 받은 뒤에 불렀음)
+        const ko = JEJU.seasons[key].ko, rest = need(ko);
+        return base().then(M => (M ? rest.then(() => { warm(ko); return M; }) : null));
+      },
       tiles: (s, M) => {
         if (!M) {   // 서버가 꺼짐: 예시값을 그리지 않고 안내만 (빈 화면을 '사람이 안 온다'로 잘못 읽지 않게)
           cur = null;
@@ -591,9 +587,7 @@ window.SK = (function () {
     setTimeout(() => {
       const foot = document.querySelector('.sub-foot');
       if (foot) foot.hidden = false;   // 공통 코드(sub.js)가 숨겨도, 검색 수 주의와 자료 출처는 보여 줌
-      if (foot) foot.textContent = SRC === 'api'
-        ? '검색 수는 실제 방문객 수가 아님'
-        : `${OFF_TX}. 저장해 둔 2026-12-16 자료를 보여 줍니다`
+      if (foot) foot.textContent = '검색 수는 실제 방문객 수가 아님';
       if (foot && def && def.foot) foot.textContent += ' · ' + def.foot;
       if (def && def.after) def.after();
     }, 0);
@@ -602,7 +596,7 @@ window.SK = (function () {
   /* ── 팝업 (언제 왐서·어디 감나 공통, 2026-12-23 최글라라) ──
      data-skpop="이름:값" 을 누르면 SK.pops({ 이름: 값 => html }) 로 등록한 내용을 보여 줌
      숫자 카드를 누르면 = 계산식(eq) + 근거 표(ptable) + 산출 기준·쓴 자료(basis) */
-  let POPS = {}, popFrom = null;
+  let POPS = {}, popFrom = null; const KPOPS = {};   // KPOPS = 두 페이지가 같이 쓰는 팝업
   const pops = o => { POPS = o; };
   const pw = document.createElement('div'); pw.className = 'sk-pw'; pw.hidden = true;
   JejuDom.set(pw, '<div class="sk-pb" role="dialog" aria-modal="true" aria-label="자세히 보기" tabindex="-1"><button type="button" class="sk-px" aria-label="닫기">×</button><div class="sk-pin" style="display:contents"></div></div>');
@@ -613,11 +607,24 @@ window.SK = (function () {
     const b = quiet !== true && popFrom && document.querySelector(`#tiles [data-skpop="${popFrom}"]`); popFrom = null;
     if (b) b.focus({ preventScroll: true });
   }
-  function pop(id) {
-    const [p, v] = id.split(':'), html = POPS[p] && POPS[p](v); if (!html) return;
-    if (pw.hidden) popFrom = id;   // 닫으면 처음 누른 자리로 돌아감
-    JejuDom.set(pw.querySelector('.sk-pin'), html); pw.hidden = false; pw.firstElementChild.scrollTop = 0; pw.querySelector('.sk-px').focus({ preventScroll: true });
+  // 숫자 카드에서 연 팝업은 그 카드 바로 아래에 둠 (카드는 가리지도 어둡게 하지도 않음, 2026-12-23). 그래프에서 연 것은 가운데
+  function place(first) {
+    const pb = pw.firstElementChild, b = popFrom && document.querySelector(`#tiles .sk-kb[data-skpop="${popFrom}"]`), c = b && b.closest('.kpi');
+    pb.classList.remove('two'); pb.style.cssText = ''; pw.classList.toggle('at', !!c); if (!c) return;
+    const mob = innerWidth <= 860, gap = 8;
+    if (mob && first) { const t = document.querySelector('.header'), h = t && /fixed|sticky/.test(getComputedStyle(t).position) ? t.getBoundingClientRect().bottom : 0; scrollBy({ top: c.getBoundingClientRect().top - h - 12, behavior: 'instant' }); }   // 휴대폰: 카드를 위로 올려 아래 자리를 넓힘
+    const o = pw.getBoundingClientRect(), r = c.getBoundingClientRect(), top = r.bottom - o.top + gap;
+    [['x', r.left - o.left], ['y', r.top - o.top], ['w', r.width], ['h', r.height]].forEach(([k, v]) => pw.style.setProperty('--h' + k, v + 'px'));
+    pb.style.top = top + 'px'; pb.style.maxHeight = Math.max(200, o.height - top - gap) + 'px';
+    if (!mob && pb.scrollHeight > pb.clientHeight + 1) pb.classList.add('two');   // 아래 자리보다 길면 2단으로 넓혀 스크롤을 없앰
+    pb.style.left = Math.max(gap, Math.min(r.left - o.left, (mob ? o.right - gap : c.closest('.panel').getBoundingClientRect().right - 10) - o.left - pb.offsetWidth)) + 'px';
   }
+  function pop(id) {
+    const [p, v] = id.split(':'), html = (POPS[p] || KPOPS[p] || (() => ''))(v); if (!html) return;
+    if (pw.hidden) popFrom = id;   // 닫으면 처음 누른 자리로 돌아감
+    JejuDom.set(pw.querySelector('.sk-pin'), html); const first = pw.hidden; pw.hidden = false; place(first); pw.firstElementChild.scrollTop = 0; pw.querySelector('.sk-px').focus({ preventScroll: true });
+  }
+  ['resize', 'scroll'].forEach(t => addEventListener(t, () => { if (!pw.hidden && pw.classList.contains('at')) place(); }));
   document.addEventListener('click', e => {
     if (e.target === pw || (e.target.closest && e.target.closest('.sk-px'))) return popShut();
     const b = e.target.closest && e.target.closest('[data-skpop]'); if (b) pop(b.dataset.skpop);
@@ -629,7 +636,7 @@ window.SK = (function () {
   });
   const ptable = (heads, rows) => `<table class="sk-cmp"><thead><tr>${heads.map(t => `<th scope="col">${t}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr><th scope="row">${r[0]}</th>${r.slice(1).map(t => `<td>${t}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
   // 숫자 카드 전체를 덮는 투명 버튼: 글자 없이 카드를 누르면 근거 팝업 (2026-12-23)
-  const kpop = id => `<button type="button" class="sk-kb" data-skpop="${id}" aria-label="산출 근거 보기" data-tip="누르면 산출 근거"></button>`;
+  const kpop = id => `<button type="button" class="sk-kb" data-skpop="${id}" aria-label="산출 근거 보기"></button>`;
   // 계산식: [값, 이름] 은 숫자 칸, 글자는 기호. 마지막 칸이 답
   const eq = xs => `<div class="sk-eq">${xs.map((x, i) => (Array.isArray(x) ? `<div${i === xs.length - 1 ? ' class="on"' : ''}><b>${x[0]}</b><span>${x[1]}</span></div>` : `<i>${x}</i>`)).join('')}</div>`;
   // 산출 기준: [[제목, 내용], ...] — 내용이 빈 줄은 뺌
@@ -679,19 +686,17 @@ window.SK = (function () {
   .sk-row button[disabled]{cursor:not-allowed}
   .sk-row button[disabled]:hover{background:none}
   .sk-meta{max-width:calc(620*var(--u));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  /* 등장 효과를 짧게: 자료를 다 받아도 칸이 떠오르느라 다 보이기까지 1.7~2.0초 걸렸음 → 0.6~0.8초 (2026-12-23). 공용 sub.css 는 그대로 두고 내 두 화면만 */
+  .intro .page-head>*{animation-duration:.4s;animation-delay:0s}
+  .intro .panel{animation-duration:.45s;animation-delay:0s}
+  .intro .tile{animation-duration:.35s;animation-delay:min(.2s,calc(var(--i) * 20ms))}
+  .intro .vbars .c i,.intro .hb .tr i{animation-duration:.5s;animation-delay:calc(.15s + var(--k) * .03s)}
   #tiles.sk-busy{opacity:.55;cursor:progress;transition:opacity .2s}
   #tiles.sk-in .tile{animation:skIn .4s var(--e-out) both;animation-delay:calc(var(--i) * 25ms)}
   @keyframes skIn{from{opacity:0;transform:translateY(calc(6*var(--u)))}to{opacity:1;transform:none}}
   @media (prefers-reduced-motion:reduce){#tiles.sk-in .tile{animation:none}}
   .kpi.sk-k.on .lb{color:var(--accent);font-weight:700}
   .kpi.sk-k.on .v{text-shadow:0 0 calc(16*var(--u)) rgba(255,255,255,.35)}
-  .sk-ai{margin-top:auto;border:1px dashed rgba(255,255,255,.5);border-radius:calc(12*var(--u));padding:calc(8*var(--u)) calc(10*var(--u));background:rgba(255,255,255,.06);font-size:calc(12*var(--u));line-height:1.45;color:rgba(255,255,255,.9)}
-  .sk-ai-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:calc(3*var(--u))}
-  .sk-ai-h b{font-size:calc(12.5*var(--u))}
-  .sk-badge{font-size:calc(10*var(--u));padding:0 calc(7*var(--u));border-radius:calc(8*var(--u));border:1px solid rgba(255,255,255,.5);line-height:1.6}
-  .sk-ai-lab{font-size:calc(11*var(--u));color:rgba(255,255,255,.7)}
-  .sk-ai ul{margin:calc(3*var(--u)) 0;padding-left:calc(15*var(--u))}
-  .sk-ai li{margin:calc(2*var(--u)) 0}
   .sk-seg{display:flex;gap:calc(3*var(--u));padding:calc(4*var(--u));border-radius:calc(20*var(--u));background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.28);backdrop-filter:blur(calc(14*var(--u))) saturate(1.4);-webkit-backdrop-filter:blur(calc(14*var(--u))) saturate(1.4)}
   .sk-seg button,.sk-chk{border:0;background:none;color:#fff;font:inherit;font-size:calc(13*var(--u));font-weight:600;padding:calc(6*var(--u)) calc(13*var(--u));border-radius:calc(16*var(--u));cursor:pointer;white-space:nowrap}
   .sk-seg button:hover,.sk-chk:hover{background:rgba(255,255,255,.14)}
@@ -785,9 +790,6 @@ window.SK = (function () {
   .sk-in{display:flex;align-items:center;gap:calc(10*var(--u))}
   .sk-in b{display:block;font-weight:600}
   .sk-in small{display:block;font-size:calc(11*var(--u));color:rgba(255,255,255,.7)}
-  .sk-ai ul{list-style:none;padding-left:0}
-  .sk-ai li{padding:calc(6*var(--u)) 0;margin:0;border-top:1px solid rgba(255,255,255,.12)}
-  .sk-ai li:first-child{border-top:0}
   .sk-rings .ar{font-size:calc(20*var(--u));color:rgba(255,255,255,.6)}
 
   .tile svg.ch text{fill:${TX};font-size:12.5px;font-family:inherit}
@@ -799,7 +801,6 @@ window.SK = (function () {
   .kpi.sk-k .v small{font-size:calc(16*var(--u));margin-left:calc(4*var(--u));letter-spacing:0}
   .kpi.sk-k .s{font-size:calc(11.5*var(--u));line-height:1.35;white-space:normal}
   .kpi.sk-k.up .v{color:#ffd0c2}.kpi.sk-k.down .v{color:#cde9ff}
-  .sk-rail{overflow:auto;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.35) transparent;gap:calc(9*var(--u))}
   .sk-none{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(10*var(--u));text-align:center;padding:calc(24*var(--u))}
   .sk-none b{font-size:calc(22*var(--u));color:#fff}
   .sk-none span{font-size:calc(13*var(--u));line-height:1.6;color:rgba(255,255,255,.78);max-width:calc(520*var(--u))}
@@ -825,6 +826,14 @@ window.SK = (function () {
   .sk-cols h4{margin:0 0 calc(3*var(--u));font-size:calc(12*var(--u))}
   .sk-pw{position:absolute;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:rgba(6,18,30,.45)}
   .sk-pw[hidden]{display:none}
+  .sk-pw.at{display:block;background:none;overflow:hidden}.sk-pw.at[hidden]{display:none}
+  .sk-pw.at::before{content:"";position:absolute;left:var(--hx);top:var(--hy);width:var(--hw);height:var(--hh);border-radius:calc(12*var(--u));box-shadow:0 0 0 200vmax rgba(6,18,30,.45);pointer-events:none}   /* 누른 카드만 밝게 */
+  .sk-pw.at .sk-pb{position:absolute;overscroll-behavior:contain}
+  .sk-pb.two{width:calc(940*var(--u))}
+  .sk-pb.two .sk-pin{display:block!important;column-count:2;column-gap:calc(30*var(--u))}
+  .sk-pb.two .sk-pin>*{break-inside:avoid;margin:0 0 calc(10*var(--u))}
+  .sk-pb.two .sk-pin>.tile-h{column-span:all}
+  .sk-pb.two .sk-pin>.sk-sub{break-after:avoid}
   .sk-pb{position:relative;display:flex;flex-direction:column;gap:calc(10*var(--u));width:calc(560*var(--u));max-width:94%;max-height:95%;overflow:auto;padding:calc(20*var(--u)) calc(26*var(--u));border-radius:calc(24*var(--u));color:#fff;background:linear-gradient(180deg,rgba(14,38,56,.94),rgba(10,28,42,.96));backdrop-filter:blur(calc(22*var(--u))) saturate(1.2);-webkit-backdrop-filter:blur(calc(22*var(--u))) saturate(1.2);border:1px solid rgba(255,255,255,.28);overscroll-behavior:contain}
   .sk-pb .tile-h{padding-right:calc(34*var(--u))}
   .sk-pb svg.ch{display:block;width:100%;height:auto;overflow:visible}
@@ -859,7 +868,6 @@ window.SK = (function () {
     .sk-row{flex-wrap:wrap;height:auto}
     .sk-meta{white-space:normal}
     .tile svg.ch{min-height:calc(190*var(--u))}
-    .sk-rail{overflow:visible}
     .sk-cols{grid-template-columns:repeat(2,1fr)}
     .tiles.long .tile.more svg.ch{min-height:0}
     .sk-ages{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -868,25 +876,59 @@ window.SK = (function () {
   }`;
   document.head.appendChild(css);
 
-  /* ── AI 인사이트 드롭다운 (언제 왐서·어디 감나) — 2026-12-22 최글라라
+  /* ── AI 인사이트 드롭다운 (언제 왐서·어디 감나) — 2026-12-22 최글라라, 2026-12-23 뭐에 쓰젠과 같은 틀로 바꿈
      · 상단 검색창(search.js 의 드롭다운 모드)에 등록: JejuSearch.use(SK.aiDrop('when', 예시질문들))
-     · 누게 오맨·뭐에 쓰젠과 같은 모양(핵심 | 근거 데이터 | 지자체·관광공사 제안)을 내 파일 안에서 따로 그림 (팀원 파일은 고치지 않음)
-     · API /api/season/insight (season_trend.py) · 고른 달 그대로 (withPK) · 토큰은 백엔드 .env 에만, 브라우저는 질문 글자만 보냄
-     · 실패하면(토큰 없음·서버 꺼짐) 이유 + preview 로 받은 근거 숫자만 보여 줌 */
-  const AIS = {};   // '탭|계절|질문' → { loading } | { r } | { err, facts }
-  let aiLast = '';
-  const aiKey = (tab, ko, q) => tab + '|' + ko + '|' + (q || '');
-  const AI_WHAT = {
-    when: '기간 평균·처음→끝 변화, 4계절 중 몫·순위, 비수기 깊이, 달별 월평균, 날씨가 나쁜 달',
-    where: '지역 관심 변화·쏠림, 이 계절에만 뜨는 곳·검색 순위, 실제 동선 중심·돈 쓴 지역, 날씨별 찾는 유형'
+     · 창을 열면 AI 없이 계산한 '데이터로 바로 본 핵심'이 먼저 나옴 (preview=true 응답의 data.view, 백엔드 season_view_service.py)
+       주제 탭을 누르면 그 주제의 막대. AI는 'AI 해설 받기'를 누르거나 질문했을 때만 부름 (팀 토큰)
+     · 모양은 누게 오맨·뭐에 쓰젠(charts.js)과 같게, 내 파일 안에서 따로 그림 (팀원 파일은 고치지 않음)
+     · API /api/season/insight (season_trend.py) · 고른 달 그대로 (withPK) · 토큰은 백엔드 .env 에만, 브라우저는 질문 글자만 보냄 */
+  const AI_TOPIC = {
+    when: { change: '해마다 변화', offpeak: '한산한 때', weather: '날씨와 관계' },
+    where: { region: '지역 관심', spot: '홍보 소재', flow: '동선·소비', wkind: '날씨별 유형' }
   };
+  const AIS = {};   // '탭|계절|주제|질문' → { loading } | { r } | { err }
+  const AIV = {};   // '탭|계절' → { loading } | { d } | { err } : AI 없이 계산한 값
+  const aiNow = { mode: 'summary', q: null };   // 고른 주제 탭 · 지금 질문 { k: '탭|계절', q }
+  const aiKey = (tab, ko, q) => [tab, ko, q ? '' : aiNow.mode, q].join('|');
+  const aiQ = (tab, ko) => (aiNow.q && aiNow.q.k === tab + '|' + ko ? aiNow.q.q : '');
+  const aiWhy = err => (err && typeof err.detail === 'string' ? err.detail : isOff(err) ? `${OFF_TX}. ${LATER}.` : `자료를 불러오지 못했습니다. ${LATER}.`);
+  const aiView = v => (v && v.d && v.d.data && v.d.data.view && v.d.data.view.headlines.length ? v.d.data.view : null);
+
+  function aiLoad(tab, ko) {   // 창을 그릴 때 한 번만 받음 (실패하면 다음에 열 때 다시)
+    const k = tab + '|' + ko; if (AIV[k] && !AIV[k].err) return;
+    if (AIV[k] && Date.now() - AIV[k].at < 3000) return;
+    AIV[k] = { loading: true };
+    JejuAPI.get('/api/season/insight', withPK('/api/season/insight', { tab, season: ko, preview: true }))
+      .then(d => { AIV[k] = { d }; }, err => { AIV[k] = { err: aiWhy(err), at: Date.now() }; }).then(aiRefresh);
+  }
+  // 막대 묶음 하나. signed = 0 을 가운데 두고 왼쪽(−)·오른쪽(+)
+  function aiBars(b) {
+    const mx = Math.max(...b.rows.map(r => Math.abs(r.v))) || 1, pick = b.rows.some(r => r.on);
+    const bar = r => { const w = Math.abs(r.v) / mx * (b.signed ? 50 : 100); return `<b class="${r.dim || (pick && !r.on) || (b.signed && r.v < 0) ? 'dim' : ''}" style="left:${b.signed ? (r.v < 0 ? 50 - w : 50) : 0}%;width:${w}%"></b>`; };
+    return `<div class="bk"><div class="bt">${esc(b.title)}</div>` +
+      b.rows.map(r => `<div class="br${b.signed ? ' sg' : ''}"><span title="${esc(r.name)}">${esc(r.name)}</span><i>${bar(r)}</i><em>${esc(r.text)}</em></div>`).join('') +
+      (b.note ? `<p class="nt">${esc(b.note)}</p>` : '') + `<button type="button" class="eg" data-skai-ev="${esc(b.chart)}">그래프 보기 →</button></div>`;
+  }
+  function aiData(tab, ko, mode) {   // 위쪽 상자: AI 없이 계산한 것
+    const v = AIV[tab + '|' + ko], view = aiView(v), names = AI_TOPIC[tab];
+    if (!v || v.loading) return '<div class="msg"><span class="sk-spin"></span>데이터를 계산하는 중…</div>';
+    if (v.err) return `<div class="msg">${esc(v.err)}</div>`;
+    if (!view) return `<div class="msg"><b>자료 없음</b> · 고른 기간에 ${ko} 자료가 없습니다. 다른 계절을 고르거나 기간을 넓혀 보세요.</div>`;
+    const ex = JejuAPI.isDemo && JejuAPI.isDemo() ? ' <small>저장된 예시값</small>' : '';
+    if (mode === 'summary') return `<h4>데이터로 바로 본 핵심${ex}</h4><ul class="hl">${view.headlines.map(h => `<li><button type="button" data-skai-mode="${esc(h.kind)}">${esc(names[h.kind] || h.kind)}</button><span>${esc(h.text)}</span></li>`).join('')}</ul>`;
+    const head = view.headlines.find(h => h.kind === mode), bs = view.topics[mode] || [];
+    if (!head) return `<h4>${names[mode]}${ex}</h4><p>자료 없음 · 이 주제를 계산하기에 고른 기간이 짧습니다. 기간을 넓혀 보세요.</p>`;
+    return `<h4>${names[mode]}${ex}</h4><p>${esc(head.text)}</p>${bs.length ? `<div class="bks">${bs.map(aiBars).join('')}</div>` : ''}`;
+  }
   function aiHtml(tab, ko, examples) {
-    const cur = aiLast.startsWith(tab + '|' + ko + '|') ? AIS[aiLast] : null, q = cur ? aiLast.split('|').slice(2).join('|') : '';
+    aiLoad(tab, ko);
+    if (!AI_TOPIC[tab][aiNow.mode]) aiNow.mode = 'summary';
+    const q = aiQ(tab, ko), mode = aiNow.mode, cur = AIS[aiKey(tab, ko, q)], view = aiView(AIV[tab + '|' + ko]);
+    const can = view && (mode === 'summary' || view.headlines.some(h => h.kind === mode));   // 자료가 없으면 AI를 부르지 않음
     const li = a => a && a.length ? `<ul>${a.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '<p>--</p>';
-    let body = `<div class="msg">예시 질문을 누르거나 검색창에 질문을 쓰세요. 비워 두고 '인사이트 생성'을 누르면 이 화면의 ${ko} 집계값(${AI_WHAT[tab]})을 AI가 읽고 관광 기관이 할 일을 정리합니다. 원본 데이터는 보내지 않습니다.</div>`;
-    if (cur && cur.loading) body = `<div class="msg"><span class="sk-spin"></span>AI가 ${ko} 데이터를 읽는 중… (최대 1분)</div>`;
-    else if (cur && cur.err) body = `<div class="msg"><b>AI 해설을 받지 못했습니다.</b> ${esc(cur.err)}</div>` +
-      (cur.facts ? `<details><summary>이 화면의 근거 숫자 ${cur.facts.length}줄 (AI에게 보낼 내용)</summary><pre>${cur.facts.map(f => '· ' + esc(f)).join('\n')}</pre></details>` : '');
+    let body = '';
+    if (cur && cur.loading) body = `<div class="msg"><span class="sk-spin"></span>AI가 ${ko} 데이터를 읽고 ${q ? '답' : '해설'}을 쓰는 중… (최대 1분)</div>`;
+    else if (cur && cur.err) body = `<div class="msg"><b>AI 해설을 받지 못했습니다.</b> ${esc(cur.err)}${q || !can ? '' : ' 위 숫자는 AI 없이 계산한 것이라 그대로 볼 수 있습니다.'}</div>`;
     else if (cur && cur.r) {
       const d = cur.r, res = d.result || {}, basis = res.basis || [], evs = d.evidence || [], P = d.period, cmp = P && P.compare;
       const used = evs.filter(e => basis.includes(e.n)), rest = evs.filter(e => !basis.includes(e.n));
@@ -895,28 +937,170 @@ window.SK = (function () {
       const ev = head + (evs.length ? '<div class="evw">' +
         (used.length ? `<div class="evs">AI가 이 해설에 쓴 근거 ${used.length}개</div>${used.map(e => card(e, true)).join('')}` : '') +
         (rest.length ? (used.length ? `<details class="evr"><summary>나머지 근거 ${rest.length}개</summary>` : `<div class="evs">AI에게 보낸 근거 ${rest.length}개</div>`) + rest.map(e => card(e, false)).join('') + (used.length ? '</details>' : '') : '') + '</div>' : '<p>--</p>');
-      body = `<div class="res"><div><h4>핵심${q ? ' · Q. ' + esc(q) : ''}${d.is_mock ? ' · MOCK 응답' : ''}</h4><p>${esc(res.summary || '지금은 AI 해설을 받을 수 없습니다. ' + LATER + '.')}</p>` +
+      body = `<div class="res"><div><h4>${q ? 'Q. ' + esc(q) : 'AI 해석 · ' + (AI_TOPIC[tab][mode] || '요약')}${d.is_mock ? ' · MOCK 응답' : ''}</h4><p>${esc(res.summary || '지금은 AI 해설을 받을 수 없습니다. ' + LATER + '.')}</p>` +
         (res.truncated ? '<p class="cut">AI 답이 중간에 끊겨 끝난 문장까지만 보여 줍니다. 다시 누르면 새로 받습니다.</p>' : '') +
         ((res.unverified || []).length ? `<p class="cut">확인 필요 · 근거 데이터에서 찾지 못한 숫자: ${esc(res.unverified.join(', '))}</p>` : '') + '</div>' +
         `<div><h4>근거 데이터</h4>${ev}</div><div><h4>지자체·관광공사 제안</h4>${li(res.actions)}</div></div>`;
-    }
-    return `<div class="sk-aip" data-skai-tab="${tab}" data-skai-season="${ko}"><div class="top"><h3><i>✦</i>AI 인사이트 <small>${ko} · 관광 기관 판단용</small></h3>` +
-      `<button type="button" class="go" data-skai-go${cur && cur.loading ? ' disabled' : ''}>인사이트 생성</button></div>` +
-      `<div class="chips">${examples(ko).map(x => `<button type="button" data-skai-q="${esc(x)}">${esc(x)}</button>`).join('')}</div>${body}</div>`;
+    } else if (!q && can) body = `<div class="msg">'AI 해설 받기'를 누르면 AI가 이 숫자를 풀어 씁니다. 집계값만 보내고 원본 데이터는 보내지 않습니다.</div>`;
+    const chip = (m, name) => `<button type="button" class="${!q && m === mode ? 'on' : ''}" aria-pressed="${!q && m === mode}" data-skai-mode="${m}">${name}</button>`;
+    return `<div class="sk-aip" data-skai-tab="${tab}" data-skai-season="${ko}"><div class="top"><h3><i>✦</i>AI 인사이트 <small>${ko}</small></h3>` +
+      `<button type="button" class="go" data-skai-go${(cur && cur.loading) || (!q && !can) ? ' disabled' : ''}>${cur && (cur.r || cur.err) ? '다시 받기' : 'AI 해설 받기'}</button></div>` +
+      `<div class="chips modes">${chip('summary', '요약')}${Object.entries(AI_TOPIC[tab]).map(([m, n]) => chip(m, n)).join('')}</div>` +
+      `<div class="chips"><span class="lab">질문 예시</span>${examples(ko).map(x => `<button type="button" data-skai-q="${esc(x)}">${esc(x)}</button>`).join('')}</div>` +
+      (q ? '' : `<div class="dbox">${aiData(tab, ko, mode)}</div>`) + body + '</div>';
   }
   const aiRefresh = () => { if (window.JejuSearch && JejuSearch.refresh) JejuSearch.refresh(); };
-  function aiAsk(tab, ko, q) {
-    const k = aiKey(tab, ko, q); aiLast = k; AIS[k] = { loading: true }; aiRefresh();
-    const prm = withPK('/api/season/insight', { tab, season: ko, question: q || null });
-    JejuAPI.get('/api/season/insight', prm, { timeout: 90000 }).then(d => { AIS[k] = { r: d }; aiRefresh(); }, err => {
-      const msg = err && typeof err.detail === 'string' ? err.detail : isOff(err) ? `${OFF_TX}. ${LATER}.` : `지금은 AI 해설을 받을 수 없습니다. ${LATER}.`;
-      JejuAPI.get('/api/season/insight', Object.assign({}, prm, { preview: true })).then(pv => { AIS[k] = { err: msg, facts: pv.facts }; aiRefresh(); },
-        () => { AIS[k] = { err: msg }; aiRefresh(); });
-    });
+  function aiAsk(tab, ko, q) {   // 질문이 있으면 그 질문, 없으면 지금 고른 주제 탭의 해설
+    aiNow.q = q ? { k: tab + '|' + ko, q } : null;
+    const k = aiKey(tab, ko, q), old = AIS[k];
+    if (old && old.loading) { aiRefresh(); return; }   // 이미 묻는 중
+    if (!q && AIV[tab + '|' + ko] && AIV[tab + '|' + ko].d && !aiView(AIV[tab + '|' + ko])) { aiRefresh(); return; }   // 자료 없는 계절
+    AIS[k] = { loading: true }; aiRefresh();
+    const prm = withPK('/api/season/insight', { tab, season: ko, question: q || null, topic: q || aiNow.mode === 'summary' ? null : aiNow.mode });
+    if (old && old.r) prm.again = Date.now();   // '다시 받기': 브라우저가 기억한 답 대신 새로 받음
+    JejuAPI.get('/api/season/insight', prm, { timeout: 90000 }).then(d => { AIS[k] = { r: d }; }, err => { AIS[k] = { err: aiWhy(err) }; }).then(aiRefresh);
   }
+  /* ── '그래서' 자리의 AI 인사이트 (2026-12-23 최글라라)
+     처음 설명(실제 숫자로 만든 글)은 늘 그대로 두고, AI 답은 그 아래에 더함. 칩을 눌렀을 때만 AI를 부름 (팀 토큰). API /api/season/insight/part
+     상태마다 보여 주는 것 (수업 자료 Ch.26 'AI 서비스 UI 패턴'을 따름)
+     · 시작: 무엇을 읽어 주는지 한 줄              · 기다림: 뼈대 두 줄 + 하는 일 + 그만두기
+     · 3초가 지나면: AI 없이 숫자로 만든 '숫자 해석'(서버 data.plain)을 먼저 보여 주고, AI 답이 오면 그 자리에서 바꿈
+     · 결과: AI 표시 + 요약 + 몇 달로 읽었는지 + 근거   · 다시 묻기: 더 쉽게 / 할 일 위주로 / 숫자가 이상해요 → 고르면 바로 바뀜
+     · 자료 부족(6달 미만): AI를 부르지 않고 기간을 넓히게 안내   · 실패: 바로 '숫자 해석'으로 대신함 (서버가 꺼져 그것도 없으면 처음 설명만)
+     · 답이 길면(최대 1,000자) 처음 설명과 함께 그 칸 안에서만 스크롤 (제목 줄과 아래 버튼은 고정)
+     · AI가 답하는 동안(기다림·쓰는 중) 답 앞의 AI 아이콘이 깜빡임
+     · 새로 나온 글은 타이핑하듯 한 글자씩 (눌렀을 때 무엇이 나왔는지 바로 보이게). 글을 누르면 한 번에 다 보임
+     o = { cmp: 종합 비교 켜짐, kind: 고른 유형, hd: 버튼 → 제목 줄 html, after: 처음 설명 뒤에 붙일 html } */
+  const SPARK = '<svg class="sk-spark" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3c.9 5.2 2.8 7.1 8 8-5.2.9-7.1 2.8-8 8-.9-5.2-2.8-7.1-8-8 5.2-.9 7.1-2.8 8-8z"/><path d="M19 2c.4 2.1 1.1 2.8 3.2 3.2C20.1 5.6 19.4 6.3 19 8.4c-.4-2.1-1.1-2.8-3.2-3.2C17.9 4.8 18.6 4.1 19 2z"/><path d="M19 15.6c.4 2.1 1.1 2.8 3.2 3.2-2.1.4-2.8 1.1-3.2 3.2-.4-2.1-1.1-2.8-3.2-3.2 2.1-.4 2.8-1.1 3.2-3.2z"/></svg>';   // AI 표시 기호 (반짝이)
+  const AP = {}, APB = {}, SLOW_MS = 3000;   // 칸마다 상태 { loading, slow, pv, old } | { r, show, menu, doubt, prev, note } | { few } | { err, stopped, pv } · 칸 정보. pv = AI 없이 받은 근거와 숫자 해석
+  const AP_WHAT = { mon: '입도객이 많고 적었던 달과 날씨', wx: '입도객과 날씨', plan: '붐비는 달·한산한 달과 날씨', spots: '많이 찾는 관광지와 날씨', age: '연령대별 관심과 날씨',
+    card: '동네별 관심·소비와 날씨', kind: '찾는 관광지 유형과 날씨', wkind: '이 유형의 인기와 날씨' };
+  const aiPart = (part, S, o, orig) => { const k = [part, S, o.cmp ? 1 : 0, o.kind || ''].join('|'); APB[k] = { part, S, o, orig: orig + (o.after || '') }; setTimeout(apFitAll); return `<div class="sk-ap" data-skap="${esc(k)}">${apIn(k)}</div>`; };
+  const apBtn = (act, t) => `<button type="button" class="sk-more" data-skapdo="${act}">${t}</button>`;
+  function apIn(k) {
+    const { o, orig } = APB[k], a = AP[k] || {}, on = !!(a.r && a.show), [body, foot] = apOut(k, a, on);
+    const btn = `<button type="button" class="sk-apb${on ? ' on' : ''}" data-skapdo="go" aria-label="AI 인사이트" aria-pressed="${on}"${a.loading ? ' disabled' : ''}>${a.loading ? '<span class="sk-spin"></span>읽는 중' : SPARK + '인사이트'}</button>`;
+    return (o.hd ? o.hd(btn) : `<div class="sk-aph"><b class="t">그래서</b>${btn}</div>`) + `<div class="sk-aps"${body.includes('sk-apr') ? ' tabindex="0" role="region" aria-label="설명과 인사이트"' : ''}>${orig}${body ? `<div class="sk-apa" role="status">${body}</div>` : ''}</div><div class="sk-apx" role="status">${foot}</div>`;
+  }
+  // [처음 설명 아래에 붙는 글, 맨 아래 고정 줄]
+  function apOut(k, a, on) {
+    const { part, S, o } = APB[k], pop = t => `<button type="button" class="sk-more" data-skpop="ai:${esc(k)}">${t}</button>`;
+    const who = part === 'wkind' ? '코로나 뒤' : o.cmp && /^(mon|wx|plan)$/.test(part) ? '기간 전체' : S, line = (t, b = '', c = '') => `<div class="sk-apf${c}"><span>${t}</span>${b ? `<span class="b">${b}</span>` : ''}</div>`;
+    const read = (tag, t) => `<div class="sk-apr${tag === 'AI' && a.loading ? ' wait' : ''}">${tag === 'AI' ? `<span class="sk-api">${SPARK}</span>` : ''}<p><b class="sk-apt">${tag}</b>${esc(t)}</p></div>`, wait = `<span class="sk-api on">${SPARK}</span>`, plain = a.pv && a.pv.data && a.pv.data.plain;
+    if (a.loading && a.slow && a.old) return [read('AI', a.old.r.result.summary), line('새로 쓰는 중이라 이전 답을 보여 드려요', apBtn('stop', '그만두기'))];
+    if (a.loading && a.slow && plain) return [read('숫자 해석', plain), line(wait + 'AI 답이 늦어 계산으로 만든 해석을 먼저 보여 드려요', apBtn('stop', '그만 기다리기'))];
+    if (a.loading) return [`<div class="sk-apw" aria-hidden="true">${wait}<div><i></i><i></i></div></div>`, line(a.slow ? '조금 더 걸리고 있어요. 위 설명을 먼저 보셔도 돼요' : `${who} 숫자를 읽고 있어요`, apBtn('stop', '그만두기'))];
+    if (a.few != null) return ['', line(`${who} 달이 <b>${a.few}달</b>뿐이라 날씨와의 관계를 말하기 어려워요. 기간을 넓히면 읽어 드릴게요`, apBtn('period', '기간 넓히기'), ' msg')];
+    if (a.err && plain) return [read('숫자 해석', plain), line(a.late ? 'AI 답이 도착했어요' : a.stopped ? 'AI 없이 계산으로 만든 해석이에요' : 'AI가 답하지 못해 계산으로 만든 해석이에요', pop('근거 숫자') + apBtn('go', a.late ? 'AI 답 보기' : 'AI에게 다시 묻기'))];
+    if (a.err) return ['', line('지금은 인사이트를 받기 어려워요. 위 설명은 그대로 보실 수 있어요', apBtn('go', '다시 묻기'), ' msg')];
+    if (a.doubt) return ['', line('이 답은 접어 뒀어요. 숫자를 직접 확인해 보세요', pop('근거 숫자') + apBtn('numbers', '근거 숫자만으로 다시') + apBtn('go', '다시 펼치기'))];
+    if (!on) return ['', line(a.r ? '접어 둔 인사이트가 있어요. 칩을 누르면 다시 보여요' : `칩을 누르면 ${AP_WHAT[part]}의 관계를 AI가 읽어 드려요`)];
+    const { result: res, data: d, is_mock } = a.r, un = res.unverified || [], n = d && d.months;
+    return [read('AI', res.summary),
+      a.menu ? line('어떻게 바꿔 드릴까요?', apBtn('easy', '더 쉽게') + apBtn('todo', '할 일 위주로') + apBtn('doubt', '숫자가 이상해요') + apBtn('menu', '닫기'))
+        : line((is_mock ? 'MOCK 응답 · ' : '') + (a.note ? a.note + ' · ' : '') + (un.length ? `<b>근거에 없는 숫자: ${esc(un.join(', '))}</b>` : n ? `${who} ${n}달로 읽었어요${n < 12 ? '. 적어서 참고만 하세요' : ''}` : ''),
+          pop('근거 · 할 일') + (a.prev ? apBtn('prev', '이전 답') : '') + apBtn('menu', '다시 묻기'))];
+  }
+  // 새로 나온 글을 한 글자씩 보여 줌. 안 나온 글자도 투명하게 자리를 잡아 두어 화면 높이가 흔들리지 않음
+  const SEEN = {}, TY = {}, CPS = 35, TYPE_MAX = 8;   // 칸마다 이미 다 보여 준 글 · 지금 쓰는 중 { text, from, t } · 1초에 쓰는 글자 수 · 긴 글도 이 초 안에 끝냄
+  function apType(k, b) {
+    const was = TY[k], el = b.querySelector('.sk-apr p, .sk-apf.msg > span'); if (was) { clearInterval(was.t); delete TY[k]; }
+    if (!el) return;
+    const text = el.textContent, seen = SEEN[k] = SEEN[k] || new Set(), st = AP[k] || {};
+    if (seen.has(text) || (st.loading && st.old) || matchMedia('(prefers-reduced-motion:reduce)').matches) { seen.add(text); return; }
+    const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), ns = [];
+    while (w.nextNode()) if (!w.currentNode.parentElement.closest('.sk-apt')) ns.push(w.currentNode);
+    const ps = ns.map(n => { const s = n.data, off = document.createElement('span'); off.className = 'sk-tyh'; n.after(off); return { n, s, off }; });
+    const len = ps.reduce((a, p) => a + p.s.length, 0), cps = Math.max(CPS, len / TYPE_MAX), box = el.closest('.sk-aps'), live = el.closest('[role=status]'), ans = el.closest('.sk-apr');
+    const cur = document.createElement('i'); cur.className = 'sk-cur'; cur.setAttribute('aria-hidden', 'true');
+    const me = TY[k] = { text, from: was && was.text === text ? was.from : Date.now() };   // 쓰는 도중 다시 그려도(다시 묻기 메뉴 등) 이어서 씀
+    let follow = !!box, done = false;
+    if (ans) ans.classList.add('typing');   // 쓰는 동안 AI 아이콘이 깜빡임
+    live.setAttribute('aria-busy', 'true');   // 화면 읽기 프로그램은 다 쓴 뒤 한 번만 읽음
+    const end = () => { if (done) return; done = true; clearInterval(me.t); if (TY[k] === me) delete TY[k]; seen.add(text); ps.forEach(p => { p.n.data = p.s; p.off.remove(); }); cur.remove(); live.removeAttribute('aria-busy'); if (ans) ans.classList.remove('typing'); };
+    const step = () => {
+      let n = Math.floor((Date.now() - me.from) / 1000 * cps); if (n >= len || !el.isConnected) { end(); return; }
+      for (const p of ps) { const c = Math.max(0, Math.min(n, p.s.length)); p.n.data = p.s.slice(0, c); p.off.textContent = p.s.slice(c); if (n >= 0 && n < p.s.length) p.n.after(cur); n -= p.s.length; }
+      if (follow) { const d = cur.getBoundingClientRect().bottom - box.getBoundingClientRect().bottom; if (d > 0) box.scrollTop += d + 2; }   // 쓰는 줄을 따라 내려감
+    };
+    if (box) ['wheel', 'touchstart', 'keydown', 'pointerdown'].forEach(ev => box.addEventListener(ev, () => { follow = false; }, { passive: true }));   // 직접 스크롤하면 따라 내려가지 않음
+    el.addEventListener('click', end);
+    me.t = setInterval(step, 30); step();
+  }
+  // 스크롤 칸 크기: 처음 설명 + 답 몇 줄은 늘 보이고, 자리가 남으면 글 길이까지만 늘어남 (--oh 처음 설명 높이, --fit 글 전체 높이, 단위 u)
+  function apFit(b) {
+    const s = b.querySelector('.sk-aps'), r = b.querySelector('.sk-apr'); if (!s || !r) return;
+    const u = r.querySelector('p').getBoundingClientRect().width && parseFloat(getComputedStyle(r.querySelector('p')).fontSize) / parseFloat(getComputedStyle(b).getPropertyValue('--afs') || 13.5); if (!u) return;
+    s.style.setProperty('--fit', 0); s.style.setProperty('--oh', 0);
+    const full = Math.ceil(s.scrollHeight / u) + 1, oh = Math.ceil((r.getBoundingClientRect().top - s.getBoundingClientRect().top + s.scrollTop) / u);
+    s.style.setProperty('--fit', full); s.style.setProperty('--oh', oh);
+  }
+  const apFitAll = () => document.querySelectorAll('[data-skap]').forEach(apFit);
+  // 다시 그리기. 누른 버튼이 사라지면 칩으로 초점을 옮기되, 그사이 다른 곳을 보고 있으면 건드리지 않음
+  const apDraw = k => {
+    const b = [...document.querySelectorAll('[data-skap]')].find(x => x.dataset.skap === k); if (!b) return;
+    const act = document.activeElement, mine = b.contains(act) || (AP[k] && AP[k].back && act === document.body);
+    const s0 = b.querySelector('.sk-aps'), t0 = b.querySelector('.sk-apr p'), top = s0 ? s0.scrollTop : 0, tx = t0 && t0.textContent;
+    JejuDom.set(b, apIn(k)); apFit(b);
+    const t1 = b.querySelector('.sk-apr p'); if (t1 && t1.textContent === tx) b.querySelector('.sk-aps').scrollTop = top;   // 같은 글이면(메뉴 열기 등) 읽던 자리 그대로
+    apType(k, b); if (AP[k]) AP[k].back = mine;   // 기다리는 동안은 칩이 잠겨 초점이 풀리므로 기억해 둠
+    if (mine) { const st = AP[k] || {}; b.querySelector(st.loading ? '[data-skapdo="stop"]' : st.menu ? '[data-skapdo="easy"]' : '.sk-apb').focus({ preventScroll: true }); }
+  };
+  function apAsk(k, tone) {
+    const { part, S, o } = APB[k], U = '/api/season/insight/part', old = AP[k] && AP[k].r ? AP[k] : null;
+    const prm = withPK(U, { part, season: S, compare: !!o.cmp, kind: o.kind || null, tone: tone || null }), me = { loading: true, old, back: AP[k] && AP[k].back };
+    const put = v => { v.back = me.back; AP[k] = v; apDraw(k); }, live = () => AP[k] === me;
+    const t = setTimeout(() => { if (live()) { me.slow = true; apDraw(k); } }, SLOW_MS);
+    SEEN[k] = new Set(old ? [...(SEEN[k] || [])].filter(x => x.endsWith(old.r.result.summary)) : []);   // 새로 물으면 새 글은 다시 한 글자씩
+    AP[k] = me; apDraw(k);
+    // 숫자 해석은 AI를 부르지 않아 바로 옴 → 누를 때 함께 받아 두고 3초 뒤나 실패했을 때 씀
+    const pvP = JejuAPI.get(U, Object.assign({}, prm, { tone: null, preview: true })).then(pv => { me.pv = pv; if (live() && me.slow) apDraw(k); }, () => {});
+    const fail = () => pvP.then(() => { if (live()) put(old ? { ...old, show: true, menu: false, doubt: false, note: '새로 쓰지 못해 이전 답이에요' } : { err: true, pv: me.pv }); });
+    JejuAPI.get(U, prm, { timeout: 90000 }).then(r => {
+      clearTimeout(t);
+      if (!r.result && r.data && r.data.months < r.data.min_months) { if (live()) put({ few: r.data.months }); return; }
+      if (!r.result || !r.result.parsed) { fail(); return; }   // 모양이 깨진 답은 보여 주지 않음
+      if (live()) put({ r, show: true, prev: old ? old.r : null });
+      else if (AP[k] && AP[k].stopped) { AP[k].late = true; apDraw(k); }   // 숫자 해석을 읽는 중이면 바꾸지 않고 'AI 답 보기'만 띄움 (받은 답은 기억돼 있어 바로 나옴)
+      else if (!AP[k] || (!AP[k].r && !AP[k].loading)) put({ r, show: false });   // 그만둔 뒤 온 답은 접어 두기만
+    }, () => { clearTimeout(t); fail(); });
+  }
+  const apDo = {
+    go: (k, a) => { if (a && a.r) { AP[k] = { ...a, show: a.doubt || !a.show, menu: false, doubt: false }; apDraw(k); } else if (!a || !a.loading) apAsk(k); },
+    stop: (k, a) => { AP[k] = a.old ? { ...a.old, menu: false, back: a.back } : a.slow && a.pv ? { err: true, stopped: true, pv: a.pv, back: a.back } : { back: a.back }; apDraw(k); },
+    menu: (k, a) => { a.menu = !a.menu; a.note = ''; apDraw(k); },
+    easy: k => apAsk(k, 'easy'), todo: k => apAsk(k, 'todo'), numbers: k => apAsk(k, 'numbers'),
+    doubt: (k, a) => { AP[k] = { ...a, show: false, menu: false, doubt: true }; apDraw(k); },
+    prev: (k, a) => { AP[k] = { ...a, r: a.prev, prev: a.r, note: '' }; apDraw(k); },
+    period: () => setTimeout(() => { const b = document.querySelector('#period button'); if (b && b.getAttribute('aria-expanded') !== 'true') b.click(); if (b) b.focus(); })   // 이 클릭이 끝난 뒤에 열어야 달력이 바로 닫히지 않음
+  };
+  // 근거 팝업: AI가 쓴 근거를 먼저, 나머지는 접어 둠
+  function apPop(k) {
+    const a = AP[k]; if (!a || !(a.r || a.pv)) return '';
+    const li = xs => `<ul class="sk-apl">${xs.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`, facts = (a.r || a.pv).facts || [], nums = facts.slice(1);
+    if (!a.r) return H('숫자 해석 자세히') + (a.pv.data.plain ? `<p class="sk-apq">${esc(a.pv.data.plain)}</p>` : '') + `<div class="sk-sub">쓴 숫자</div>${li(nums)}`
+      + basis([['분석 기간', esc(a.pv.period.label)], ['만든 방법', 'AI가 쓴 글이 아니라, 상관계수가 우연 수준을 넘은 날씨를 골라 정해진 문장으로 바꿨어요'], ['주의', '함께 움직인 정도일 뿐 원인이라는 뜻은 아니에요']]);
+    const r = a.r.result, used = nums.filter((_, i) => (r.basis || []).includes(i + 1)), rest = nums.filter((_, i) => !(r.basis || []).includes(i + 1));
+    return H(SPARK + '인사이트 자세히') + `<p class="sk-apq">${esc(r.summary)}</p>` + (r.truncated ? note('AI 답이 중간에 끊겨 끝난 문장까지만 보여 줘요') : '')
+      + ((r.unverified || []).length ? note(`확인 필요 · 근거 숫자에서 찾지 못했어요: ${esc(r.unverified.join(', '))}`) : '')
+      + (r.actions.length ? `<div class="sk-sub">기관이 할 일 (AI 제안)</div>${li(r.actions)}` : '')
+      + (used.length ? `<div class="sk-sub">AI가 쓴 근거</div>${li(used)}` : '')
+      + (rest.length ? `<details class="sk-apd"><summary>${used.length ? '나머지 근거' : 'AI에게 보낸 근거'} ${rest.length}개</summary>${li(rest)}</details>` : '')
+      + basis([['분석 기간', esc(a.r.period.label)], ['주의', `함께 움직인 정도일 뿐 원인이라는 뜻은 아니에요${/^(mon|wx|plan)$/.test(APB[k].part) ? '' : '. 검색 수는 관심도이지 방문객 수가 아니에요'}`]]);
+  }
+  KPOPS.ai = apPop;
+  document.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('[data-skapdo]'); if (!b) return;
+    const k = b.closest('[data-skap]').dataset.skap; apDo[b.dataset.skapdo](k, AP[k]);
+  });
+  const soList = (...ys) => (xs => `<div class="sk-so">${xs.length > 1 ? `<ul>${xs.map(x => `<li>${x}</li>`).join('')}</ul>` : `<div>${xs[0] || ''}</div>`}</div>`)(ys.filter(Boolean));   // so() 에서 제목만 뺀 것
+  const soAi = (part, S, o, ...ys) => aiPart(part, S, o, soList(...ys));
+
   const aiDrop = (tab, examples) => ({ dropdown: ko => aiHtml(tab, ko, examples), ask: (q, ko) => aiAsk(tab, ko, q) });
   document.addEventListener('click', e => {
     const go = e.target.closest('[data-skgo]'); if (go) { document.querySelector(`.seg [data-season=${go.dataset.skgo}]`).click(); return; }   // '봄 보기' → 상단 계절 버튼
+    const m = e.target.closest('[data-skai-mode]');   // AI 창의 주제 탭 (핵심 줄의 버튼도 같은 일)
+    if (m) { aiNow.mode = m.dataset.skaiMode; aiNow.q = null; const inp = window.JejuSearch && JejuSearch.input && JejuSearch.input(); if (inp) inp.value = ''; aiRefresh(); return; }
     const b = e.target.closest('[data-skai-q],[data-skai-go]');
     if (b) {
       const box = b.closest('.sk-aip'), inp = window.JejuSearch && JejuSearch.input ? JejuSearch.input() : null;
@@ -942,6 +1126,38 @@ window.SK = (function () {
   }
   const aiCss = document.createElement('style');
   aiCss.textContent = `
+  .sk-ap{border-top:1px solid rgba(255,255,255,.18);padding-top:calc(8*var(--u))}
+  .sk-ap .sk-so{border-top:0;padding-top:0}
+  .sk-aph{display:flex;align-items:center;justify-content:space-between;gap:calc(10*var(--u));margin-bottom:calc(3*var(--u))}
+  .sk-aph .t{color:var(--accent);font-size:calc(12.5*var(--u))}
+  .sk-apb{display:inline-flex;align-items:center;gap:calc(5*var(--u));height:calc(26*var(--u));padding:0 calc(12*var(--u)) 0 calc(9*var(--u));border:1px solid rgba(255,255,255,.45);border-radius:calc(13*var(--u));background:rgba(255,255,255,.14);color:#fff;font:inherit;font-size:calc(12*var(--u));font-weight:600;white-space:nowrap;cursor:pointer;transition:background .2s}
+  .sk-apb:hover{background:rgba(255,255,255,.28)}.sk-apb:focus-visible{outline:2px solid #fff;outline-offset:2px}.sk-apb:disabled{cursor:wait;opacity:.8}
+  .sk-apb.on{background:#fff;color:#16324a;border-color:#fff}.sk-apb.on .sk-spark{fill:#16324a}
+  .sk-spark{width:calc(14*var(--u));height:calc(14*var(--u));flex:none;fill:var(--accent);stroke:none;vertical-align:calc(-2*var(--u))}
+  h3 .sk-spark,h4 .sk-spark{margin-right:calc(5*var(--u))}
+  .sk-ap{display:flex;flex-direction:column;flex:none;min-height:0;--ans:62;--afs:13.5}.sk-ap:has(.sk-apr){flex:1 1 auto}.sk-aps,.sk-apx{flex:none}
+  .sk-aps:has(.sk-apr){flex:1 1 calc(min(var(--fit,999),var(--oh,40) + var(--ans))*var(--u));max-height:calc(var(--fit,999)*var(--u));min-height:calc(50*var(--u));overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.55) transparent;padding-right:calc(8*var(--u))}
+  .sk-aps:focus-visible{outline:2px solid #fff;outline-offset:2px}
+  .sk-apr,.sk-apw{display:flex;gap:calc(8*var(--u));align-items:flex-start}.sk-apw>div{flex:1}
+  .sk-aps .sk-apr p{flex:1;margin:0;font-size:calc(var(--afs)*var(--u));line-height:1.55;color:#fff}
+  .sk-api{flex:none;position:sticky;top:calc(2*var(--u));display:inline-flex;margin-top:calc(2*var(--u))}.sk-api .sk-spark{width:calc(17*var(--u));height:calc(17*var(--u))}
+  .sk-apf .sk-api{position:static;margin:0 calc(5*var(--u)) 0 0;vertical-align:calc(-3*var(--u))}.sk-apf .sk-api .sk-spark{width:calc(14*var(--u));height:calc(14*var(--u))}
+  .sk-api.on .sk-spark,.sk-apr.wait .sk-spark,.sk-apr.typing .sk-spark{animation:skapi .55s ease-in-out infinite alternate}
+  @keyframes skapi{from{opacity:.2;transform:scale(.78)}to{opacity:1;transform:scale(1.1)}}
+  @media (max-width:860px){.sk-aps:has(.sk-apr){flex:none;max-height:calc(min(var(--fit,999),340)*var(--u))}}
+  .sk-apa{margin-top:calc(8*var(--u))}
+  .sk-apf{display:flex;flex-wrap:wrap;align-items:baseline;gap:calc(2*var(--u)) calc(14*var(--u));margin-top:calc(4*var(--u));font-size:calc(11.5*var(--u));line-height:1.5;color:rgba(255,255,255,.8)}
+  .sk-apf b{color:var(--accent)}.sk-apf .b{display:inline-flex;flex-wrap:wrap;gap:0 calc(14*var(--u))}
+  .sk-apf.msg{font-size:calc(13*var(--u));color:#fff}
+  .sk-tyh{opacity:0}.sk-cur{display:inline-block;width:calc(2*var(--u));height:1.1em;margin-right:calc(-2*var(--u));vertical-align:-.18em;background:var(--accent)}
+  .sk-apt{margin-right:calc(7*var(--u));color:var(--accent)}.sk-apt .sk-spark{margin-right:calc(3*var(--u))}
+  .sk-apw i{display:block;height:calc(11*var(--u));margin:calc(3*var(--u)) 0 calc(5*var(--u));border-radius:calc(6*var(--u));background:rgba(255,255,255,.22);animation:skapw 1.2s ease-in-out infinite alternate}.sk-apw i+i{width:62%}
+  @keyframes skapw{to{background:rgba(255,255,255,.4)}}
+  @media (prefers-reduced-motion:reduce){.sk-apw i,.sk-api .sk-spark{animation:none!important}}
+  .sk-sub{margin-top:calc(8*var(--u));font-size:calc(13*var(--u));font-weight:700;color:var(--accent)}
+  .sk-apq{margin:0;font-size:calc(14.5*var(--u));line-height:1.6}
+  .sk-apl{margin:0;padding-left:calc(17*var(--u));font-size:calc(12.5*var(--u));line-height:1.6;color:rgba(255,255,255,.92)}.sk-apl li{margin:calc(3*var(--u)) 0}
+  .sk-apd summary{cursor:pointer;font-size:calc(12.5*var(--u));font-weight:600}
   .ask-box.ask-wide:has(.sk-aip){max-height:calc(600*var(--u))}
   .sk-aip .top{display:flex;align-items:center;gap:calc(10*var(--u));flex-wrap:wrap}
   .sk-aip .top h3{margin:0;font-size:calc(15*var(--u));font-weight:600;display:inline-flex;align-items:center;gap:calc(7*var(--u))}
@@ -952,6 +1168,26 @@ window.SK = (function () {
   .sk-aip .chips{display:flex;flex-wrap:wrap;gap:calc(6*var(--u));margin:calc(8*var(--u)) 0}
   .sk-aip .chips button{height:calc(28*var(--u));padding:0 calc(12*var(--u));border:0;border-radius:calc(14*var(--u));font:inherit;font-size:calc(12.5*var(--u));font-weight:500;color:#fff;cursor:pointer;background:rgba(255,255,255,.12);transition:background .25s}
   .sk-aip .chips button:hover{background:rgba(255,255,255,.22)}
+  .sk-aip .chips button.on{background:rgba(255,255,255,.92);color:#0a2233;font-weight:600}
+  .sk-aip .chips .lab{align-self:center;font-size:calc(11.5*var(--u));color:rgba(255,255,255,.65)}
+  .sk-aip .dbox{margin-bottom:calc(12*var(--u));padding:calc(12*var(--u)) calc(14*var(--u));border-radius:calc(12*var(--u));background:rgba(255,255,255,.07)}
+  .sk-aip .dbox h4{margin:0 0 calc(8*var(--u));font-size:calc(12.5*var(--u));font-weight:600;color:var(--accent)}
+  .sk-aip .dbox h4 small{font-weight:400;font-size:calc(11*var(--u));color:rgba(255,255,255,.65)}
+  .sk-aip .dbox p{margin:0;font-size:calc(13*var(--u));line-height:1.55}
+  .sk-aip .hl{list-style:none;margin:0;padding:0;display:grid;gap:calc(8*var(--u))}
+  .sk-aip .hl li{display:grid;grid-template-columns:calc(96*var(--u)) 1fr;gap:calc(10*var(--u));align-items:start;font-size:calc(13*var(--u));line-height:1.55}
+  .sk-aip .hl button{padding:calc(3*var(--u)) 0;border:1px solid rgba(255,255,255,.3);border-radius:calc(10*var(--u));background:none;color:#fff;font:inherit;font-size:calc(11*var(--u));cursor:pointer}
+  .sk-aip .hl button:hover{background:rgba(255,255,255,.14)}
+  .sk-aip .bks{display:grid;grid-template-columns:repeat(auto-fit,minmax(calc(300*var(--u)),1fr));gap:calc(14*var(--u)) calc(32*var(--u));margin-top:calc(12*var(--u))}
+  .sk-aip .bt{margin-bottom:calc(5*var(--u));font-size:calc(12.5*var(--u));font-weight:600}
+  .sk-aip .br{display:grid;grid-template-columns:calc(112*var(--u)) 1fr calc(84*var(--u));align-items:center;gap:calc(8*var(--u));padding:calc(2.5*var(--u)) 0;font-size:calc(12*var(--u))}
+  .sk-aip .br span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:rgba(255,255,255,.85)}
+  .sk-aip .br i{position:relative;height:calc(8*var(--u));border-radius:calc(4*var(--u));background:rgba(255,255,255,.12)}
+  .sk-aip .br b{position:absolute;top:0;bottom:0;border-radius:calc(4*var(--u));background:var(--accent)}
+  .sk-aip .br b.dim{background:rgba(255,255,255,.5)}
+  .sk-aip .br.sg i::after{content:'';position:absolute;left:50%;top:calc(-2*var(--u));bottom:calc(-2*var(--u));width:1px;background:rgba(255,255,255,.5)}
+  .sk-aip .br em{font-style:normal;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .sk-aip .dbox p.nt{margin-top:calc(5*var(--u));font-size:calc(11*var(--u));color:rgba(255,255,255,.65)}
   .sk-aip .msg{font-size:calc(12.5*var(--u));color:rgba(255,255,255,.8)}
   .sk-aip .res{display:grid;grid-template-columns:1.2fr 1.4fr 1fr;gap:calc(22*var(--u))}
   .sk-aip .res h4{margin:0 0 calc(4*var(--u));font-size:calc(12*var(--u));font-weight:600;color:var(--accent)}
@@ -983,8 +1219,8 @@ window.SK = (function () {
     SS, YEARS, seasonYears, viewSeg, cmpOn, ptxt, span, spanYear, HEX, VC, KC, UP, DOWN,
     fmt, pct, sgn, pp, esc, seasonOf, use, st, vtl, qget, Q, qkey, withPK,
     tabCell, info, fitW, lines, stack, groups, gbars, dbars, mlines, svg, tx, gl, hrank, rchip, donut, ring, bump, kp, cell, covidOn, big, band, itable,
-    pops, popShut, kpop, ptable, eq, basis,
-    H, T, K, so, auto, ai, note, none, fail, safe, rail, layout, page, aiDrop,
+    aiPart, soAi, pops, popShut, kpop, ptable, eq, basis,
+    H, T, K, so, note, none, fail, safe, layout, page, aiDrop,
     corr, wxCorr, rWord, rTxt, wxRead, wxCombo, wxScatter, wxSeg, WXK, WXC,
     redraw: () => Promise.resolve()
   };

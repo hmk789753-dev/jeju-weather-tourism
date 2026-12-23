@@ -2,6 +2,7 @@
 
 DB가 꺼져 있어도 응답에 DB 주소·포트가 나가지 않고, 503 과 짧은 문구만 나가는지 봅니다.
 """
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.exc import OperationalError, ProgrammingError
 
@@ -36,3 +37,22 @@ def test_orm_query_error_hides_sql(monkeypatch):
     assert r.status_code == 500
     assert r.json() == {"detail": DB_ERROR}
     assert "secret_column" not in r.text
+
+
+class DeadSession:
+    """어떤 조회든 연결 실패를 내는 가짜 세션."""
+
+    def __getattr__(self, name):
+        raise OperationalError("SELECT 1", {}, Exception(SECRET))
+
+
+@pytest.mark.parametrize("path", ["", "/consumer", "/country", "/age", "/per-visitor", "/trend", "/decompose"])
+def test_spending_season_connection_error(path):
+    """소비 계절 API(season.py) 7개도 라우터 try / except 없이 503 과 짧은 문구만."""
+    app.dependency_overrides[get_db] = DeadSession
+    try:
+        r = TestClient(app).get(f"/api/spending/season{path}")
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+    assert r.status_code == 503
+    assert r.json() == {"detail": DB_UNAVAILABLE}

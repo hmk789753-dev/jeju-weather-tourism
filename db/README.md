@@ -22,7 +22,7 @@
 
 - **Alembic**: Python에서 가장 많이 쓰는 마이그레이션 도구. 내부적으로 SQLAlchemy를 씁니다.
 - **ORM 모델은 백엔드 `backend/app/models/`에 라우터를 옮기는 대로 하나씩 생깁니다** (2026-12-21~, [09_백엔드_층구조_ORM](../docs/09_백엔드_층구조_ORM.md)).
-  - 아직 61개 테이블을 다 갖추지 않아서 `alembic revision --autogenerate`(모델과 DB를 비교해서 파일 자동 생성)는 쓰지 않습니다. 모델에 없는 테이블을 "지울 테이블"로 보기 때문입니다.
+  - 아직 테이블 71개를 다 갖추지 않아서 `alembic revision --autogenerate`(모델과 DB를 비교해서 파일 자동 생성)는 쓰지 않습니다. 모델에 없는 테이블을 "지울 테이블"로 보기 때문입니다.
   - 마이그레이션은 `op.add_column` 같은 명령이나 SQL(`op.execute`)로 직접 씁니다.
 
 ## 지금 들어 있는 것
@@ -34,6 +34,7 @@
 | `0003_region_gender_age` | 읍면동 성·연령 구성비 표 2개 추가 (2026-12-22 김경철): `datalab_region_gender_age_spending_share` · `_visitor_share` (데이터랩, 2020-01~2026-10, 기본키 + `dim_month`·`dim_region` 외래키). 데이터는 upgrade 후 `spending/load_cleaned_region_gender_age.py`로 적재 |
 | `0004_existing_tables` | **기록 맞추기** (2026-12-22 최글라라): 0001 뒤에 적재 스크립트가 만든 표 6개(`datalab_center_spot_monthly`, `datalab_foreign_*` 5개)를 팀 DB 구조 그대로 기록 (`IF NOT EXISTS` → 팀 DB 는 그대로), 2026-12-21에 지운 `datalab_paid_attraction_monthly`를 기록에서도 지움. `check_baseline.py` 차이 0 · downgrade 막음 |
 | `0005_industry_demand` | 데이터랩 표 3개 추가 (2026-12-22 김경철): `datalab_industry_gender_age_spending_share`(업종별 성·연령 소비 구성비) · `datalab_demand_index_monthly`(관광수요 지수) · `datalab_demand_indicator_monthly`(세부지표 43개) (2020-01~2026-10, 기본키 + `dim_month` 외래키). 데이터는 upgrade 후 `spending/load_cleaned_industry_gender_age.py` · `load_cleaned_demand_index.py`로 적재 |
+| `0006_weather_coldwave` | 한파 날짜별 표 `weather_coldwave_daily` 추가 (2026-12-22 최글라라): 체감온도 · 한파특보 · 영향예보 (기상청, 제주 지점, 2020-12~2026-02 겨울 달, 기본키 + `weather_station`·`dim_month` 외래키). 데이터는 upgrade 후 `weather/etl_coldwave.py`로 적재 (541행) |
 
 - 기준점은 팀 DB 구조를 읽어서 만들었습니다.
 - [`check_baseline.py`](check_baseline.py)로 확인한 결과, 이 파일로 만든 구조가 팀 DB와 **차이 0**입니다.
@@ -67,7 +68,7 @@ cd ..\db
 
 > ⚠️ **팀 DB(choi PC)에는 `alembic upgrade head`를 바로 실행하지 마세요.** 테이블이 이미 있어서 "already exists" 오류가 납니다.
 > 처음 한 번은 `alembic stamp 0001_baseline`으로 표시만 합니다.
-> **팀 DB는 2026-12-21에 stamp 완료 → 2026-12-22 `0003_region_gender_age`까지 적용됨** (0004·0005는 병합 후 적용 예정). 이제 새 마이그레이션은 `alembic upgrade head`로 적용합니다.
+> **팀 DB는 2026-12-21에 stamp 완료 → 지금은 `0006_weather_coldwave`까지 적용됨** (2026-12-23 확인, 테이블 71개 · 외래키 75개). 이제 새 마이그레이션은 `alembic upgrade head`로 적용합니다.
 
 ## 구조를 바꿀 때 (예: 열 하나 추가)
 
@@ -101,5 +102,6 @@ db/
       ├─ 0002_drop_rentcar.py # 렌터카 표 삭제 → 60개
       ├─ 0003_region_gender_age.py # 읍면동 성·연령 구성비 표 2개 추가 → 62개
       ├─ 0004_existing_tables.py   # 이미 있던 표 6개 기록 · 지운 표 1개 기록에서 지움 → 67개
-      └─ 0005_industry_demand.py   # 업종별 성·연령 구성비 · 관광수요 지수 표 3개 추가 → 70개
+      ├─ 0005_industry_demand.py   # 업종별 성·연령 구성비 · 관광수요 지수 표 3개 추가 → 70개
+      └─ 0006_weather_coldwave.py  # 한파 날짜별 표 1개 추가 → 71개
 ```

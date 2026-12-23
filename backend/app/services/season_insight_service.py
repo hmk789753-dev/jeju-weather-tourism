@@ -10,7 +10,7 @@ from collections.abc import Callable
 from typing import Any
 
 from app.services import insight_service, season_place_service as place_svc, season_weather_service as weather_svc
-from app.services import season_when_service as when_svc, season_where_service as where_svc
+from app.services import season_view_service as view_svc, season_when_service as when_svc, season_where_service as where_svc
 from app.services.season_calc import SEASONS, season_of
 from app.services.season_period import NoData, Period, compare_years, pct, recent_years
 from app.services.season_where_service import AGES, KINDS, Search
@@ -48,6 +48,24 @@ EV_WHERE = {"top": ("검색 Top", "검색 순위"), "lift": ("에만 뜨는 곳"
             "age": ("연령대마다", "연령대별"), "region": ("돈도 쓸까", "지역 관심 변화"), "center": ("동선 중심 Top", "동선 중심"),
             "card": ("돈도 쓸까", "돈 쓴 지역"), "gap": ("돈도 쓸까", "관심 vs 소비"), "wkind": ("날씨에 따라 찾는 유형", "날씨별 유형")}
 
+# AI 창의 주제 탭 (2026-12-23): 탭을 고르고 'AI 해설 받기'를 누르면 그 주제의 근거만 보냄. 탭 = season_view_service.TOPICS
+TOPIC_OF = {"when": {"kpi": "change", "share": "offpeak", "peak": "offpeak", "four": "offpeak", "month": "offpeak", "weather": "weather", "wxcorr": "weather", "info": "weather"},
+            "where": {"region": "region", "lift": "spot", "top": "spot", "kind": "spot", "age": "spot", "center": "flow", "card": "flow", "gap": "flow", "wkind": "wkind"}}
+TOPIC_TASK = {
+    "change": "{s} 입도객과 외국인 비중이 기간 처음부터 끝까지 어떻게 달라졌는지 짚어 줘. 누구(내국인·외국인)를 겨냥해 무엇을 할지 2개 제안해.",
+    "offpeak": "{s}이 1년 중 얼마나 한산하거나 붐비는지, 그 안에서 가장 한산한 달이 언제인지 짚어 줘. 언제 무엇을 홍보할지 2개 제안해.",
+    "weather": SEASON_ROLE_TASK["when"],
+    "region": "{s}에 관심이 늘고 준 지역과 상위 지역 쏠림이 어떻게 달라졌는지 짚어 줘. 관광객 분산을 위해 어느 지역에 무엇을 할지 2개 제안해.",
+    "spot": "{s}에만 뜨는 곳, 검색 상위, 유형, 연령대별 1위를 보고 홍보 소재로 쓸 만한 것을 짚어 줘. 누구에게 무엇을 알릴지 2개 제안해.",
+    "flow": "{s}에 실제 동선의 중심과 돈을 쓴 지역, 관심과 소비가 다른 지역을 짚어 줘. 어느 지역의 소비를 늘리려면 무엇을 할지 2개 제안해.",
+    "wkind": "날씨에 따라 찾는 관광지 유형이 달라지는지, 계절(휴가철) 영향일 수 있는지 짚어 줘. 상관을 원인처럼 쓰지 말고, 무엇을 준비할지 2개 제안해.",
+}
+
+
+def pick_topic(tab: str, topic: str | None, pairs: Facts) -> Facts:
+    """고른 주제의 근거만. 주제를 안 고르면 모두"""
+    return [(t, k) for t, k in pairs if TOPIC_OF[tab][k] == topic] if topic else pairs
+
 
 def season_name(season: str) -> str | None:
     """'winter' · '겨울' → '겨울'. 모르는 이름이면 None"""
@@ -67,7 +85,7 @@ def when_facts(s: str, p: Period, rows: list[dict], wx: dict[str, dict], factors
     conds = [c for c in weather_svc.weather_impact(rows, wx, s, "전체", p)["conditions"] if c["months"] >= 3]
     f = _change_facts(s, rec, agg, covid) + _offpeak_facts(s, rec, agg, rows, p) + _when_weather_facts(s, wx, conds, factors)
     compare = {"base": a["season_year"], "now": b["season_year"], "label": "코로나 기간 포함(" + ", ".join(covid) + ")" if covid else ""} if a is not b else None
-    return f, {"first": a, "last": b, "weather_months": conds, "compare": compare}
+    return f, {"first": a, "last": b, "weather_months": conds, "compare": compare, "view": view_svc.when_view(s, rec, agg, rows, conds, factors)}
 
 
 def _season_avg(agg: dict, s: str) -> tuple[float, float] | None:
@@ -83,11 +101,13 @@ def _season_rank(agg: dict) -> list[tuple[float, str]]:
 def _change_facts(s: str, rec: list[dict], agg: dict, covid: list[str]) -> Facts:
     """기간 평균 · 기간 처음 → 끝"""
     avg, fp = _season_avg(agg, s)
-    rk = [x for _, x in _season_rank(agg)].index(s) + 1
+    order = [x for _, x in _season_rank(agg)]
+    # 기간에 계절이 하나뿐이면 순위를 말하지 않음 ('4계절 중 1위'라는 틀린 근거가 AI에 가지 않게)
+    rk = f" · {'기간 안 4계절' if len(order) == 4 else f'기간 안 계절 {len(order)}개'} 중 {order.index(s) + 1}위" if len(order) > 1 else ""
     a, b = rec[0], rec[-1]
     month_avg = lambda r: round(agg[(r["season_year"], s)]["v"] / agg[(r["season_year"], s)]["n"])  # noqa: E731
     lab = lambda r: f"{r['season_year']}{' (기간 안 일부 달만)' if r['is_partial'] else ''}"  # noqa: E731
-    f = [(f"기간 변화 · {s} 월평균 입도객(기간 평균, {sum(o['n'] for (_, x), o in agg.items() if x == s)}달): {round(avg):,}명 · 외국인 비중 {fp:.1f}% · 기간 안 4계절 중 {rk}위", "kpi")]
+    f = [(f"기간 변화 · {s} 월평균 입도객(기간 평균, {sum(o['n'] for (_, x), o in agg.items() if x == s)}달): {round(avg):,}명 · 외국인 비중 {fp:.1f}%{rk}", "kpi")]
     if a is b:
         return f + [(f"기간 변화 · 기간 처음 → 끝: 기간 안에 {s}이 {lab(b)} 한 번뿐이라 비교 없음", "kpi")]
     return f + [(f"기간 변화 · 기간 처음 → 끝 {s}(월평균): {lab(a)} {month_avg(a):,}명 → {lab(b)} {month_avg(b):,}명 ({pct(month_avg(b), month_avg(a)):+.1f}%), "
@@ -156,8 +176,12 @@ def when_all_facts(p: Period, rows: list[dict]) -> tuple[Facts, dict]:
 def where_facts(s: str, sr: Search, search: list[dict], center: list[dict], cards: list[dict], wx: dict[str, dict]) -> tuple[Facts, dict]:
     """한 계절 근거 — 지역 관심 · 홍보 소재 · 실제 동선·소비 · 날씨별 유형. search·center·cards = 기간 안 검색 · 동선 중심 · 카드 매출 행"""
     W = where_svc.where_data(sr, [s])
-    data: dict[str, Any] = {"top": W["top"][s][:5], "lift": W["lift"][s][:3]}
-    f = _region_facts(s, sr) + _spot_facts(s, W)
+    data: dict[str, Any] = {"top": W["top"][s][:5], "lift": where_svc.hot_spots(W, s)[:3]}
+    try:
+        rc = where_svc.region_change(sr, s, 3)
+    except NoData:
+        rc = None   # 기간 안에 비교할 해가 없음
+    f = (_region_facts(s, rc) if rc else []) + _spot_facts(s, W)
     cs = place_svc.center_spots(center, s, 5, sr.p)["seasons"][s]
     if cs["top"]:
         f.append((f"실제 동선 · {s} 중심 관광지(내비게이션 동선의 중심, 방문객 수 아님) Top 5: " + ", ".join(f"{x['name']}({x['kind']})" for x in cs["top"])
@@ -168,34 +192,39 @@ def where_facts(s: str, sr: Search, search: list[dict], center: list[dict], card
     if cr["top"]:
         f += _card_facts(s, cr["regions"])
         data["card"] = [x for x in cr["regions"] if not x["is_airport"]][:3]
+    wk = None
     try:
         wk = weather_svc.weather_kind([r for r in search if r["age"] == "전체"], wx, "avg_temp_c", "전체", sr.p)
         f.append((f"날씨 대응 · 날씨별 유형(12개월 평균): {wk['summary']}", "wkind"))
     except NoData:
         pass
+    data["view"] = view_svc.where_view(s, W, rc, cs, cr, wk)
     return f, data
 
 
-def _region_facts(s: str, sr: Search) -> Facts:
-    try:
-        rc = where_svc.region_change(sr, s, 3)
-    except NoData:
-        return []
+def _region_facts(s: str, rc: dict) -> Facts:
     names = lambda xs: ", ".join(f"{x['region_name']} {x['change_pp']:+.1f}%p" for x in xs) or "없음"  # noqa: E731
     a, b = rc["span"][s]
-    return [(f"지역 관심 · 읍면동 검색 비중 변화({a}→{b} {s}): 늘어난 곳 {names(rc['rising'])} / 줄어든 곳 {names(rc['falling'])}", "region"),
-            (f"지역 관심 · 상위 3개 읍면동 검색 쏠림: {rc['top3_share_pct']['base']}% → {rc['top3_share_pct']['recent']}%", "region")]
+    care = _care(s, [a, b])
+    return [(f"지역 관심 · 읍면동 검색 비중 변화({a}→{b} {s}): 늘어난 곳 {names(rc['rising'])} / 줄어든 곳 {names(rc['falling'])}{care}", "region"),
+            (f"지역 관심 · 상위 3개 읍면동 검색 쏠림: {rc['top3_share_pct']['base']}% → {rc['top3_share_pct']['recent']}%{care}", "region")]
+
+
+def _care(s: str, years: list[int]) -> str:
+    """검색 자료가 빈 2023 봄·여름과 견준 근거에 붙이는 말. 근거 카드와 AI 프롬프트에 함께 나감"""
+    return " (2023년 4~8월 검색 자료에 협재·곽지·이호테우 등 11곳이 빠져 있어 참고만 할 것)" if where_svc.gap_compare(s, years) else ""
 
 
 def _spot_facts(s: str, W: dict) -> Facts:
     """홍보 소재: 뜨는 곳 · 검색 Top · 유형 변화 · 연령대별 1위"""
-    f = [(f"홍보 소재 · {s}에만 뜨는 곳(1년 평균 대비 검색 비중 배수, 홍보 소재 후보): " + ", ".join(f"{x['name']} ×{x['lift']}" for x in W["lift"][s][:3]), "lift"),
-         (f"홍보 소재 · {s} 검색 Top 5: " + ", ".join(f"{x['name']}({x['region']}·{x['kind']})" for x in W["top"][s][:5]), "top")]
+    hot = where_svc.hot_spots(W, s)[:3]
+    f = [(f"홍보 소재 · {s}에만 뜨는 곳(1년 평균 대비 검색 비중 배수, 홍보 소재 후보): " + ", ".join(f"{x['name']} ×{x['lift']}" for x in hot), "lift")] if hot else []
+    f += [(f"홍보 소재 · {s} 검색 Top 5: " + ", ".join(f"{x['name']}({x['region']}·{x['kind']})" for x in W["top"][s][:5]), "top")]
     ys = W["span"][s]
     ks = {x["sy"]: x for x in W["kind_share"] if x["sy"] in ys}
     if len(ks) > 1:
         k0, k1 = ks[ys[0]], ks[ys[-1]]
-        f.append((f"홍보 소재 · {s} 관광지 유형 검색 비중 {ys[0]} → {ys[-1]}: " + ", ".join(f"{k} {k0[k]:.1f}→{k1[k]:.1f}%" for k in KINDS[:4]), "kind"))
+        f.append((f"홍보 소재 · {s} 관광지 유형 검색 비중 {ys[0]} → {ys[-1]}: " + ", ".join(f"{k} {k0[k]:.1f}→{k1[k]:.1f}%" for k in KINDS[:4]) + _care(s, ys), "kind"))
     age = W["by_age"][s]
     if any(age[a] for a in AGES):
         f.append((f"홍보 대상 참고 · {s} 연령대별 검색 1위: " + ", ".join(f"{a} {age[a][0]}" for a in AGES if age[a]), "age"))
@@ -221,22 +250,29 @@ def where_all_facts(sr: Search) -> tuple[Facts, dict]:
     f: Facts = []
     for s in SEASONS:
         f.append((f"{s} 검색 Top 5: " + ", ".join(f"{x['name']}({x['kind']})" for x in W["top"][s][:5]), "top"))
-        f.append((f"{s}에만 뜨는 곳(1년 평균 대비 검색 비중 배수): " + ", ".join(f"{x['name']} ×{x['lift']}" for x in W["lift"][s][:3]), "lift"))
-    return f, {s: {"top": W["top"][s][:5], "lift": W["lift"][s][:3]} for s in SEASONS}
+        if hot := where_svc.hot_spots(W, s)[:3]:
+            f.append((f"{s}에만 뜨는 곳(1년 평균 대비 검색 비중 배수): " + ", ".join(f"{x['name']} ×{x['lift']}" for x in hot), "lift"))
+    return f, {s: {"top": W["top"][s][:5], "lift": where_svc.hot_spots(W, s)[:3]} for s in SEASONS}
 
 
 # ── 답 만들기 ──
-def insight(tab: str, season: str, question: str | None, p: Period, pairs: Facts, data: dict, preview: bool, before_ai: Callable[[], None]) -> dict:
-    """근거 → 프롬프트 → AI 답. before_ai = AI를 부르기 직전에 할 일 (라우터가 DB 세션 닫기를 넘김)"""
-    q = (question or "").strip()
-    head = (f"분석 기간: {p[0]} ~ {p[1]}, 월별 자료만, 계절은 3개월 단위(겨울 = 12월이 속한 해, 2024 겨울 = 2024.12~2025.02), "
+def period_line(p: Period) -> str:
+    """근거 맨 앞에 붙이는 기간 안내 ('그래서' 해석 season_part_service.py 도 같이 씀)"""
+    return (f"분석 기간: {p[0]} ~ {p[1]}, 월별 자료만, 계절은 3개월 단위(겨울 = 12월이 속한 해, 2024 겨울 = 2024.12~2025.02), "
             f"기간 밖 달은 계산·비교에 넣지 않음, 코로나 = 2020-01~2023-12")
-    facts = [head] + [t for t, _ in pairs]
+
+
+def insight(tab: str, season: str, question: str | None, p: Period, pairs: Facts, data: dict, preview: bool, before_ai: Callable[[], None],
+            topic: str | None = None) -> dict:
+    """근거 → 프롬프트 → AI 답. before_ai = AI를 부르기 직전에 할 일 (라우터가 DB 세션 닫기를 넘김). topic = 주제 탭 (질문이 있으면 라우터가 비움)"""
+    q = (question or "").strip()
+    gap = tab == "where" and topic != "wkind" and where_svc.has_gap(p)   # wkind 는 코로나 뒤(2024~) 달만 씀
+    facts = [period_line(p) + (f". {where_svc.GAP_NOTE}" if gap else "")] + [t for t, _ in pairs]
     task = (f"담당자 질문: \"{q}\" — 아래 숫자로만 이 질문에 답하고, 관광 기관이 할 일 2개를 제안해." if q
-            else SEASON_ROLE_TASK[tab].format(s=season if season != "전체" else "4계절"))
+            else (TOPIC_TASK[topic] if topic else SEASON_ROLE_TASK[tab]).format(s=season if season != "전체" else "4계절"))
     prompt = insight_service.numbered_prompt(SEASON_ROLE, task, facts, SEASON_CAUTION + (WHERE_CAUTION if tab == "where" else ""), SEASON_OUTPUT_RULE)
     before_ai()
-    params = {"tab": tab, "season": season, "question": q or None, "start": p[0], "end": p[1]}
+    params = {"tab": tab, "season": season, "question": q or None, "topic": topic, "start": p[0], "end": p[1]}
     out = insight_service.answer_with_evidence(f"season-{tab}", params, data, prompt, facts, preview)
     charts = EV_WHEN if tab == "when" else EV_WHERE
     out["evidence"] = [{"n": n, "text": t, "chart": charts[k][0], "label": charts[k][1], "opt": None, "bars": None} for n, (t, k) in enumerate(pairs, 1)]
