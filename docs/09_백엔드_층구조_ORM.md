@@ -90,7 +90,7 @@ return list(db.scalars(stmt))
 ## 6. 주의
 
 - **DB 구조는 ORM으로 바꾸지 않습니다.** `Base.metadata.create_all()`은 쓰지 않습니다. 테이블 추가·변경은 지금처럼 [`db/`](../db/README.md) Alembic 마이그레이션으로 합니다.
-- Alembic의 `target_metadata`는 아직 `None`입니다. 모델이 67개 테이블(main 기준, 0001~0004)을 다 갖추기 전에 연결하면 `--autogenerate`가 "모델에 없는 테이블 = 지울 테이블"로 봅니다.
+- Alembic의 `target_metadata`는 아직 `None`입니다. 모델이 71개 테이블(main 기준, 0001~0006)을 다 갖추기 전에 연결하면 `--autogenerate`가 "모델에 없는 테이블 = 지울 테이블"로 봅니다.
 - 기존 `app/db.py`(psycopg)는 모든 라우터를 옮길 때까지 그대로 둡니다. 두 방식이 한동안 같이 돕니다.
 - 접속 정보는 둘 다 레포 루트 `.env`의 `PG*` 값입니다. 코드에 비밀번호를 쓰지 않습니다.
 - **DB 오류는 라우터에서 잡지 않습니다** (2026-12-22 강사 피드백). [`app/logging_setup.py`](../backend/app/logging_setup.py)가 한 곳에서 ORM 연결 실패 → 503, 그 밖의 DB 오류 → 500으로 바꾸고, 응답에는 짧은 문구만 넣습니다 (DB 주소·포트·SQL 원문은 로그에만). 라우터에 `try / except OperationalError`를 쓰지 마세요.
@@ -106,7 +106,8 @@ return list(db.scalars(stmt))
 | `season.py` | 김경철 | 🔶 방문객 부분(`/api/visitors/season/*`) 전환, 소비 ORM 전환은 PR #34(12-23 병합) | 5 (12-23 main) |
 | `season_trend.py` | 최글라라 | ✅ 전환 (2026-12-22): 얇은 라우터 + 서비스 6개(`season_period` · `season_when` · `season_where` · `season_place` · `season_weather` · `season_insight`) + `season_trend_repository` + `schemas/season_trend` | 0 |
 | `analysis.py` | 최글라라 | 🔶 층만 나눔: SQL은 `analysis_repository`, 해석 문장은 `analysis_service`. 창 함수·`corr()`이라 SQL 문장은 그대로 | 0 (리포지토리에 3) |
-| `spending.py` · `region.py` · `weather.py` · `visitors.py` · `analysis_spending.py` | 김경철 · 최글라라 | ⬜ | 28 |
+| `visitors.py` | 최글라라 | ✅ 전환 (2026-12-23): 리포지토리 `visitor_repository`, 서비스 `visitor_service`, `schemas/visitors` | 0 |
+| `spending.py` · `region.py` · `weather.py` · `analysis_spending.py` | 김경철 · 최글라라 | ⬜ | 25 |
 
 ## 8. 남은 전환 계획
 

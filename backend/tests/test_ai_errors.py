@@ -10,7 +10,7 @@ from app import ai_client, db
 from app.logging_setup import DB_UNAVAILABLE
 from app.main import app
 
-SECRET = 'connection to server at "10.20.30.40", port 5432 failed'
+SECRET = 'connection to server at "203.0.113.40", port 5432 failed'
 
 
 def test_sql_router_hides_server_address(monkeypatch):

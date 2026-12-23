@@ -23,13 +23,14 @@ load_dotenv(Path(__file__).resolve().parents[2] / ".env")
 # DB가 꺼졌을 때 요청마다 따로 기다리지 않게: 먼저 짧게 확인하고, 그 결과를 잠깐 모든 요청이 같이 씀
 # (2026-12-23 강사 피드백 3-4. 전에는 요청마다 3~6초씩 기다려 한 화면의 요청이 다 끝나는 데 최대 12초)
 PROBE_SEC = 1.5      # DB가 살아 있는지 확인하는 시간 (모두 합쳐서)
+PROBE_UP_SEC = 3.0   # 방금까지 켜져 있던 DB는 조금 더 기다림: 망이 잠깐 느린 것을 꺼진 것으로 잘못 보지 않게 (2026-12-23 리뷰)
 REMEMBER_SEC = 5.0   # 확인한 결과를 기억하는 시간. DB를 다시 켜면 늦어도 5초 뒤부터 연결됨
 _lock = threading.Lock()
 _checked = {"until": 0.0, "error": None}
 
 
-def _probe() -> str | None:
-    """DB 포트에 닿는지만 확인. 닿으면 None, 아니면 이유 (로그용)."""
+def _probe(wait: float = PROBE_SEC) -> str | None:
+    """DB 포트에 닿는지만 wait 초 안에 확인. 닿으면 None, 아니면 이유 (로그용)."""
     host, port = os.getenv("PGHOST") or "localhost", os.getenv("PGPORT") or "5432"
     try:
         found = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
@@ -38,7 +39,7 @@ def _probe() -> str | None:
     why = None
     for *_, address in found:   # localhost 는 주소가 둘(IPv6·IPv4)이라 시간을 나눠 씀
         try:
-            socket.create_connection(address[:2], timeout=PROBE_SEC / len(found)).close()
+            socket.create_connection(address[:2], timeout=wait / len(found)).close()
             return None
         except OSError as e:
             why = e
@@ -52,7 +53,8 @@ def ensure_db_up() -> None:
     """
     with _lock:
         if time.monotonic() >= _checked["until"]:
-            _checked["error"] = _probe()
+            was_up = _checked["until"] and not _checked["error"]   # 지난번 확인 때 켜져 있었음
+            _checked["error"] = _probe(PROBE_UP_SEC if was_up else PROBE_SEC)
             _checked["until"] = time.monotonic() + REMEMBER_SEC
         error = _checked["error"]
     if error:

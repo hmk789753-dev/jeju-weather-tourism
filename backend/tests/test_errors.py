@@ -11,7 +11,7 @@ from app.logging_setup import DB_ERROR, DB_UNAVAILABLE
 from app.main import app
 from app.repositories import visitor_repository
 
-SECRET = 'connection to server at "10.20.30.40", port 5432 failed'
+SECRET = 'connection to server at "203.0.113.40", port 5432 failed'
 
 
 def call_with(monkeypatch, exc):
@@ -29,7 +29,7 @@ def test_orm_connection_error_hides_server_address(monkeypatch):
     r = call_with(monkeypatch, OperationalError("SELECT 1", {}, Exception(SECRET)))
     assert r.status_code == 503
     assert r.json() == {"detail": DB_UNAVAILABLE}
-    assert "10.20.30.40" not in r.text and "5432" not in r.text
+    assert "203.0.113.40" not in r.text and "5432" not in r.text
 
 
 def test_orm_query_error_hides_sql(monkeypatch):

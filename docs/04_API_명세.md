@@ -503,23 +503,8 @@
 ]
 ```
 
-### 관측소별 일 날씨
-| 항목 | 내용 |
-|---|---|
-| 담당 | 최글라라 |
-| Method / URL | `GET /api/weather/station/daily` |
-| 설명 | 관측소별 하루 날씨. 한 번에 최대 366일. 일별 입도객(`visitor_island_daily`)과는 `obs_date = visit_date`로 연결 |
-| 요청 파라미터 | `start_date`(필수, `YYYY-MM-DD`), `end_date`(필수), `station_id`(선택, 비우면 4곳 모두) |
-| 사용 테이블 | `weather_station_daily` |
-
-```json
-[
-  { "obs_date": "2025-08-15", "year_month": "2025-08", "station_id": 184, "station_name": "제주시",
-    "avg_temp_c": 29.0, "max_temp_c": 32.0, "min_temp_c": 26.2, "rain_mm": 0.0, "max_hourly_rain_mm": null,
-    "avg_wind_ms": 2.2, "max_gust_ms": 6.0, "avg_humidity_pct": 72.3, "sunshine_hr": 9.8,
-    "discomfort_index": 84.79, "apparent_temp_c": 28.77, "wbgt_c": 35.55 }
-]
-```
+### 관측소별 일 날씨 — 삭제됨 (2026-12-21)
+> `GET /api/weather/station/daily`는 월별 자료만 쓰기로 하면서 지웠습니다. 표 `weather_station_daily`는 그대로 있고, 날씨 상관(`/api/season/correlation`)과 김경철 님 일별 소비 비교가 읽습니다.
 
 ### 연도별 장마
 | 항목 | 내용 |
@@ -540,7 +525,7 @@
 ### 오류 응답
 | 상황 | 코드 |
 |---|---|
-| 연월 형식이 `YYYY-MM`이 아님, `start`가 `end`보다 늦음, 일 조회 기간이 366일 초과 | `422` |
+| 연월 형식이 `YYYY-MM`이 아님, `start`가 `end`보다 늦음, 자료 범위(2020-01 ~ 2026-10) 밖 | `422` |
 | 없는 읍면동 이름 | `404` |
 | DB 서버(choi PC)가 꺼져 있음 | `503` |
 
@@ -609,24 +594,9 @@
   "interpretation": "계절 효과를 빼고 보면, 강수량이 평소보다 많을수록 입도객이 어느 정도 줄어드는 경향입니다 (r=-0.32). 함께 움직인다는 뜻이지 원인이라는 뜻은 아닙니다." }
 ```
 
-### 날씨 조건별 일 입도객 비교
-| 항목 | 내용 |
-|---|---|
-| 담당 | 최글라라 |
-| Method / URL | `GET /api/analysis/visitors/daily-condition` |
-| 설명 | 그날 입도객을 같은 연월·같은 요일의 다른 날 평균(기대값)과 비교해, 조건에 해당하는 날과 아닌 날의 차이(%)를 보여 줌. 원본을 채운 날(`is_interpolated`)은 제외. 기간 28일 이상 |
-| 요청 파라미터 | `condition`(`rain` 1mm 이상, `heavy_rain` 30mm 이상, `strong_wind` 순간풍속 20m/s 이상, `heat` 최고 33℃ 이상), `start_date`(기본 2021-01-01), `end_date`(기본 2025-12-31), `station_id`(기본 184 제주시) |
-| 사용 테이블 | `visitor_island_daily`, `weather_station_daily` |
-
-```json
-{ "condition": "strong_wind", "description": "강풍 (최대 순간풍속 20m/s 이상)", "station_id": 184,
-  "start_date": "2021-01-01", "end_date": "2025-12-31",
-  "groups": [
-    { "group": "해당", "day_count": 64, "avg_visitors": 28086, "vs_expected_pct": -16.51 },
-    { "group": "해당 안 됨", "day_count": 1762, "avg_visitors": 36899, "vs_expected_pct": 1.18 }
-  ],
-  "difference_pct": -17.69 }
-```
+### 날씨 조건별 일 입도객 비교 — 삭제됨 (2026-12-21)
+> `GET /api/analysis/visitors/daily-condition`은 월별 자료만 쓰기로 하면서 지웠습니다. 입도객과 나쁜 날씨는 월 단위 `GET /api/season/weather-impact`로 봅니다.
+> 날씨 조건 기준은 아래 업종별 소비 비교가 그대로 씁니다: `rain` 1mm 이상, `heavy_rain` 30mm 이상, `strong_wind` 순간풍속 20m/s 이상, `heat` 최고 33℃ 이상.
 
 ### 날씨 조건별 일 관광 소비 비교 (업종별)
 | 항목 | 내용 |
@@ -679,40 +649,14 @@
 ### 분석 오류 응답
 | 상황 | 코드 |
 |---|---|
-| 상관계수 기간이 24개월 미만, 일 비교 기간이 28일 미만, 일별 소비 조회가 366일 초과, `region_name`을 `card_sales` 외에 사용 | `422` |
-| 없는 읍면동, 데이터가 없는 `visitor_type`·`category` 조합 | `404` |
+| 상관계수 기간이 24개월 미만, 일 비교 기간이 28일 미만, `region_name`을 `card_sales` 외에 사용 | `422` |
+| 없는 읍면동, 자료가 없는 기간·조건·업종 | `404` |
 
-### 일별 관광 소비와 날씨·입도객
-| 항목 | 내용 |
-|---|---|
-| 담당 | 최글라라 |
-| Method / URL | `GET /api/analysis/spending/daily` |
-| 설명 | 데이터랩 일별 관광 소비에 그날 날씨와 입도객을 날짜로 붙임. `spending_vs_expected_pct`: 같은 연월·같은 요일의 다른 날 평균 대비 몇 % 많은지/적은지 (주말·계절 효과 제거, 공휴일 효과는 남음). 한 번에 366일 이하 |
-| 요청 파라미터 | `start_date`(기본 2025-01-01), `end_date`(기본 2025-12-31), `visitor_type`(`내국인`/`외국인`, 기본 외국인), `category`(기본 `관광총소비`, 또는 업종 중분류: `일반외식업`, `호텔`, `렌터카`, `면세점`, `골프장` 등), `station_id`(기본 184) |
-| 사용 테이블 | `datalab_tour_spending_industry_daily`(2023-12-31까지만 읽음, `is_filled` 행 제외) + `datalab_tour_spending_daily_2024_2026`(2024-01 ~ 2026-10)를 읽을 때만 이어 붙임, `visitor_island_daily`, `weather_station_daily` |
+### 일별 관광 소비와 날씨·입도객 — 삭제됨 (2026-12-21)
+> `GET /api/analysis/spending/daily`는 월별 자료만 쓰기로 하면서 지웠습니다.
 
-```json
-[{ "date": "2025-01-01", "weekday": "수", "spending_krw": 603019000, "spending_vs_expected_pct": 49.69, "total_visitors": 29373, "avg_temp_c": 7.3, "max_temp_c": 11.3, "rain_mm": 0.0, "max_gust_ms": 6.9 }]
-```
-
-### 날씨 조건별 일 관광 소비 비교 (소비 분류 하나)
-| 항목 | 내용 |
-|---|---|
-| 담당 | 최글라라 |
-| Method / URL | `GET /api/analysis/spending/category-condition` (업종 전체를 한 번에 보는 김경철 님 `/spending/daily-condition`과 다른 주소) |
-| 설명 | 입도객 비교(`/visitors/daily-condition`)와 같은 방법을 일별 관광 소비에 적용. 조건에 해당하는 날과 아닌 날의 기대값 대비 차이(%) |
-| 요청 파라미터 | `condition`(`rain`, `heavy_rain`, `strong_wind`, `heat`), `visitor_type`, `category`, `start_date`(기본 2021-01-01), `end_date`(기본 2025-12-31), `station_id` |
-| 사용 테이블 | 위 일별 소비 테이블 2개, `weather_station_daily` |
-
-> 결과 예시 (2018-01-01 ~ 2026-10-31, `difference_pct`): 내국인 관광총소비 비 −5.6 / 폭우 −10.3 / 강풍 −11.5 / 폭염 +4.3, 내국인 골프장 비 −29.6 / 강풍 −52.9, 외국인 렌터카 비 −17.2 / 폭우 −27.6, 외국인 면세점 강풍 +8.7. 외국인 골프장처럼 하루 금액이 작고 들쭉날쭉한 업종은 값이 크게 튀니 해석에 주의.
-
-```json
-{ "condition": "strong_wind", "description": "강풍 (최대 순간풍속 20m/s 이상)", "visitor_type": "내국인",
-  "category": "관광총소비", "station_id": 184, "start_date": "2018-01-01", "end_date": "2026-10-31",
-  "groups": [ { "group": "해당", "day_count": 105, "avg_spending_krw": 6831089352, "vs_expected_pct": -10.69 },
-              { "group": "해당 안 됨", "day_count": 3121, "avg_spending_krw": 8169999592, "vs_expected_pct": 0.82 } ],
-  "difference_pct": -11.51 }
-```
+### 날씨 조건별 일 관광 소비 비교 (소비 분류 하나) — 삭제됨 (2026-12-21)
+> `GET /api/analysis/spending/category-condition`은 지웠습니다. 업종 전체를 한 번에 보는 김경철 님 `GET /api/analysis/spending/daily-condition`은 그대로 있습니다.
 
 ## 입도객 (데이터: 홍미경, API: 최글라라)
 
@@ -827,7 +771,7 @@
 
 | API | 설명 | 요청 파라미터 |
 |---|---|---|
-| `GET /api/insights/weather-visitors` | 기간 전체: 비·폭우·강풍·폭염인 날 입도객 차이 + 날씨 지표 5개와 입도객의 상관계수(계절 효과 제거) 해설 | `start`, `end`, `preview` |
+| `GET /api/insights/weather-visitors` | 기간 전체(월 단위): 날씨 지표 5개와 입도객의 상관계수(계절 효과 제거) 해설 | `start`, `end`, `preview` |
 | `GET /api/insights/month` | 한 달: 그달 입도객·카드 매출·날씨가 같은 월 평균과 얼마나 달랐는지 해설 | `year_month`(필수), `preview` |
 | `GET /api/insights/region` | 읍면동: 날씨에 따른 그 지역 카드 매출 변화, 매출이 가장 적었던·많았던 달 해설 | `region_name`(필수), `start`, `end`, `preview` |
 | `GET /api/insights/ai-health` | AI 서버에 닿는지(`reachable`), 토큰이 설정됐는지(`token_set`) 확인. 서버 주소는 응답에 넣지 않음 | 없음 |
@@ -859,47 +803,53 @@
 ## 계절별 관광 추이 (최글라라 · 대시보드 '언제 오나'·'어디 가나')
 
 > 코드: `backend/app/routers/season_trend.py` (계산은 `services/season_*_service.py`, 조회는 `repositories/season_trend_repository.py`), 테스트 `backend/tests/test_season_trend.py` · `test_season_trend_service.py` (김경철 님 `season.py`의 `/api/visitors/season/*`·`/api/spending/season/*`와 다른 파일·주소)
-> **공통 규칙:** 기간 2020-01 ~ 2026-10 (2026-12-21 팀 통일, 그 밖이면 `422`). 계절 = 3~5 / 6~8 / 9~11 / 12~2, **겨울은 12월이 속한 해**(`season_year`, 2024 겨울 = 2024.12~2025.02, 김경철 님 계절 API와 같은 기준). 계절 비교는 1일 평균(`per_day`). 최근 = 2023~2025, 코로나 = 2020-02 ~ 2022-12
+> **공통 규칙:** 기간 2020-01 ~ 2026-10 (2026-12-21 팀 통일, 그 밖이면 `422`). 계절 = 3~5 / 6~8 / 9~11 / 12~2, **겨울은 12월이 속한 해**(`season_year`, 2024 겨울 = 2024.12~2025.02, 김경철 님 계절 API와 같은 기준). 계절 비교는 1일 평균(`per_day`). **비교는 고른 기간 안에서만** 하고 2019(코로나 전) 비교는 없음. 코로나 = 2020-01 ~ 2023-12 (`is_covid`)
 > **`season` 파라미터:** `전체`(기본) | `봄` | `여름` | `가을` | `겨울`. 그 밖의 값은 `422`
 > **흐름:** 대시보드 → FastAPI → 팀 DB 조회 → 계절 집계 → 화면. 백엔드가 꺼져 있으면 대시보드는 저장해 둔 응답(`api_example.js`)으로 그림
 
 | API | 설명 | 요청 파라미터 | 사용 테이블 |
 |---|---|---|---|
-| `GET /api/season/summary` | 계절연도 × 계절 요약: `per_day`, `foreign_pct`, `share_pct`(그해 네 계절 중 비중, 진행 중인 해는 `null`), `vs_prev_pct`, `vs_2019_pct`, `is_partial` | `season` | `visitor_island_monthly` |
-| `GET /api/season/when` | '언제 왐서' 화면: 고른 기간 안의 월별 입도객(`dom`·`fgn`)과 **그달 날씨(`temp` 평균기온 ℃ · `rain` 강수량 mm · `rain_days` 비 온 날, 관측소 4곳 평균, 2026-12-22)**, 계절 요약, 계절 평균 날씨. 화면은 월평균으로 보여 줌(하루 평균 안 씀) · 입도객 × 날씨 그래프·상관 r | `season`, `start`, `end` | `visitor_island_monthly`, `visitor_island_daily`, `weather_station_monthly` |
-| `GET /api/season/where` | '어디 가나' 화면: 계절 검색 Top 10(기간 합계), 계절 특화도(`lift` = 그 계절 검색 비중 ÷ 1년 평균 비중, 4계절 합계 상위 60곳), 연령대별 Top 3, 관광지 유형 비중, 순위 변화, 읍면동 비중(`region.recent`·`pre`, 기간 첫해·마지막 해 `first`·`last`), 기간 안 석 달이 다 있는 계절연도 `span`, 첫해 순위 `rank_first`, 관광지 좌표 | `season`, `start`, `end` | `popular_spot_monthly`, `popular_spot`, `visitjeju_place`, `dim_month` |
+| `GET /api/season/summary` | 계절연도 × 계절 요약: `per_day`, `foreign_pct`, `share_pct`(그해 네 계절 중 비중, 기간 안에 네 계절이 다 없으면 `null`), `vs_prev_pct`(전년 같은 계절 대비, 두 해 모두 기간 안에 석 달이 다 있어야 하고 아니면 `null`), `is_partial`(기간 안에 석 달이 다 없음), `is_covid` | `season`, `start`, `end` | `visitor_island_monthly` |
+| `GET /api/season/when` | '언제 왐서' 화면: 고른 기간 안의 월별 입도객(`dom`·`fgn`)과 **그달 날씨(`temp` 평균기온 ℃ · `rain` 강수량 mm · `rain_days` 비 온 날, 관측소 4곳 평균, 2026-12-22)**, 계절 요약, 계절 평균 날씨. 화면은 월평균으로 보여 줌(하루 평균 안 씀) · 입도객 × 날씨 그래프·상관 r | `season`, `start`, `end` | `visitor_island_monthly`, `weather_station_monthly` |
+| `GET /api/season/where` | '어디 가나' 화면: 계절 검색 Top 10(기간 합계), 계절 특화도(`lift` = 그 계절 검색 비중 ÷ 1년 평균 비중, 4계절 합계 상위 60곳), 연령대별 Top 3, 관광지 유형 비중, 순위 변화, 읍면동 비중(`region.recent` 기간 전체, `first` 기간 첫해, `last` 마지막 해), 기간 안 석 달이 다 있는 계절연도 `span`, 첫해 순위 `rank_first`, 관광지 좌표 | `season`, `start`, `end` | `popular_spot_monthly`, `popular_spot`, `visitjeju_place`, `dim_month` |
 | `GET /api/season/region` | 지도에서 고른 읍면동(행정동 경계로 동별로 누름): 제주 전체 검색 중 비중, 그 계절 인기 관광지 8곳, 유형 비중, 기간 안 그 계절 평균기온·월 강수량, **`monthly` = 달마다 이 지역 검색 비중 `share`(%) · 그 지역 `temp`·`rain` (관심 × 날씨 그래프, 2026-12-22)**, **`search_rank`·`region_count` = 읍면동 중 관심(검색 비중) 순위, `spots[].rank_all` = 관광지 제주 전체 순위**, **`arrivals` = 내비 도착 수·읍면동 43곳 중 순위, `center_spots` = 내비 동선 중심 관광지 Top 100에 든 이 동네 관광지(숙박·공항·항구·선착장·대형마트·면세점 제외, 그 계절에 없으면 `center_scope`='period'로 기간 전체), `monthly[].arrivals` = 달마다 내비 도착 수 (빈 동네 보강, 2026-12-22)** | `region_name`(필수), `season`, `start`, `end` | 위 + `dim_region`, `marine_region_coastal_type`, `weather_region_monthly`, `ijto_navigation_arrival_region_monthly`, `datalab_center_spot_monthly`, `visitjeju_place`(좌표 → 읍면동) |
-| `GET /api/season/insight` · `/insight/when` · `/insight/where` | **언제 왐서·어디 감나 AI 인사이트 (2026-12-22 관광 기관 판단용으로 다시 씀):** 관광 기관(제주관광공사·제주도 관광 부서·관광협회) 담당자가 '언제·어디·누구에게·무엇을' 할지 정하도록, 고른 기간 안의 집계값만 근거 문장(`facts`, [번호] 붙임)으로 보내고 AI가 쓴 번호를 `result.basis`로 돌려줌(원본 행 X). 응답 `{ result: { summary, actions, basis, … }, is_mock, facts, evidence[{n, text, chart, label}], period{start, end, label, compare} }` — 누게 오맨·뭐에 쓰젠과 같은 모양(화면 드롭다운: 핵심 | 근거 데이터 | 기관 제안). when = 비수기(4계절 중 몫·순위·가장 붐비는 달 ÷ 한산한 달) · 기간 변화(기간 평균·처음 → 끝·외국인 비중) · 홍보 시기(달별 하루 평균) · 날씨 대응(날씨 나쁜 달), where = 지역 관심(읍면동 검색 비중 변화·상위 3곳 쏠림) · 홍보 소재(이 계절에만 뜨는 곳·검색 Top·유형·연령) · 실제 동선(중심 관광지)·소비(BC카드 지역, 관심 vs 소비) · 날씨 대응(날씨별 유형). 기간 밖 전년·2019 비교 없음, 코로나 = 2020-01~2023-12 | `question`(선택, 200자), `season`(봄·여름·가을·겨울·전체 또는 spring…), `start`, `end`, `preview`, (`/insight`만 `tab`) | 위 화면 API와 같음 |
+| `GET /api/season/insight` · `/insight/when` · `/insight/where` | **언제 왐서·어디 감나 AI 인사이트 (2026-12-22 관광 기관 판단용으로 다시 씀):** 관광 기관(제주관광공사·제주도 관광 부서·관광협회) 담당자가 '언제·어디·누구에게·무엇을' 할지 정하도록, 고른 기간 안의 집계값만 근거 문장(`facts`, [번호] 붙임)으로 보내고 AI가 쓴 번호를 `result.basis`로 돌려줌(원본 행 X). 응답 `{ result: { summary, actions, basis, … }, is_mock, facts, evidence[{n, text, chart, label}], period{start, end, label, compare} }` — 누게 오맨·뭐에 쓰젠과 같은 모양(화면 드롭다운: 핵심 | 근거 데이터 | 기관 제안). when = 비수기(4계절 중 몫·순위·가장 붐비는 달 ÷ 한산한 달) · 기간 변화(기간 평균·처음 → 끝·외국인 비중) · 홍보 시기(달별 하루 평균) · 날씨 대응(날씨 나쁜 달), where = 지역 관심(읍면동 검색 비중 변화·상위 3곳 쏠림) · 홍보 소재(이 계절에만 뜨는 곳·검색 Top·유형·연령) · 실제 동선(중심 관광지)·소비(BC카드 지역, 관심 vs 소비) · 날씨 대응(날씨별 유형). 기간 밖 전년·2019 비교 없음, 코로나 = 2020-01~2023-12 | `question`(선택, 200자), `season`(봄·여름·가을·겨울·전체 또는 spring…), `start`, `end`, `preview`, (`/insight`만 `tab`, `topic` = AI 창의 주제: 언제 왐서 change·offpeak·weather / 어디 감나 region·spot·flow·wkind) | 위 화면 API와 같음 |
 | `GET /api/season/insight/part` | **'그래서' 자리의 AI 인사이트 (2026-12-23):** 화면 한 칸의 주제만, 고른 기간·계절·종합 비교·유형 조건으로 날씨와 관광이 함께 움직였는지 읽어 줌. 화면에서 버튼을 눌렀을 때만 부름. 응답 모양은 위와 같고 `evidence` 는 없음 | `part`(언제 왐서 mon·wx·plan / 어디 감나 spots·age·card·kind·wkind), `season`(봄·여름·가을·겨울), `compare`(기본 false), `kind`(wkind 만), `tone`(다시 묻기 조건 easy·todo·numbers), `start`·`end`, `preview` · 관계를 읽을 달(`data.months`)이 6달보다 적으면 AI를 부르지 않고 `result` = null · `data.plain` = AI 없이 상관 숫자로 만든 해석 (화면은 AI가 3초 안에 답하지 않거나 실패하면 이것을 보여 줌) · 답은 최대 1,000자 |
-| `GET /api/season/offpeak` | **Q1 비수기가 깊어지나:** 연도별 가장 붐비는 달 ÷ 가장 한산한 달(`peak_low_ratio`), `winter_share_pct`, 2019 대비 `ratio_change` | `visitor_type`, `start_year`, `end_year` | `visitor_island_monthly` |
+| `GET /api/season/offpeak` | **Q1 비수기가 깊어지나:** 달력 연도별(`years`) 가장 붐비는 달 ÷ 가장 한산한 달(`peak_low_ratio`), 겨울 비중 `winter_share_pct`. `base` = 기간 안 첫 완전한 해, `latest` = 마지막 완전한 해, `ratio_change` = 둘의 배수 차이. 2026은 1~10월만이라 `is_partial` | `visitor_type`, `start_year`(기본 2020), `end_year`(기본 2026) | `visitor_island_monthly` |
 | ~~`GET /api/season/recovery`~~ | **삭제 (12-21):** 코로나 전 회복률 → 회의 결정으로 '기간 첫해 → 마지막 해' 비교로 바뀜. 자료 기간도 2020-01부터라 2019 기준을 쓸 수 없음 | | |
-| `GET /api/season/region-change` | **Q7 관심이 늘어난·줄어든 지역:** 읍면동 검색 비중 변화 `change_pp`, `rising`·`falling`, 상위 3개 지역 비중. `compare=코로나 전`(기본) = 2019(겨울 2018) → 기간, `compare=기간 처음` = 기간 첫해 → 마지막 해(쓴 연도 `span`) | `season`, `limit`(기본 5), `start`, `end`, `compare` | `popular_spot_monthly`, `dim_month` |
-| `GET /api/season/spots` | **Q9 계절마다 뜨는 관광지:** 기간 검색 Top + 계절 특화도 `lift`, 2019(겨울 2018) 순위 `rank_2019`, `is_new` | `season`, `age_group`, `limit`(기본 10), `start`, `end` | `popular_spot_monthly` |
+| `GET /api/season/region-change` | **Q7 관심이 늘어난·줄어든 지역:** 읍면동 검색 비중을 **기간 첫해 → 마지막 해**(석 달이 다 있는 계절, 쓴 연도는 `span`)로 비교. `change_pp`(%p) = `share_pct`(마지막 해) − `base_share_pct`(첫해), `rising`·`falling`, 모든 동네 `regions`, 상위 3개 지역 비중 `top3_share_pct`. 그런 해가 둘 이상 없으면 `404` | `season`, `limit`(기본 5), `start`, `end` | `popular_spot_monthly`, `popular_spot`, `dim_month` |
+| `GET /api/season/spots` | **Q9 계절마다 뜨는 관광지:** 기간 검색 Top `top` + 계절 특화도(`lift`)가 높은 곳 `seasonal`. `rank_first` = 기간 첫해(`first_year`) 순위, `is_new` = 그때는 Top 밖. 비교할 해가 하나뿐이면 셋 다 `null` | `season`, `age_group`, `limit`(기본 10), `start`, `end` | `popular_spot_monthly`, `popular_spot`, `dim_month` |
 | ~~`GET /api/season/attractions`~~ | **삭제 (12-21):** 유료관광지 입장객 → 아래 중심 관광지로 바꿈 (표 `datalab_paid_attraction_monthly`도 삭제, 마이그레이션 0004) | | |
 | `GET /api/season/center-spots` | **실제로 가는 곳 (중심 관광지, 데이터랩 내비게이션 동선, 2020-01 ~ 2026-10):** 월별 상위 100곳의 연결 중심성을 계절로 묶어 기간 평균 상위 `top`, 기간 첫해 → 마지막 해 순위 변화 `rising`·`falling`(`rank_change` +면 오름), 계절연도별 1위 `yearly`(코로나 `is_covid`). 공항·항구·숙박은 뺌 | `season`, `limit`(기본 5, 최대 30), `start`, `end` | `datalab_center_spot_monthly` |
 | `GET /api/season/spot` | **지도 기호를 누른 관광지 (2026-12-22):** 그 계절 검색 수·제주 전체 순위(`rank`/`spot_count`), 계절마다 순위 `by_season`, 연령대마다 순위 `by_age`, 계절연도마다 순위 `yearly`, 내비 동선 중심 관광지 평균 순위 `center`, 달마다 검색 수·동선 순위·그 지역 기온·강수량 `monthly`. 이름의 `/`·띄어쓰기는 무시하고 찾음 | `spot_name`(필수), `season`, `start`, `end` | `popular_spot(_monthly)`, `datalab_center_spot_monthly`, `weather_region_monthly` |
 | `GET /api/season/correlation` | **날씨와 입도객의 상관관계 (2026-12-22):** 전체 입도객 × 날씨의 상관계수를 **계절마다 그 계절 달만으로** 계산(`by_season`). 4계절 공통 날씨는 기간 안 모든 달로 낸 `전체`(종합)도 있음. 공통 7가지(평균기온·강수량·비 온 날·평균 풍속·최대 순간풍속·습도·일조시간) + 여름(폭염일·열대야·장마 일수) + 겨울(영하인 날 = 하루 최저기온 0℃ 미만, 체감 영하인 날 = 하루 최저체감온도 0℃ 미만 · 제주 184 · 2020-12부터 · 마이그레이션 0006 적용 뒤 나옴, 가장 추운 날 기온) + 봄·가을(일교차), 관측소 4곳 평균. `raw` 그대로, `same_month` 같은 달(다른 해) 평균과의 차이끼리, `chance` 우연 수준(1.96÷√달 수), `n` 달 수. 6달 미만이면 null. 한파일(최저 -12℃ 이하)은 제주에 하루도 없어 넣지 않음. 상관은 원인을 뜻하지 않음 | `start`, `end` | `visitor_island_monthly`, `weather_station_monthly`, `weather_station_daily`, `weather_monsoon`, `weather_coldwave_daily` |
 | `GET /api/season/card-region` | **실제 소비 지역 (BC카드 읍면동 매출, 2020~):** 기간 계절 평균 매출 Top `top`(억 원·비중·주 업종, 공항 `is_airport`), 같은 계절연도 검색 비중 순위 `search_rank`와 차이 `gap`(검색 순위 − 카드 순위, +면 관심보다 돈을 더 씀), 첫해 → 마지막 해 `rising`·`falling`(첫해 10억 원 이상), 업종 비중 `industries`, 계절연도별 합계 `yearly` (2026-12-21 추가) | `season`, `consumer_type`(내국인 관광객·도민), `limit`(기본 5), `start`, `end` | `card_region_industry_sales`, `popular_spot_monthly` |
-| `GET /api/season/weather-impact` | **Q11 날씨 충격:** 비(1mm↑)·큰비(30mm↑)·강풍(20m/s↑)·폭염(33℃↑) 날 입도객이 같은 연·월·요일 평균보다 몇 % (`vs_expected_pct`). 코로나 구간 제외, 관측소 4곳 | `season`, `visitor_type` | `visitor_island_daily`, `weather_station_daily` |
-| `GET /api/season/weather-kind` | **Q12 날씨 × 관광지 유형:** 12개월 날씨와 유형별 검색 비중, 한 단계 오를 때 변화 `per_step_pp`, 계절 패턴 `r_season`, 계절 효과 뺀 `r_dev`, 설명 `summary` | `weather`(`avg_temp_c`·`rain_mm`·`max_gust_ms`), `age_group` | `weather_station_monthly`, `popular_spot_monthly` |
+| `GET /api/season/weather-impact` | **Q11 날씨가 나쁜 달 (월 단위):** 비 온 날이 많은 달(같은 달 평균보다 3일↑)·비가 많은 달(강수량 1.5배↑)·강풍 달(순간풍속 25m/s↑)·폭염 달(폭염일 3일↑)의 1일 평균 입도객이 같은 달(다른 해) 평균보다 몇 % (`vs_expected_pct`). `months` = 해당하는 달 수(3달 미만은 참고만). 코로나 구간 제외, 같은 달이 두 해 이상 있어야 계산 | `season`, `visitor_type`, `start`, `end` | `visitor_island_monthly`, `weather_station_monthly` |
+| `GET /api/season/weather-kind` | **Q12 날씨 × 관광지 유형:** 12개월 날씨와 유형별 검색 비중, 한 단계 오를 때 변화 `per_step_pp`, 계절 패턴 `r_season`, 계절 효과 뺀 `r_dev`, 설명 `summary`. 코로나 구간을 뺀 달만 쓰고, 1~12월이 한 번씩 없으면 `404` | `weather`(`avg_temp_c`·`rain_mm`·`max_gust_ms`), `age_group`, `start`, `end` | `weather_station_monthly`, `popular_spot_monthly` |
 
 ```json
 // GET /api/season/summary?season=여름 (한 행)
-{ "season_year": 2025, "season": "여름", "per_day": 41753, "foreign_pct": 19.1, "share_pct": 28.0,
-  "vs_prev_pct": 3.7, "vs_2019_pct": -4.9, "is_partial": false }
+{ "season_year": 2025, "season": "여름", "per_day": 41753, "foreign_pct": 19.1, "share_pct": 27.0,
+  "vs_prev_pct": 3.7, "is_partial": false, "is_covid": false }
 
-// GET /api/season/region?region_name=애월읍&season=여름
+// GET /api/season/region-change?season=여름&limit=1 (regions 는 뺌)
+{ "params": { "season": "여름", "recent": [2023, 2025], "limit": 1 }, "span": { "여름": [2023, 2025] },
+  "top3_share_pct": { "base": 56.5, "recent": 44.0 },
+  "rising": [{ "region_name": "한림읍", "share_pct": 13.7, "base_share_pct": 8.1, "change_pp": 5.6 }],
+  "falling": [{ "region_name": "안덕면", "share_pct": 10.8, "base_share_pct": 21.8, "change_pp": -11.0 }] }
+
+// GET /api/season/region?region_name=애월읍&season=여름 (일부만 적음)
 { "region_name": "애월읍", "sigungu": "제주시", "coastal_type": "연안 어촌", "season": "여름",
-  "search_share_pct": 10.0, "search_share_2019_pct": 6.1,
-  "spots": [{ "name": "곽지해수욕장", "kind": "해변·바다", "search": 30592, "rank_in_region": 1 }],
-  "kind_share": { "테마·실내": 60.0, "해변·바다": 40.0 },
+  "search_share_pct": 10.0, "search_rank": 6, "region_count": 22,
+  "spots": [{ "name": "곽지해수욕장", "kind": "해변·바다", "search": 30592, "rank_in_region": 1, "rank_all": 9 }],
+  "kind_share": { "테마·실내": 60.4, "해변·바다": 39.6 },
   "weather": { "avg_temp_c": 27.1, "rain_mm": 160 } }
 ```
 - 인기관광지는 **검색 수** 기준(월별 연령대별 Top 30)이라 실제 방문객 수가 아닙니다.
 - 관광지 유형(`kind`)은 원본에 없어 이름 규칙으로 나눈 임시 분류입니다.
-- **계절 API(`/api/season/*`)는 `start`·`end`(대시보드 기간 달력, 2026-12-17 홍미경)를 받습니다.** 2026-12-21부터 아무 달이나 받고 (화면은 기간 달력에서 고른 날짜의 달을 그대로 보냄) **기간 안의 달만** 계산합니다(9월만 주면 9월만, 계절 요약의 `is_partial`=기간 안에 석 달이 다 없음). 전년 대비도 기간 안끼리, 코로나 전(2019) 비교만 기간 밖 기준. 안 주면 최근 3년(2023-03 ~ 2026-02). `recent`가 그 기간의 [첫 계절연도, 끝 계절연도]입니다.
-- **어디 가나 화면은 2026-12-17 1차 회의 결정으로 '코로나 전' 대신 '기간 첫해 → 마지막 해'를 비교**합니다 (`where`의 `span`·`rank_first`·`region.first/last`, `region-change?compare=기간 처음`). 코로나는 추이 그래프에 '코로나로 감소'로만 표시합니다. `compare`를 안 주면 예전과 같이 2019(겨울 2018) 기준.
-- (12-21 이전 기록) 언제 오나 쪽(`summary`·`recovery`)의 코로나 전 비교 기준은 **봄·여름·가을 2019, 겨울 2018 겨울**(2019 겨울 = 2019.12~2020.02에 코로나 시작이 섞여서). `vs_2019_pct` 이름은 그대로지만 겨울 값은 2018 겨울 기준. `offpeak`은 달력 연도 2019, `recovery`는 계절마다 `base_season_year`를 함께 줌. 설계 근거: `docs/members/최글라라/계절대시보드_v3_설계.md`
+- **계절 API(`/api/season/*`)는 `start`·`end`(대시보드 기간 달력, 2026-12-17 홍미경)를 받습니다.** 2026-12-21부터 아무 달이나 받고 (화면은 기간 달력에서 고른 날짜의 달을 그대로 보냄) **기간 안의 달만** 계산합니다(9월만 주면 9월만, 계절 요약의 `is_partial`=기간 안에 석 달이 다 없음). 전년 대비도 기간 안끼리만 비교합니다. `start`·`end`는 함께 줘야 하고, 안 주면 최근 3년(2023-03 ~ 2026-02). `recent`가 그 기간의 [첫 계절연도, 끝 계절연도]입니다.
+- **지역·관광지 비교는 '기간 첫해 → 마지막 해'입니다** (`where`의 `span`·`rank_first`·`region.first/last`, `region-change`, `spots`의 `rank_first`). 코로나 전(2019) 비교와 `region-change`의 `compare` 값, `vs_2019_pct`·`rank_2019`는 2026-12-21에 없앴습니다.
+- 검색 자료는 2023-04 ~ 2023-08에 협재해수욕장 등 11곳이 빠져 있습니다. 2023년 봄·여름과 비교한 값은 참고만 합니다.
 - `weather-kind`의 `r_dev`가 0에 가깝거나 `r_season`과 방향이 반대면 날씨보다 계절(휴가철)이 겹친 결과로 봄
 - 없는 읍면동은 `404`, AI 토큰이 없으면 `/insight`가 `503` (위 AI 인사이트 오류표와 같음)
 

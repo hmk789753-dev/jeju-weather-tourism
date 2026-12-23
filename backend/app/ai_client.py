@@ -56,10 +56,11 @@ def _remember(prompt: str, text: str) -> None:
         ANSWERS[prompt] = text
 
 
-def generate(prompt: str, rule: str = SHORT_RULE) -> str:
+def generate(prompt: str, rule: str = SHORT_RULE, again: bool = False) -> str:
     """프롬프트를 보내고 AI가 만든 문장을 돌려줍니다. 꺼져 있거나 토큰·주소가 없으면 503, 답이 잘못되면 502.
-    rule = 질문 끝에 붙이는 길이 규칙. 긴 답을 받다가 잘리면 두 번째는 늘 SHORT_RULE 로 짧게 물음"""
-    if prompt in ANSWERS:
+    rule = 질문 끝에 붙이는 길이 규칙. 긴 답을 받다가 잘리면 두 번째는 늘 SHORT_RULE 로 짧게 물음
+    again = 화면의 '다시 받기': 기억한 답을 쓰지 않고 새로 물음. 새 답이 온전하면 그 답을 기억함"""
+    if not again and prompt in ANSWERS:
         return ANSWERS[prompt]
     t0 = time.monotonic()
     text = _ask(prompt + rule)
@@ -187,9 +188,11 @@ def parse_ai_result(text: str) -> dict:
 # 단위가 붙은 숫자만 확인 (연도·월·순위·'2가지' 는 제외)
 # 날 수(비 온 날 12일)와 시간(일조 150시간)도 봄 (2026-12-23)
 UNIT = re.compile(r"(\d[\d,]*(?:\.\d+)?)\s*(만|억)?\s*(%p|%|배|명|원|회|건|대|℃|도|mm|m/s|시간|일(?!조|교차))")
-NOT_DAYS = re.compile(r"(?:\d월|박)\s*$")   # '3월 5일'(날짜) · '2박 3일' 의 '일' 은 자료의 날 수가 아님. '월 12일'(한 달에 12일)은 날 수라 확인함
+NOT_DAYS = re.compile(r"(?:\d월|박|(?<!제)주)\s*$")   # '3월 5일'(날짜) · '2박 3일' · '주 5일' 의 '일' 은 자료의 날 수가 아님. '월 12일'(한 달에 12일)은 날 수라 확인함
+# 할 일 제안에 쓰는 말: '24시간 운영' · '7일 전 예약' · '3시간 코스' 는 자료의 숫자가 아니라 뺌 (2026-12-23 리뷰)
+PLAN = re.compile(r"\s*(?:전(?!체|년|국)|이내|코스|일정|여행|체험|투어|운영|영업|개방|이용권|패스)")
 # 근거에서 '26.2→22.3%', '25.1만 → 24.0만 원', '5~10%' 처럼 단위를 뒤에만 적은 앞 숫자
-PAIR = re.compile(r"(\d[\d,]*(?:\.\d+)?)\s*(만|억)?\s*(?:→|~|–)\s*[+-]?(?=(\d[\d,]*(?:\.\d+)?)\s*(만|억)?\s*(%p|%|배|명|원|회|건|℃|도|mm|m/s|시간|일))")
+PAIR = re.compile(r"(\d[\d,]*(?:\.\d+)?)\s*(만|억)?\s*(?:→|~|–)\s*[+-]?(?=(\d[\d,]*(?:\.\d+)?)\s*(만|억)?\s*(%p|%|배|명|원|회|건|℃|도|mm|m/s|시간|일(?!조|교차)))")
 TIMES = re.compile(r"×\s*(\d[\d,]*(?:\.\d+)?)")   # '×4.77' = 4.77배
 BARE = re.compile(r"(\d[\d,]*(?:\.\d+)?)\s*(만|억)(?!\s*(?:명|원|회|건))")   # '2,224억' 처럼 단위를 줄여 적은 근거 → 사람·돈·횟수로만 인정
 SCALE = {"만": 1e4, "억": 1e8, None: 1.0, "": 1.0}
@@ -212,6 +215,8 @@ def unverified(result: dict, facts: list[str]) -> list[str]:
         for m in UNIT.finditer(text):
             n, u, x = m.groups()
             if x == "일" and (n == "1" or NOT_DAYS.search(text[:m.start()])):   # '1일 평균' 은 단위라 뺌
+                continue
+            if x in ("일", "시간") and PLAN.match(text, m.end()):
                 continue
             half = 0.5 * 10 ** -len(n.partition(".")[2]) * SCALE[u] + 1e-9   # 적은 자릿수에서 반올림할 때 생기는 차이
             if not any(unit(x) == ku and abs(val(n, u) - k) <= half for k, ku in known) and m.group(0) not in out:

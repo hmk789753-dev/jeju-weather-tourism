@@ -263,8 +263,9 @@ def period_line(p: Period) -> str:
 
 
 def insight(tab: str, season: str, question: str | None, p: Period, pairs: Facts, data: dict, preview: bool, before_ai: Callable[[], None],
-            topic: str | None = None) -> dict:
-    """근거 → 프롬프트 → AI 답. before_ai = AI를 부르기 직전에 할 일 (라우터가 DB 세션 닫기를 넘김). topic = 주제 탭 (질문이 있으면 라우터가 비움)"""
+            topic: str | None = None, again: bool = False) -> dict:
+    """근거 → 프롬프트 → AI 답. before_ai = AI를 부르기 직전에 할 일 (라우터가 DB 세션 닫기를 넘김). topic = 주제 탭 (질문이 있으면 라우터가 비움).
+    again = '다시 받기': 기억한 답 대신 새로 물음"""
     q = (question or "").strip()
     gap = tab == "where" and topic != "wkind" and where_svc.has_gap(p)   # wkind 는 코로나 뒤(2024~) 달만 씀
     facts = [period_line(p) + (f". {where_svc.GAP_NOTE}" if gap else "")] + [t for t, _ in pairs]
@@ -273,7 +274,7 @@ def insight(tab: str, season: str, question: str | None, p: Period, pairs: Facts
     prompt = insight_service.numbered_prompt(SEASON_ROLE, task, facts, SEASON_CAUTION + (WHERE_CAUTION if tab == "where" else ""), SEASON_OUTPUT_RULE)
     before_ai()
     params = {"tab": tab, "season": season, "question": q or None, "topic": topic, "start": p[0], "end": p[1]}
-    out = insight_service.answer_with_evidence(f"season-{tab}", params, data, prompt, facts, preview)
+    out = insight_service.answer_with_evidence(f"season-{tab}", params, data, prompt, facts, preview, again=again)
     charts = EV_WHEN if tab == "when" else EV_WHERE
     out["evidence"] = [{"n": n, "text": t, "chart": charts[k][0], "label": charts[k][1], "opt": None, "bars": None} for n, (t, k) in enumerate(pairs, 1)]
     out["period"] = {"start": p[0], "end": p[1], "label": f"{p[0].replace('-', '.')}~{p[1].replace('-', '.')}", "compare": data.get("compare")}

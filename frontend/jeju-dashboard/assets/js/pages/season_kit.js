@@ -938,6 +938,7 @@ window.SK = (function () {
         (used.length ? `<div class="evs">AI가 이 해설에 쓴 근거 ${used.length}개</div>${used.map(e => card(e, true)).join('')}` : '') +
         (rest.length ? (used.length ? `<details class="evr"><summary>나머지 근거 ${rest.length}개</summary>` : `<div class="evs">AI에게 보낸 근거 ${rest.length}개</div>`) + rest.map(e => card(e, false)).join('') + (used.length ? '</details>' : '') : '') + '</div>' : '<p>--</p>');
       body = `<div class="res"><div><h4>${q ? 'Q. ' + esc(q) : 'AI 해석 · ' + (AI_TOPIC[tab][mode] || '요약')}${d.is_mock ? ' · MOCK 응답' : ''}</h4><p>${esc(res.summary || '지금은 AI 해설을 받을 수 없습니다. ' + LATER + '.')}</p>` +
+        (cur.kept ? '<p class="cut">새 답을 받지 못해 이전 답을 보여 드립니다. 잠시 후 다시 눌러 주세요.</p>' : '') +
         (res.truncated ? '<p class="cut">AI 답이 중간에 끊겨 끝난 문장까지만 보여 줍니다. 다시 누르면 새로 받습니다.</p>' : '') +
         ((res.unverified || []).length ? `<p class="cut">확인 필요 · 근거 데이터에서 찾지 못한 숫자: ${esc(res.unverified.join(', '))}</p>` : '') + '</div>' +
         `<div><h4>근거 데이터</h4>${ev}</div><div><h4>지자체·관광공사 제안</h4>${li(res.actions)}</div></div>`;
@@ -957,8 +958,8 @@ window.SK = (function () {
     if (!q && AIV[tab + '|' + ko] && AIV[tab + '|' + ko].d && !aiView(AIV[tab + '|' + ko])) { aiRefresh(); return; }   // 자료 없는 계절
     AIS[k] = { loading: true }; aiRefresh();
     const prm = withPK('/api/season/insight', { tab, season: ko, question: q || null, topic: q || aiNow.mode === 'summary' ? null : aiNow.mode });
-    if (old && old.r) prm.again = Date.now();   // '다시 받기': 브라우저가 기억한 답 대신 새로 받음
-    JejuAPI.get('/api/season/insight', prm, { timeout: 90000 }).then(d => { AIS[k] = { r: d }; }, err => { AIS[k] = { err: aiWhy(err) }; }).then(aiRefresh);
+    if (old && old.r) prm.again = Date.now();   // '다시 받기': 브라우저와 서버가 기억한 답 대신 새로 받음
+    JejuAPI.get('/api/season/insight', prm, { timeout: 90000 }).then(d => { AIS[k] = { r: d }; }, err => { AIS[k] = old && old.r ? { r: old.r, kept: true } : { err: aiWhy(err) }; }).then(aiRefresh);   // 새로 받지 못하면 보던 답을 그대로 둠
   }
   /* ── '그래서' 자리의 AI 인사이트 (2026-12-23 최글라라)
      처음 설명(실제 숫자로 만든 글)은 늘 그대로 두고, AI 답은 그 아래에 더함. 칩을 눌렀을 때만 AI를 부름 (팀 토큰). API /api/season/insight/part

@@ -27,8 +27,8 @@ def fresh(monkeypatch):
 def count_probe(monkeypatch, result, wait=0.0):
     calls = []
 
-    def probe():
-        calls.append(1)
+    def probe(limit):            # limit = 실제 코드가 기다리라고 한 시간. 기록만 하고 진짜로 기다리지는 않음
+        calls.append(limit)
         time.sleep(wait)
         return result
 
@@ -53,17 +53,30 @@ def test_checks_again_after_a_while(monkeypatch):
     with pytest.raises(psycopg.OperationalError):
         db.ensure_db_up()
     db._checked["until"] = 0.0          # 기억하는 시간이 지남
-    monkeypatch.setattr(db, "_probe", lambda: None)   # 그사이 DB를 켬
+    monkeypatch.setattr(db, "_probe", lambda wait: None)   # 그사이 DB를 켬
     db.ensure_db_up()
     assert len(calls) == 1
 
 
+def test_waits_longer_only_when_db_was_up(monkeypatch):
+    # 켜져 있던 DB는 더 기다려 보고(망이 잠깐 느릴 때), 처음이거나 꺼져 있었으면 짧게만 기다림
+    calls = count_probe(monkeypatch, None)
+    db.ensure_db_up()                   # 처음 확인
+    db._checked["until"] = 1.0          # 기억하는 시간이 지남 (지난번에는 켜져 있었음)
+    calls2 = count_probe(monkeypatch, "꺼짐")
+    for _ in range(2):                  # 켜져 있다가 꺼짐 → 계속 꺼짐
+        with pytest.raises(psycopg.OperationalError):
+            db.ensure_db_up()
+        db._checked["until"] = 1.0
+    assert calls == [db.PROBE_SEC] and calls2 == [db.PROBE_UP_SEC, db.PROBE_SEC]
+
+
 @pytest.mark.parametrize("path", [ORM_API, PSYCOPG_API])
 def test_both_kinds_of_api_answer_503_without_reason(monkeypatch, path):
-    count_probe(monkeypatch, "10.0.0.1:5432 비밀 주소")
+    count_probe(monkeypatch, "203.0.113.1:5432 비밀 주소")
     r = TestClient(app).get(path)
     assert r.status_code == 503
-    assert "10.0.0.1" not in r.text and "5432" not in r.text
+    assert "203.0.113.1" not in r.text and "5432" not in r.text
 
 
 def test_probe_open_and_closed_port(monkeypatch):
