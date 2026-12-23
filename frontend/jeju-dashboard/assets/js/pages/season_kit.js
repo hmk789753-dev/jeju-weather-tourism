@@ -635,6 +635,21 @@ window.SK = (function () {
   // 산출 기준: [[제목, 내용], ...] — 내용이 빈 줄은 뺌
   const basis = xs => `<dl class="sk-bs">${xs.filter(x => x[1]).map(([t, d]) => `<dt>${t}</dt><dd>${d}</dd>`).join('')}</dl>`;
 
+  /* ── 스크롤 위치 막대: 움직일 때만 잠깐 보였다 사라짐 (자리를 차지하지 않게 화면 위에 띄움, 2026-12-23) ── */
+  const sbar = document.createElement('div'); sbar.className = 'sk-sbar'; sbar.setAttribute('aria-hidden', 'true');
+  document.body.appendChild(sbar);
+  let sbT = 0, sbY = 0;
+  document.addEventListener('scroll', e => {
+    const p = e.target;
+    if (!p.classList || !p.classList.contains('panel') || innerWidth <= 860) return;
+    const y = p.scrollTop, max = p.scrollHeight - p.clientHeight;
+    if (Math.abs(y - sbY) < 8 || max < 8) return;   // 다시 그리기만 하고 자리가 그대로면 안 보임
+    sbY = y;
+    const r = p.getBoundingClientRect(), pad = r.height * 0.05, len = r.height - pad * 2, h = Math.max(40, len * p.clientHeight / p.scrollHeight);
+    sbar.style.height = h + 'px'; sbar.style.left = (r.right - 12) + 'px'; sbar.style.top = (r.top + pad + (len - h) * Math.min(1, y / max)) + 'px';
+    sbar.classList.add('on'); clearTimeout(sbT); sbT = setTimeout(() => sbar.classList.remove('on'), 900);
+  }, true);
+
   /* ── 클릭 · 툴팁 ── */
   const tip = document.createElement('div');
   tip.className = 'sk-tip';
@@ -832,6 +847,8 @@ window.SK = (function () {
   .sk-eq .on b{color:var(--accent);font-size:calc(26*var(--u))}
   .sk-bs{display:grid;grid-template-columns:calc(74*var(--u)) minmax(0,1fr);gap:calc(5*var(--u)) calc(12*var(--u));margin:0;font-size:calc(12.5*var(--u));line-height:1.55}
   .sk-bs dt{color:var(--accent);font-weight:700}.sk-bs dd{margin:0;color:rgba(255,255,255,.9)}
+  .sk-sbar{position:fixed;z-index:20;width:5px;border-radius:3px;background:rgba(255,255,255,.75);opacity:0;pointer-events:none;transition:opacity .35s}
+  .sk-sbar.on{opacity:1;transition-duration:.1s}
   .sk-tip{position:fixed;z-index:60;pointer-events:none;opacity:0;max-width:calc(260*var(--u));padding:calc(6*var(--u)) calc(9*var(--u));border-radius:calc(8*var(--u));
     background:rgba(10,34,51,.88);color:#fff;font-size:calc(12*var(--u));line-height:1.4;white-space:pre-line;transition:opacity .12s}
   @media (max-width:860px){
