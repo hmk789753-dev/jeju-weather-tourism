@@ -219,10 +219,10 @@ def spending_season_country(db: Db, start: SeasonStart = DEFAULT_START, end: Sea
 @router.get(
     "/api/spending/season/country-share",
     response_model=CountryShareResponse,
-    summary="외국인 관광 소비: 나라별 비중 (연 단위, 30여 개 나라)",
+    summary="외국인 관광 소비: 나라별 비중 (계절별, 30여 개 나라)",
     description=(
-        "한국관광 데이터랩의 외국인 관광 소비 나라별 비율(%)을 고른 기간과 겹치는 해마다 돌려줍니다. '어디에 쓰나' 업종 비중과 같은 출처입니다. "
-        "연 단위 자료라 계절·업종으로 나눌 수 없고, 2026년은 1~10월입니다. `default_year` = 고른 기간 안에 다 들어가는 마지막 해."
+        "한국관광 데이터랩의 외국인 관광 소비 나라별 비율(%)을 고른 기간의 계절마다 돌려줍니다. '어디에 쓰나' 업종 비중과 같은 출처입니다. "
+        "월별 비율을 그 달 외국인 소비 금액으로 가중 평균합니다. 업종으로는 나눌 수 없습니다."
     ),
 )
 def spending_season_country_share(db: Db, start: SeasonStart = DEFAULT_START, end: SeasonEnd = DEFAULT_END):
@@ -869,16 +869,16 @@ def _what_facts(db: Session, s: str, start: str = DEFAULT_START, end: str = DEFA
             + " / ".join(f"{k} {v:.1f}" for k, v in share["avg"].items() if v is not None) + (f", {span(w)} {w['text']}" if w else "")
         )
         data["tourist_share"] = share["avg"]
-    # ② 외국인 소비 나라별 비중 (데이터랩, 연 단위) — 화면 국기 카드가 처음 보여 주는 해와 같게
+    # ② 외국인 소비 나라별 비중 (데이터랩) — 화면 국기 카드와 같은 계절·기간
     try:
         cs = spending_season_country_share(db, start, end)
-        yr = next(y for y in cs.years if y.year == cs.default_year)
-        top = [i for i in yr.items if i.country != "그 외 나라"][:6]
-        span_txt = f"{yr.year}년" + ("" if yr.end.endswith("-12") else f" 1~{int(yr.end[5:])}월")
-        facts.append(f"② 외국인 소비 국가별 비중({span_txt} 전체, 계절 구분 없음): " + ", ".join(f"{i.country} {i.share_pct}%" for i in top))
-        data["country"] = [{"country": i.country, "share": i.share_pct} for i in top]
     except HTTPException:
-        pass
+        cs = None
+    top = [(i.country, v) for i in (cs.items if cs else []) if i.country != "그 외 나라" and (v := getattr(i.share_pct, s))]
+    top = sorted(top, key=lambda x: -x[1])[:6]
+    if top:
+        facts.append(f"② 외국인 소비 국가별 비중({_plab(start, end)} {s}): " + ", ".join(f"{c} {v}%" for c, v in top))
+        data["country"] = [{"country": c, "share": v} for c, v in top]
     # ② 나라마다 외국인 평균보다 비중이 큰 업종 (제주관광공사 카드 자료 안에서만 비교, 화면 나라 창과 같은 값)
     try:
         so = spend_svc.country_standouts(spending_season_country(db, start, end), s)

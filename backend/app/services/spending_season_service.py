@@ -2,7 +2,7 @@
 from collections import defaultdict
 
 from app.schemas.season import (
-    AgeSpendItem, AgeSpendResponse, ConsumerItem, ConsumerResponse, CountryShareItem, CountryShareResponse, CountryShareYear, CountrySpendItem, CountrySpendResponse, DecomposeItem, DecomposeResponse,
+    AgeSpendItem, AgeSpendResponse, ConsumerItem, ConsumerResponse, CountryShareItem, CountryShareResponse, CountrySpendItem, CountrySpendResponse, DecomposeItem, DecomposeResponse,
     FlowItem, FlowPoint, FlowResponse, FlowWord,
     IndustryAgeItem, IndustryAgeRegion, IndustryAgeResponse, IndustrySeasonItem, IndustrySeasonResponse, PerVisitorPoint, PerVisitorResponse, PerVisitorSeason, SeasonValues,
 )
@@ -151,20 +151,21 @@ def country(start: str, end: str, rows: list[dict], months: dict[str, int], days
 
 
 def country_share(start: str, end: str, rows: list[dict]) -> CountryShareResponse:
-    """rows: {a 시작, b 끝, c 나라, v %} (연 단위) → 해마다 큰 순서, '기타'는 '그 외 나라'로 맨 뒤.
-    default_year = 집계 기간이 고른 기간 안에 다 들어가는 마지막 해 (없으면 겹치는 마지막 해)."""
-    by: dict[tuple[str, str], list[dict]] = defaultdict(list)
+    """rows: 월별 {year_month, season, c 나라, p %, w 그 달 외국인 소비} → 계절마다 소비 금액으로 가중 평균한 나라별 비중.
+    그 달에 행이 없는 나라는 0%로 보고, 계절 내내 없으면 None. 기간 전체에서 큰 순서, '기타'는 '그 외 나라'로 맨 뒤."""
+    weight = {(r["season"], r["year_month"]): r["w"] for r in rows}
+    tot = {s: sum(w for (q, _), w in weight.items() if q == s) for s in SEASONS}
+    amt: dict[str, dict[str, float]] = defaultdict(dict)
     for r in rows:
-        by[(r["a"], r["b"])].append(r)
-    years = [
-        CountryShareYear(year=int(a[:4]), start=a, end=b, items=[
-            CountryShareItem(country="그 외 나라" if r["c"] == "기타" else r["c"], share_pct=r["v"])
-            for r in sorted(xs, key=lambda r: (r["c"] == "기타", -r["v"], r["c"]))
-        ])
-        for (a, b), xs in sorted(by.items())
-    ]
-    full = [y for y in years if y.start >= start and y.end <= end]
-    return CountryShareResponse(start=start, end=end, default_year=(full or years)[-1].year, years=years)
+        a = amt[r["c"]]
+        a[r["season"]] = a.get(r["season"], 0.0) + r["p"] * r["w"]
+    return CountryShareResponse(
+        start=start, end=end, months_per_season={s: sum(q == s for q, _ in weight) for s in SEASONS},
+        items=[
+            CountryShareItem(country="그 외 나라" if c == "기타" else c, share_pct=sv({s: a[s] / tot[s] if s in a else None for s in SEASONS}))
+            for c, a in sorted(amt.items(), key=lambda x: (x[0] == "기타", -sum(x[1].values()), x[0]))
+        ],
+    )
 
 
 def country_standouts(d: CountrySpendResponse, season: str) -> list[dict]:

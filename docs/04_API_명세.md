@@ -254,20 +254,21 @@
 | 요청 파라미터 | `start`, `end` (2020-01 ~ 2026-10, 아무 달이나) |
 | 사용 테이블 | `ijto_foreign_spending_country_monthly` |
 
-### 외국인 관광 소비: 나라별 비중 (연 단위)
+### 외국인 관광 소비: 나라별 비중 (계절별)
 | 항목 | 내용 |
 |---|---|
 | 담당 | 김경철 |
 | Method / URL | `GET /api/spending/season/country-share` |
-| 설명 | 외국인 관광 소비 중 나라별 비중(%)을 고른 기간과 겹치는 해마다 돌려줌(`years`). 30여 개 나라, 큰 순서, '기타'는 '그 외 나라'로 맨 뒤. '어디에 쓰나' 업종 비중과 같은 데이터랩 자료. 연 단위라 계절·업종으로 나눌 수 없고 2026년은 1~10월. `default_year` = 고른 기간 안에 다 들어가는 마지막 해(없으면 겹치는 마지막 해) |
+| 설명 | 외국인 관광 소비 중 나라별 비중(%)을 고른 기간의 계절마다 돌려줌(`share_pct`). 30여 개 나라, 기간 전체에서 큰 순서, '기타'는 '그 외 나라'로 맨 뒤. '어디에 쓰나' 업종 비중과 같은 데이터랩 자료. 월별 비율을 그 달 외국인 소비 금액으로 가중 평균하며, 업종으로는 나눌 수 없음 |
 | 요청 파라미터 | `start`, `end` (기본 2023-03 ~ 2026-02) |
 | 오류 | 기간에 자료가 없으면 404 |
-| 사용 테이블 | `datalab_foreign_spending_country_share` |
+| 사용 테이블 | `datalab_foreign_spending_country_share_monthly`, `datalab_tour_spending_industry_monthly`(가중치) |
 
 ```json
 // GET /api/spending/season/country-share?start=2023-03&end=2026-02 (일부)
-{ "start": "2023-03", "end": "2026-02", "default_year": 2025,
-  "years": [ { "year": 2025, "start": "2025-01", "end": "2025-12", "items": [ { "country": "중국", "share_pct": 26.1 }, { "country": "대만", "share_pct": 21.2 } ] } ] }
+{ "start": "2023-03", "end": "2026-02", "months_per_season": { "봄": 9, "여름": 9, "가을": 9, "겨울": 9 },
+  "items": [ { "country": "중국", "share_pct": { "봄": 24.7, "여름": 33.5, "가을": 25.4, "겨울": 30.5 } },
+             { "country": "대만", "share_pct": { "봄": 14.0, "여름": 16.2, "가을": 17.1, "겨울": 24.7 } } ] }
 ```
 
 ### 연령별 관광 소비 비중
