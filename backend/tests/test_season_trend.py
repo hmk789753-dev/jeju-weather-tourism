@@ -104,6 +104,42 @@ def test_question_api_with_fake_ai(monkeypatch):
     assert d["result"]["summary"] == "겨울은 토요일에 가장 붐벼요." and d["result"]["truncated"] is True
 
 
+def test_ai_panel_view_without_ai():
+    # 2026-12-23 최글라라: AI 창을 열면 AI 없이 계산한 핵심 한 줄과 주제별 막대가 바로 나옴
+    for tab, topics in {"when": ["change", "offpeak", "weather"], "where": ["region", "spot", "flow", "wkind"]}.items():
+        d = get("/api/season/insight", tab=tab, season="겨울", preview="true")
+        v = d["data"]["view"]
+        assert d["result"] is None and [h["kind"] for h in v["headlines"]] == topics
+        for k in topics:
+            assert v["topics"][k] and all(b["rows"] and b["chart"] for b in v["topics"][k])
+    # 한 해뿐인 기간: 비교를 지어내지 않음
+    P = {"start": "2024-12", "end": "2025-11", "preview": "true"}
+    one = {h["kind"]: h["text"] for h in get("/api/season/insight", tab="when", season="겨울", **P)["data"]["view"]["headlines"]}
+    assert "비교는 없어요" in one["change"] and "→" not in one["change"]
+    assert "region" not in [h["kind"] for h in get("/api/season/insight", tab="where", season="겨울", **P)["data"]["view"]["headlines"]]
+    # 자료가 없는 계절
+    none = {"start": "2026-10", "end": "2026-10", "season": "봄", "preview": "true"}
+    assert "view" not in get("/api/season/insight", tab="when", **none)["data"]
+    assert get("/api/season/insight", tab="where", **none)["data"]["view"]["headlines"] == []
+
+
+def test_ai_panel_topic(monkeypatch):
+    # 주제 탭에서 받은 해설은 그 주제의 근거만 보냄. 질문이 있으면 모든 근거 (AI는 가짜 답)
+    from app import ai_client
+    sent = []
+    monkeypatch.setattr(ai_client, "generate", lambda prompt, *a: sent.append(prompt) or '{"summary": "괜찮아요.", "basis": [1], "risks": [], "actions": []}')
+    allf = get("/api/season/insight", tab="when", season="겨울", preview="true")["facts"]
+    d = get("/api/season/insight", tab="when", season="겨울", topic="weather")
+    assert d["params"]["topic"] == "weather" and 1 < len(d["facts"]) < len(allf) and set(d["facts"]) <= set(allf)
+    assert "날씨 대응" in sent[0] and "비수기 ·" not in sent[0]
+    q = get("/api/season/insight", tab="when", season="겨울", topic="weather", question="언제 한산해?")
+    assert q["params"]["topic"] is None and q["facts"] == allf
+    get("/api/season/insight", 422, tab="when", season="겨울", topic="spot")      # 어디 감나의 주제
+    get("/api/season/insight", 422, tab="when", season="전체", topic="weather")   # 계절을 하나 골라야 함
+    get("/api/season/insight", 404, tab="where", season="겨울", topic="region", start="2024-12", end="2025-11")   # 비교할 해가 없음
+    assert len(sent) == 2
+
+
 # ---------- 기관 질문 API (v3) ----------
 def test_q1_offpeak_ratio():
     d = get("/api/season/offpeak")

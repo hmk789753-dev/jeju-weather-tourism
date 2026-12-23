@@ -27,7 +27,7 @@ from app.schemas.season_trend import RegionResponse, SeasonRow, WhenResponse
 from app.schemas.spot import SpotResponse
 from app.services import correlation_service, spot_service
 from app.services import season_insight_service as insight_svc, season_place_service as place_svc, season_weather_service as weather_svc
-from app.services import season_part_service as part_svc, season_when_service as when_svc, season_where_service as where_svc
+from app.services import season_part_service as part_svc, season_view_service as view_svc, season_when_service as when_svc, season_where_service as where_svc
 from app.services.season_calc import season_of
 from app.services.season_period import DEFAULT_P, NoData, Period, pick, recent_label
 
@@ -227,7 +227,7 @@ def weather_kind(db: Db,
 
 
 # ── AI 해설 · 질문 ──
-def season_insight(db: Session, tab: str, season: str, question: str | None, start: str | None, end: str | None, preview: bool) -> dict:
+def season_insight(db: Session, tab: str, season: str, question: str | None, start: str | None, end: str | None, preview: bool, topic: str | None = None) -> dict:
     s = insight_svc.season_name(season)
     if s is None:
         raise HTTPException(422, "season 은 봄·여름·가을·겨울·전체 (또는 spring·summer·autumn·winter) 중 하나로 주세요.")
@@ -241,17 +241,26 @@ def season_insight(db: Session, tab: str, season: str, question: str | None, sta
         sr = where_svc.group_search(search, repo.spot_regions(db), p)
         pairs, data = (insight_svc.where_all_facts(sr) if s == "전체" else
                        insight_svc.where_facts(s, sr, search, repo.center_rows(db, p), repo.card_rows(db, "내국인 관광객", p), repo.weather_monthly(db, p)))
-    return insight_svc.insight(tab, s, question, p, pairs, data, preview, before_ai=db.close)   # AI를 기다리는 동안 DB 연결을 잡고 있지 않게
+    topic = None if (question or "").strip() else topic   # 질문이 있으면 모든 근거로 답함
+    if topic and (s == "전체" or topic not in view_svc.TOPICS[tab]):
+        raise HTTPException(422, f"topic 은 계절을 하나 고르고 {'·'.join(view_svc.TOPICS[tab])} 중 하나로 주세요.")
+    pairs = insight_svc.pick_topic(tab, topic, pairs)
+    if not pairs:
+        raise HTTPException(404, "고른 기간에 이 주제의 자료가 없습니다. 기간을 넓혀 보세요.")
+    return insight_svc.insight(tab, s, question, p, pairs, data, preview, before_ai=db.close, topic=topic)   # AI를 기다리는 동안 DB 연결을 잡고 있지 않게
 
 
 INSIGHT_DESC = ("화면과 같은 집계값만 숫자 요약(facts)으로 만들어 교육용 AI 서버에 보냅니다(원본 행 X). question 을 주면 그 질문에 답하게 합니다. "
-                "응답 = { result: { summary, risks, actions, parsed, truncated }, is_mock, facts, prompt, data }. preview=true 면 AI 없이 facts·prompt 만.")
+                "응답 = { result: { summary, risks, actions, parsed, truncated }, is_mock, facts, prompt, data }. preview=true 면 AI 없이 facts·prompt 만. data.view = AI 없이 바로 보여 줄 핵심 한 줄(headlines)과 주제별 막대(topics), 한 계절을 골랐을 때만.")
 
 
 @router.get("/insight", response_model=Insight, summary="계절 AI 인사이트 · 질문 (언제 왐서·어디 감나, tab 으로 고름)", description=INSIGHT_DESC)
 def insight(db: Db, tab: Annotated[Literal["when", "where"], Query(description="when = 언제 왐서, where = 어디 감나")] = "when",
-            season: SeasonAnyParam = "전체", question: QuestionParam = None, start: StartParam = None, end: EndParam = None, preview: PreviewParam = False):
-    return season_insight(db, tab, season, question, start, end, preview)
+            season: SeasonAnyParam = "전체", question: QuestionParam = None,
+            topic: Annotated[Literal["change", "offpeak", "weather", "region", "spot", "flow", "wkind"] | None,
+                             Query(description="AI 창의 주제 탭: 언제 왐서 change·offpeak·weather / 어디 감나 region·spot·flow·wkind. 비우면 모든 주제")] = None,
+            start: StartParam = None, end: EndParam = None, preview: PreviewParam = False):
+    return season_insight(db, tab, season, question, start, end, preview, topic)
 
 
 @router.get("/insight/when", response_model=Insight, summary="'언제 왐서' 질문 API (question · season)", description=INSIGHT_DESC)
