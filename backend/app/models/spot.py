@@ -51,7 +51,7 @@ class DatalabCenterSpotMonthly(Base):
 
 
 class VisitjejuPlace(Base):
-    """비짓제주에 소개된 장소 (식당·숙소 포함). 여기선 좌표 → 읍면동을 찾는 데만 씀."""
+    """비짓제주에 소개된 장소 (식당·숙소 포함). 좌표 → 읍면동 찾기와 /api/region/places 에 씀."""
 
     __tablename__ = "visitjeju_place"
 
@@ -63,3 +63,4 @@ class VisitjejuPlace(Base):
     region_method: Mapped[str | None] = mapped_column(Text, comment="경계 안 / 가까운 경계")
     lat: Mapped[float | None] = mapped_column(Double)
     lon: Mapped[float | None] = mapped_column(Double)
+    road_address: Mapped[str | None] = mapped_column(Text)
