@@ -177,3 +177,11 @@ def test_unverified_numbers():
 def test_unverified_checks_unit(fact, answer, want):
     # 2026-12-23 강사 피드백 2-4: 숫자만 보지 말고 단위까지
     assert ai_client.unverified({"summary": answer, "risks": [], "actions": []}, [fact]) == want
+
+
+def test_long_rule_falls_back_to_short_rule_when_cut(monkeypatch):
+    # 긴 답을 부탁했다가 잘리면 두 번째는 짧은 규칙으로 물음
+    asked, answers = [], ['{"summary": "끝난 문장이에요. 잘린', '{"summary": "짧은 답", "actions": []}']
+    monkeypatch.setattr(ai_client, "_ask", lambda p: asked.append(p) or answers.pop(0))
+    assert ai_client.parse_ai_result(ai_client.generate("긴 질문", " 길게"))["summary"] == "짧은 답"
+    assert asked == ["긴 질문 길게", "긴 질문" + ai_client.SHORT_RULE]
