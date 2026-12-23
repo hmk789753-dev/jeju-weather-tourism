@@ -4,7 +4,6 @@
 |---|---|
 | [`jeju-dashboard/`](jeju-dashboard/README.md) | **지금 쓰는 팀 대시보드.** 메인 + 언제 왐서 · 누게 오맨 · 뭐에 쓰젠 · 어디 감나 (팀 백엔드 API 연결) |
 | `tools/make_api_example.py` · `api_example_urls.txt` | 서버가 꺼졌을 때 쓰는 API 응답 저장본(`api_example.js`) 만들기 |
-| `tools/build_all_in_one.py` | 대시보드를 HTML 파일 하나로 묶기 |
 | `index.html` · `style.css` · `main.js` | 2026-12-17에 처음 만든 메인 와이어프레임 (기록용) |
 
 ## 실행

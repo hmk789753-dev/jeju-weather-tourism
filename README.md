@@ -166,7 +166,7 @@ jeju-weather-tourism/
 ├─ db/           # 팀 DB 구조 변경 이력 (Alembic 마이그레이션 0001~0007, 테이블 72개)
 ├─ frontend/     # 대시보드 화면
 │  ├─ jeju-dashboard/   # 팀 대시보드 (메인 + 언제 왐서 · 누게 오맨 · 뭐에 쓰젠 · 어디 감나)
-│  ├─ tools/            # 한 파일 묶음(build_all_in_one.py) 등 도구
+│  ├─ tools/            # 서버가 꺼졌을 때 쓰는 저장본(api_example.js) 만드는 도구
 │  └─ index.html        # 처음 만든 와이어프레임 (기록용, 지금 화면은 jeju-dashboard)
 ├─ data/         # 내 PC에만 두는 데이터 파일 (GitHub에 안 올라감)
 ├─ docs/         # 제출용 문서
