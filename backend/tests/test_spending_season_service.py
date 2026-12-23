@@ -61,14 +61,27 @@ def test_country_shares_and_per_use():
     assert cn.industry_share_pct["쇼핑"].봄 == 75.0 and cn.spending_krw.여름 is None
 
 
-def test_country_share_default_year_and_etc_last():
+def test_country_share_weighted_by_spending():
+    row = lambda ym, s, c, p, w: {"year_month": ym, "season": s, "c": c, "p": p, "w": w}  # noqa: E731
     rows = [
-        {"a": "2024-01", "b": "2024-12", "c": "기타", "v": 60.0}, {"a": "2024-01", "b": "2024-12", "c": "중국", "v": 40.0},
-        {"a": "2025-01", "b": "2025-12", "c": "대만", "v": 100.0},
+        row("2024-03", "봄", "기타", 60.0, 100.0), row("2024-03", "봄", "중국", 40.0, 100.0),
+        row("2024-04", "봄", "중국", 80.0, 300.0), row("2024-04", "봄", "대만", 20.0, 300.0),   # 3월에 없는 대만은 3월 0%
+        row("2024-06", "여름", "대만", 100.0, 50.0),
     ]
-    out = svc.country_share("2023-03", "2025-06", rows)
-    assert out.default_year == 2024 and [i.country for i in out.years[0].items] == ["중국", "그 외 나라"]
-    assert svc.country_share("2025-03", "2025-05", rows[2:]).default_year == 2025   # 다 들어가는 해가 없으면 겹치는 마지막 해
+    out = svc.country_share("2024-03", "2024-06", rows)
+    assert [i.country for i in out.items] == ["중국", "대만", "그 외 나라"]
+    assert [i.share_pct.봄 for i in out.items] == [70.0, 15.0, 15.0]   # (40×100 + 80×300) / 400
+    assert out.items[0].share_pct.여름 is None and out.items[1].share_pct.여름 == 100.0
+    assert out.months_per_season == {"봄": 2, "여름": 1, "가을": 0, "겨울": 0}
+
+
+def test_country_season_gaps():
+    row = lambda ym, s, c, p: {"year_month": ym, "season": s, "c": c, "p": p, "w": 1.0}  # noqa: E731
+    rows = [row("2024-09", "가을", "대만", 10.0), row("2024-09", "가을", "미국", 20.0), row("2024-09", "가을", "일본", 30.0), row("2024-09", "가을", "기타", 40.0),
+            row("2024-12", "겨울", "대만", 24.0), row("2024-12", "겨울", "미국", 10.0), row("2024-12", "겨울", "일본", 32.0), row("2024-12", "겨울", "기타", 34.0)]
+    out = svc.country_season_gaps(svc.country_share("2024-09", "2024-12", rows), "겨울")
+    assert [(x["country"], x["avg"], x["diff"]) for x in out] == [("대만", 17.0, 7.0), ("미국", 15.0, -5.0)]   # 3%p 안쪽 일본·'그 외 나라'는 뺌
+    assert svc.country_season_gaps(svc.country_share("2024-12", "2024-12", rows[4:]), "겨울") == []   # 한 계절뿐이면 비교 없음
 
 
 def test_country_standouts_compare_with_foreign_average():
