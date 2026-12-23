@@ -7,6 +7,8 @@ CSV 를 내려받지 않고 API 로 '지난달까지' 새 달을 채웁니다. �
   날씨    weather_station_daily · weather_station_monthly · weather_region_monthly  ← 기상청 ASOS 일자료
           계산(보건 지표 · 이상값 · 읍면동 연결)은 weather/etl_weather.py(최글라라) 함수를 그대로 가져다 씀 — 그 파일은 고치지 않음
           끝난 달만 넣음 (이번 달은 다 끝나야 들어감)
+  국가별  ijto_foreign_visitor_country_monthly ← 위 국가별 API 그대로 (2026-12-23 추가, 기관 브리핑 ④ 외국인)
+          2026-06 ~ 08 을 DB 와 비교해 12줄 모두 같음 (이름만 다름: 싱가포르→싱가폴, 아시아-기타·서구-기타→대륙별 '기타')
   dim_month                         ← 새 달이 없으면 추가 (다른 표의 외래키)
 
 키: 루트 .env 의 DATA_GO_KR_KEY (공공데이터포털, 기상청) · JEJU_DATAHUB_KEY (제주데이터허브). 키 값은 출력하지 않음.
@@ -40,6 +42,9 @@ ASOS_URL = 'https://apis.data.go.kr/1360000/AsosDalyInfoService/getWthrDataList'
 DATAHUB_URL = 'https://open.jejudatahub.net/api/proxy/{api}/{key}'
 DATAHUB = {'purpose': 'DtaDa0555D801Da508DbDtt5t1bat1ta', 'country': 'tbata552bat15Daa585t52D5a5t818t2'}
 FORMS = ('개별여행', '패키지', '부분패키지')   # 방문목적별 API 안의 '방문 형태' 3개 합 = 내국인
+# 국가별 API 이름 → DB 의 (대륙, 나라). 표에 없는 새 이름이 오면 멈춤 (나라 합 = 외국인 합계가 틀어지지 않게)
+COUNTRY = {**{c: ('아시아', c) for c in ('중국', '일본', '대만', '홍콩', '태국', '베트남', '말레이시아', '인도네시아')},
+           '싱가포르': ('아시아', '싱가폴'), '아시아-기타': ('아시아', '기타'), '미국': ('서구등', '미국'), '서구-기타': ('서구등', '기타')}
 SEASON = {12: '겨울', 1: '겨울', 2: '겨울', 3: '봄', 4: '봄', 5: '봄', 6: '여름', 7: '여름', 8: '여름', 9: '가을', 10: '가을', 11: '가을'}
 
 
@@ -99,16 +104,32 @@ def datahub_rows(api: str, a: str, b: str) -> list[dict]:
         n += 1
 
 
-def visitor_rows(months: list[str], prev_total: dict[str, int]) -> list[dict]:
-    """months 의 입도객 행 (visitor_island_monthly 모양). API 에 아직 없는 달은 빠짐."""
+def country_rows(months: list[str]) -> list[dict]:
+    """months 의 국가별 외국인 행 (ijto_foreign_visitor_country_monthly 모양). API 에 아직 없는 달은 빠짐."""
+    if not months:
+        return []
+    out = []
+    for r in datahub_rows('country', months[0], months[-1]):
+        ym = f"{r['dtYearMonth'][:4]}-{r['dtYearMonth'][4:]}"
+        if ym not in months:
+            continue
+        if r['nationality'] not in COUNTRY:
+            sys.exit(f"국가별 API 에 처음 보는 이름 '{r['nationality']}' → update_monthly.py 의 COUNTRY 에 대륙·이름을 추가하세요.")
+        group, name = COUNTRY[r['nationality']]
+        out.append({'year_month': ym, 'region_group': group, 'country': name, 'visitors': int(r['visitorCnt'])})
+    return out
+
+
+def visitor_rows(months: list[str], prev_total: dict[str, int], countries: list[dict]) -> list[dict]:
+    """months 의 입도객 행 (visitor_island_monthly 모양). 외국인 = countries(국가별 행)의 합. API 에 아직 없는 달은 빠짐."""
     if not months:
         return []
     dom, fo = defaultdict(int), defaultdict(int)
     for r in datahub_rows('purpose', months[0], months[-1]):
         if r['visitPurpose'] in FORMS:
             dom[r['dtYearMonth']] += int(r['visitorCnt'])
-    for r in datahub_rows('country', months[0], months[-1]):
-        fo[r['dtYearMonth']] += int(r['visitorCnt'])
+    for r in countries:
+        fo[r['year_month'].replace('-', '')] += r['visitors']
     out = []
     for ym in months:
         k = ym.replace('-', '')
@@ -238,16 +259,22 @@ def compare(conn, months: list[str]) -> int:
             print(f'  {c}: {len(xs)}건  예) {xs[0]}')
             bad += len(xs)
     prev = {r['year_month']: r['total_visitors'] for r in conn.execute('SELECT year_month, total_visitors FROM visitor_island_monthly')}
-    vr = visitor_rows(months, dict(prev))
+    crs = country_rows(months)
+    vr = visitor_rows(months, dict(prev), crs)
     db = {r['year_month']: r for r in conn.execute('SELECT * FROM visitor_island_monthly WHERE year_month = ANY(%s)', (months,))}
     vd = [(r['year_month'], c, r[c], db[r['year_month']][c]) for r in vr for c in r
           if r[c] != db[r['year_month']][c] and not (isinstance(r[c], float) and abs(r[c] - float(db[r['year_month']][c])) < 1e-4)]
     print(f'[visitor_island_monthly] API 에 있는 달 {[r["year_month"] for r in vr]} → 다른 칸 {len(vd)}개', *vd[:6], sep='\n  ')
-    return bad + len(vd)
+    cdb = {(r['year_month'], r['region_group'], r['country']): r['visitors'] for r in
+           conn.execute('SELECT * FROM ijto_foreign_visitor_country_monthly WHERE year_month = ANY(%s)', (months,))}
+    cd = [f'{r["year_month"]} {r["region_group"]} {r["country"]}: API {r["visitors"]} / DB {cdb.get((r["year_month"], r["region_group"], r["country"]))}'
+          for r in crs if cdb.get((r['year_month'], r['region_group'], r['country'])) != r['visitors']]
+    print(f'[ijto_foreign_visitor_country_monthly] {len(crs)}줄 비교 → 다른 줄 {len(cd)}개', *cd[:6], sep='\n  ')
+    return bad + len(vd) + len(cd)
 
 
 def main():
-    ap = argparse.ArgumentParser(description='입도객·날씨 새 달을 API 로 받아 팀 DB 에 추가')
+    ap = argparse.ArgumentParser(description='입도객·국가별·날씨 새 달을 API 로 받아 팀 DB 에 추가')
     ap.add_argument('--upload', action='store_true', help='실제로 DB 에 넣기 (없으면 확인만)')
     ap.add_argument('--by', default='hong', help='업로드한 사람 (data_update_log)')
     ap.add_argument('--note', default='API 자동 갱신 (etl/update_monthly.py)')
@@ -260,14 +287,21 @@ def main():
         end = last_full_month(dt.date.today())
         v_last = conn.execute('SELECT max(year_month) m FROM visitor_island_monthly').fetchone()['m']
         w_last = conn.execute('SELECT max(year_month) m FROM weather_station_monthly').fetchone()['m']
+        c_last = conn.execute('SELECT max(year_month) m FROM ijto_foreign_visitor_country_monthly').fetchone()['m']
         prev = {r['year_month']: r['total_visitors'] for r in conn.execute('SELECT year_month, total_visitors FROM visitor_island_monthly')}
-        vm, wm = months_between(next_ym(v_last), end), months_between(next_ym(w_last), end)
-        print(f'지난달 {end} · DB 마지막 달: 입도객 {v_last}, 날씨 {w_last}')
-        vis = visitor_rows(vm, prev)
+        vm, wm, cm = (months_between(next_ym(x), end) for x in (v_last, w_last, c_last))
+        print(f'지난달 {end} · DB 마지막 달: 입도객 {v_last}, 국가별 {c_last}, 날씨 {w_last}')
+        crs = country_rows(sorted(set(vm) | set(cm)))   # 국가별 API 는 한 번만 부름
+        vis = visitor_rows(vm, prev, [r for r in crs if r['year_month'] in vm])
+        ctry = [r for r in crs if r['year_month'] in cm]
         print(f'입도객 새 달: {[r["year_month"] for r in vis] or "없음"}'
               + (f'  (API 에 아직 없는 달: {sorted(set(vm) - {r["year_month"] for r in vis})})' if len(vis) < len(vm) else ''))
         for r in vis:
             print(f'  {r["year_month"]} 내국인 {r["domestic_visitors"]:,} · 외국인 {r["foreign_visitors"]:,} · 전체 {r["total_visitors"]:,}')
+        print(f'국가별 새 달: {sorted({r["year_month"] for r in ctry}) or "없음"}')
+        for ym in sorted({r['year_month'] for r in ctry}):
+            top = sorted((r for r in ctry if r['year_month'] == ym), key=lambda r: -r['visitors'])[:3]
+            print(f'  {ym} ' + ' · '.join(f'{r["country"]} {r["visitors"]:,}' for r in top))
         wt = weather_tables(wm) if wm else {}
         print(f'날씨 새 달: {wm or "없음"}')
         for r in wt.get('weather_station_monthly', []):
@@ -275,7 +309,7 @@ def main():
         if not a.upload:
             print('확인만 했습니다. DB 에 넣으려면 --upload 를 붙이세요.')
             return
-        new = sorted({r['year_month'] for r in vis} | set(wm))
+        new = sorted({r['year_month'] for r in vis} | {r['year_month'] for r in ctry} | set(wm))
         if not new:
             print('넣을 새 달이 없습니다.')
             return
@@ -287,6 +321,11 @@ def main():
                 res = upsert(conn, 'visitor_island_monthly', cols, ['year_month'], [[r[c] for c in cols] for r in vis])
                 log(conn, 'visitor_island_monthly', res, a.by, f'{a.note} · 제주데이터허브 {vis[0]["year_month"]}~{vis[-1]["year_month"]}')
                 print('  visitor_island_monthly', res)
+            if ctry:
+                cols = ['year_month', 'region_group', 'country', 'visitors']
+                res = upsert(conn, 'ijto_foreign_visitor_country_monthly', cols, cols[:3], [[r[c] for c in cols] for r in ctry])
+                log(conn, 'ijto_foreign_visitor_country_monthly', res, a.by, f'{a.note} · 제주데이터허브 국가별 {ctry[0]["year_month"]}~{ctry[-1]["year_month"]}')
+                print('  ijto_foreign_visitor_country_monthly', res)
             for table, recs in wt.items():
                 cols, pk, rows = table_rows(table, recs)
                 res = upsert(conn, table, cols, pk, rows)
