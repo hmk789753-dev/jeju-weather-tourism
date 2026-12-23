@@ -5,7 +5,7 @@
        tiles(s, data) : 타일 배열을 돌려줌. data = load 결과, 서버가 꺼져 있으면 null → data.js 예시값으로 그림
    · 타일 = { col: 가로 칸 수(12칸 중), row: 'grid-row 값', cls, html: 함수 }
    · 큰 유리 박스(.panel) 1개 안에 타일을 배치 — 타일은 배경 없이 구분선으로만 나눔
-   · 데이터가 없는 타일은 P.empty('제목', '/api/주소') 로 자리만 잡아 둠
+   · 데이터가 없는 타일은 P.empty('안내 문구') 로 자리만 잡아 둠
    ───────────────────────────────────────────────────────────── */
 window.JejuSub = (function () {
   var D = JEJU;
@@ -24,7 +24,7 @@ window.JejuSub = (function () {
       return '<div class="lb">' + use(icon) + label + '</div><div class="v">' + value + (unit ? '<i>' + unit + '</i>' : '') + '</div><div class="s">' + sub + '</div>';
     } };
   }
-  function empty(what, api) { return '<div class="empty"><b>' + what + ' · 데이터 연결 예정</b><code>' + api + '</code></div>'; }
+  function empty(what) { return '<div class="empty"><b>' + esc(what) + '</b></div>'; }   // API 주소·파일 이름은 화면에 쓰지 않음
   // 가로 막대: rows = [{ n: 이름, v: 값(null이면 빈칸), label: 표시 글자, on: 강조 }]
   function hbars(rows, max, unit) {
     return '<div class="hbars">' + rows.map(function (r, k) {
@@ -89,18 +89,17 @@ window.JejuSub = (function () {
 
     function draw(s, data) {
       try {
-        box.innerHTML = layout(def.tiles(s, data), s);
+        JejuDom.set(box, layout(def.tiles(s, data), s));
       } catch (err) {
         if (data == null) throw err;
         console.error('[' + name + '] API 응답으로 그리다 오류 → 예시값으로 그림', err);
-        box.innerHTML = layout(def.tiles(s, null), s);
+        JejuDom.set(box, layout(def.tiles(s, null), s));
         data = null;
       }
       placePins();
       if (def.load && foot) {
-        // 2026-12-22 팀 결정: 오류 때는 예시값만 보여 주고 아래 출처 줄은 숨김
-        foot.hidden = !data;
-        if (data) foot.textContent = '실제 데이터 · 팀 DB (API ' + JejuAPI.base + ')';
+        foot.hidden = !!data;   // 출처·내부 정보는 화면에 쓰지 않음 (2026-12-23 강사 피드백)
+        foot.textContent = data ? '' : '서버에 연결되지 않아 예시값을 보여 줍니다';
       }
     }
 
@@ -108,9 +107,9 @@ window.JejuSub = (function () {
       var s = D.seasons[key], my = ++seq;
       document.getElementById('pageChip').textContent = s.ko + ' · ' + s.range + ' 기준';
       if (!def.load) { draw(s, null); return; }
-      if (!box.innerHTML) {
-        box.innerHTML = '<section class="tile" style="grid-column:1 / -1;grid-row:1 / 4">' +
-          '<div class="empty"><b>데이터를 불러오는 중…</b><code>' + JejuAPI.base + '</code></div></section>';
+      if (!box.firstChild) {
+        JejuDom.set(box, '<section class="tile" style="grid-column:1 / -1;grid-row:1 / 4">' +
+          '<div class="empty"><b>데이터를 불러오는 중…</b></div></section>');
       }
       def.load(key).then(function (data) {
         if (my === seq) draw(s, data);

@@ -30,6 +30,9 @@ window.SK = (function () {
   const sgn = (v, d = 1) => (v > 0 ? '+' : '') + v.toFixed(d) + '%';
   const pp = v => (v >= 0 ? '+' : '') + v.toFixed(1) + '%p';
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  // 서버에서 받은 값의 태그 글자(< > ")를 모양만 비슷한 글자로 바꿈 (2026-12-22 강사 피드백 XSS)
+  //   값이 들어오는 입구 한 곳에서 막아, 그림마다 esc() 를 빠뜨려도 태그가 되지 않게. (AI 답은 aiHtml 이 모두 esc() 하므로 그대로)
+  const safe = JejuDom.plain;
   const seasonOf = m => (m >= 3 && m <= 5 ? '봄' : m >= 6 && m <= 8 ? '여름' : m >= 9 && m <= 11 ? '가을' : '겨울');
   const use = n => JejuSub.parts.use(n);
 
@@ -55,7 +58,7 @@ window.SK = (function () {
   function qget(p, o) {
     const k = qkey(p, o);
     if (QD[k]) return Promise.resolve(QD[k]);
-    return JejuAPI.get(p, withPK(p, o)).then(j => (QD[k] = j), () => {
+    return JejuAPI.get(p, withPK(p, o)).then(j => (QD[k] = safe(j)), () => {
       const v = (window.SD3 || {})[k];
       if (v) { SRC = 'file'; QD[k] = v; }
       return v || null;
@@ -64,17 +67,17 @@ window.SK = (function () {
   const Q = (p, o) => QD[qkey(p, o)] || null;
 
   /* ── 데이터: 월별 입도객 · 관광지 검색 (계절과 상관없이 한 번) ── */
-  let baseP = null;
+  let baseP = null, baseErr = null;
   function base() {
     if (baseP) return baseP;
     const off = window.SD;
-    baseP = Promise.all([JejuAPI.get('/api/season/when', withPK('/api/season/when')), JejuAPI.get('/api/season/where', withPK('/api/season/where'))]).then(([w, h]) => {
+    baseP = Promise.all([JejuAPI.get('/api/season/when', withPK('/api/season/when')), JejuAPI.get('/api/season/where', withPK('/api/season/where'))]).then(safe).then(([w, h]) => {
       const where = Object.assign({}, h); delete where.season; delete where.recent;
       // 해안선은 DB 에 없는 지도 모양 → jeju_coast.js (없으면 로컬 season_sd.js)
       const C = window.JEJU_COAST || (off && off.where) || {};
       where.coast = C.coast; where.islets = C.islets;
       return prep({ monthly: w.monthly, weather: w.weather, meta: { recent: w.recent }, where }, 'api');
-    }, () => (off ? prep(off, 'file') : null));
+    }, e => { baseErr = e; return off ? prep(off, 'file') : null; });
     return baseP;
   }
   function prep(D, src) {
@@ -322,17 +325,22 @@ window.SK = (function () {
   // AI 인사이트 자리 (표시만 · 실제 AI 호출 없음). items 가 있으면 그 자리에 숫자로 만든 자동 요약을 미리 보여 줌
   const ai = (title, items) => `<div class="sk-ai" aria-label="AI 인사이트 자리 (준비 중)"><div class="sk-ai-h"><b>AI 인사이트</b><span class="sk-badge">준비 중</span></div>
     ${items ? `<div class="sk-ai-lab">${title} · 지금은 숫자로 만든 자동 요약</div><ul>${items.map(x => `<li>${x}</li>`).join('')}</ul>` : ''}
-    <div class="sk-note">${items ? '' : '이 보기의 해설·주의할 점·제안 자리 · '}연결 예정 /api/season/insight (팀 토큰 규칙 정한 뒤)</div></div>`;
+    <div class="sk-note">${items ? '' : '이 보기의 해설·주의할 점·제안 자리 · '}연결 예정</div></div>`;
   const auto = (title, items) => ai(title, items);
   const note = s => `<div class="sk-note">${s}</div>`;
-  const none = what => `<div class="empty"><b>${what} · 자료를 불러오지 못함</b><code>backend 서버와 season_sd3.js 모두 없음</code></div>`;
+  // 안내 문구 (2026-12-22 강사 피드백): 서버 주소·파일 이름·오류 코드는 화면에 쓰지 않음
+  const OFF_TX = '현재 서버가 켜져 있지 않습니다', LATER = '잠시 후 다시 이용해 주세요', LATER_HTML = `<span style="font-size:calc(12*var(--u));color:rgba(255,255,255,.8)">${LATER}</span>`;
+  const none = what => `<div class="empty"><b>${what} · 자료를 불러오지 못했습니다</b>${LATER_HTML}</div>`;
+  // 실패 이유가 서버 꺼짐(답이 없거나 503)이면 서버 안내, 아니면 그 자료만 못 불러왔다고
+  const isOff = e => !e || !e.status || e.status === 503;
+  const fail = (e, what) => (isOff(e) ? `<div class="empty"><b>${OFF_TX}</b>${LATER_HTML}</div>` : none(what));
   // 고른 기간에 이 계절이 없을 때: 기간 안에 자료가 있는 계절 버튼 (누르면 상단 계절 버튼을 대신 누름)
   const EN = { 봄: 'spring', 여름: 'summer', 가을: 'autumn', 겨울: 'winter' };
   const noSeason = (M, S) => {
     const ok = SS.filter(s => YEARS.some(y => M.has(y, s)));
     return `<div class="sk-none"><b>${ptxt(M)}에는 ${S} 자료가 없어요</b>
       <span>자료가 월 단위라 고른 기간 안의 달만 계산해요. ${S}(${{ 봄: '3~5', 여름: '6~8', 가을: '9~11', 겨울: '12~2' }[S]}월)이 들어가게 기간을 넓히거나, 기간 안에 있는 계절을 보세요.</span>
-      <div>${ok.map(s => `<button type="button" onclick="document.querySelector('.top [data-season=${EN[s]}],[data-season=${EN[s]}]').click()">${s} 보기</button>`).join('')}</div></div>`;
+      <div>${ok.map(s => `<button type="button" data-skgo="${EN[s]}">${s} 보기</button>`).join('')}</div></div>`;
   };
   // 오른쪽 세로 칸 (그래서 · 자동 요약)
   const rail = html => T(3, '2 / 4', html.includes('sk-ai') ? html : html + ai(), 'sk-rail');
@@ -436,7 +444,7 @@ window.SK = (function () {
   /* ── 오른쪽 위: 누게 오맨처럼 글자만 (분석 기간 · 안내) ── */
   function controls(M, meta) {
     const box = document.querySelector('.page-meta');
-    if (box) box.innerHTML = `분석 기간 ${ptxt(M)}<br>${meta}`;
+    if (box) JejuDom.set(box, `분석 기간 ${ptxt(M)}<br>${meta}`);
   }
 
   /* ── 페이지 등록: JejuSub.page(long) — 첫 화면 아래는 유리 박스 안에서 스크롤 ── */
@@ -455,7 +463,11 @@ window.SK = (function () {
       long: true,
       load: key => base().then(M => (M ? need(JEJU.seasons[key].ko).then(() => M) : null)),
       tiles: (s, M) => {
-        if (!M) { cur = null; return [T(12, '1 / 4', none('계절 관광 추이'))]; }
+        if (!M) {   // 서버가 꺼짐: 예시값을 그리지 않고 안내만 (빈 화면을 '사람이 안 온다'로 잘못 읽지 않게)
+          cur = null;
+          setTimeout(() => { const f = document.querySelector('.sub-foot'); if (f) f.textContent = isOff(baseErr) ? `${OFF_TX}. ${LATER}.` : `자료를 불러오지 못했습니다. ${LATER}.`; }, 0);
+          return [T(12, '1 / 4', fail(baseErr, '계절 관광 추이'))];
+        }
         // 2026-12-21 최글라라: 고른 기간 안에 이 계절 자료가 한 달도 없으면 (예: 9월만 고르고 겨울) → 자료 있는 계절로 안내
         if (!YEARS.some(y => M.has(y, s.ko))) { cur = null; controls(M, '고른 기간 안의 달만 계산'); return [T(12, '1 / 4', noSeason(M, s.ko))]; }
         cur = { s, M };
@@ -468,7 +480,7 @@ window.SK = (function () {
       if (!cur) return;
       need(cur.s.ko).then(() => {
         const box = document.getElementById('tiles'), pn = box.closest('.panel'), y = pn ? pn.scrollTop : 0;
-        box.innerHTML = layoutAll(tilesOf());
+        JejuDom.set(box, layoutAll(tilesOf()));
         if (pn) pn.scrollTop = y;
         afterDraw();
       });
@@ -487,9 +499,10 @@ window.SK = (function () {
   function afterDraw() {
     setTimeout(() => {
       const foot = document.querySelector('.sub-foot');
+      if (foot) foot.hidden = false;   // 공통 코드(sub.js)가 숨겨도, 검색 수 주의와 자료 출처는 보여 줌
       if (foot) foot.textContent = SRC === 'api'
-        ? `실제 데이터 · 팀 DB (API ${JejuAPI.base}) · 검색 수는 실제 방문객 수가 아님`
-        : '서버에 연결되지 않아 season_sd.js(팀 DB 추출 2026-12-16) 값을 보여 줍니다 · backend 서버를 켜고 새로고침하면 실시간 API 로 바뀜'
+        ? '검색 수는 실제 방문객 수가 아님'
+        : `${OFF_TX}. 저장해 둔 2026-12-16 자료를 보여 줍니다`
       if (foot && def && def.foot) foot.textContent += ' · ' + def.foot;
       if (def && def.after) def.after();
     }, 0);
@@ -678,8 +691,9 @@ window.SK = (function () {
       const ev = head + (evs.length ? '<div class="evw">' +
         (used.length ? `<div class="evs">AI가 이 해설에 쓴 근거 ${used.length}개</div>${used.map(e => card(e, true)).join('')}` : '') +
         (rest.length ? (used.length ? `<details class="evr"><summary>나머지 근거 ${rest.length}개</summary>` : `<div class="evs">AI에게 보낸 근거 ${rest.length}개</div>`) + rest.map(e => card(e, false)).join('') + (used.length ? '</details>' : '') : '') + '</div>' : '<p>--</p>');
-      body = `<div class="res"><div><h4>핵심${q ? ' · Q. ' + esc(q) : ''}${d.is_mock ? ' · MOCK 응답' : ''}</h4><p>${esc(res.summary || '')}</p>` +
-        (res.truncated ? '<p class="cut">AI 답이 중간에 끊겨 끝난 문장까지만 보여 줍니다. 다시 누르면 새로 받습니다.</p>' : '') + '</div>' +
+      body = `<div class="res"><div><h4>핵심${q ? ' · Q. ' + esc(q) : ''}${d.is_mock ? ' · MOCK 응답' : ''}</h4><p>${esc(res.summary || '지금은 AI 해설을 받을 수 없습니다. ' + LATER + '.')}</p>` +
+        (res.truncated ? '<p class="cut">AI 답이 중간에 끊겨 끝난 문장까지만 보여 줍니다. 다시 누르면 새로 받습니다.</p>' : '') +
+        ((res.unverified || []).length ? `<p class="cut">확인 필요 · 근거 데이터에서 찾지 못한 숫자: ${esc(res.unverified.join(', '))}</p>` : '') + '</div>' +
         `<div><h4>근거 데이터</h4>${ev}</div><div><h4>지자체·관광공사 제안</h4>${li(res.actions)}</div></div>`;
     }
     return `<div class="sk-aip" data-skai-tab="${tab}" data-skai-season="${ko}"><div class="top"><h3><i>✦</i>AI 인사이트 <small>${ko} · 관광 기관 판단용</small></h3>` +
@@ -691,13 +705,14 @@ window.SK = (function () {
     const k = aiKey(tab, ko, q); aiLast = k; AIS[k] = { loading: true }; aiRefresh();
     const prm = withPK('/api/season/insight', { tab, season: ko, question: q || null });
     JejuAPI.get('/api/season/insight', prm, { timeout: 90000 }).then(d => { AIS[k] = { r: d }; aiRefresh(); }, err => {
-      const msg = err && err.detail ? err.detail : 'API 서버 또는 AI 서버에 연결하지 못했습니다.';
+      const msg = err && typeof err.detail === 'string' ? err.detail : isOff(err) ? `${OFF_TX}. ${LATER}.` : `지금은 AI 해설을 받을 수 없습니다. ${LATER}.`;
       JejuAPI.get('/api/season/insight', Object.assign({}, prm, { preview: true })).then(pv => { AIS[k] = { err: msg, facts: pv.facts }; aiRefresh(); },
         () => { AIS[k] = { err: msg }; aiRefresh(); });
     });
   }
   const aiDrop = (tab, examples) => ({ dropdown: ko => aiHtml(tab, ko, examples), ask: (q, ko) => aiAsk(tab, ko, q) });
   document.addEventListener('click', e => {
+    const go = e.target.closest('[data-skgo]'); if (go) { document.querySelector(`.seg [data-season=${go.dataset.skgo}]`).click(); return; }   // '봄 보기' → 상단 계절 버튼
     const b = e.target.closest('[data-skai-q],[data-skai-go]');
     if (b) {
       const box = b.closest('.sk-aip'), inp = window.JejuSearch && JejuSearch.input ? JejuSearch.input() : null;
@@ -758,7 +773,7 @@ window.SK = (function () {
     SS, YEARS, ptxt, span, spanYear, HEX, VC, KC, UP, DOWN,
     fmt, pct, sgn, pp, esc, seasonOf, use, st, vtl, qget, Q, qkey, withPK,
     lines, stack, groups, gbars, dbars, mlines, svg, tx, gl, hrank, rchip, donut, ring, bump, kp, cell, covidOn, big, band, itable,
-    H, T, K, so, auto, ai, note, none, rail, layout, page, aiDrop,
+    H, T, K, so, auto, ai, note, none, fail, safe, rail, layout, page, aiDrop,
     corr, wxCorr, rWord, rTxt, wxRead, wxCombo, wxScatter, wxSeg, WXK, WXC,
     redraw: () => {}
   };

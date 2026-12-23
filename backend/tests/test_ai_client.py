@@ -51,6 +51,7 @@ def test_parse_mock_answer_falls_back():
 
 def test_generate_sends_token(monkeypatch):
     sent = {}
+    monkeypatch.setattr(ai_client, "health", lambda: True)
 
     def fake_post(url, headers, json, timeout):
         sent.update(url=url, headers=headers, json=json)
@@ -61,10 +62,25 @@ def test_generate_sends_token(monkeypatch):
     assert ai_client.generate("hello") == "[MOCK] hello"
     assert sent["url"].endswith("/ai/generate")
     assert sent["headers"] == {"X-Team-Token": "team9"}
-    assert sent["json"] == {"prompt": "hello"}
+    assert sent["json"] == {"prompt": "hello" + ai_client.SHORT_RULE}
+
+
+@pytest.mark.parametrize("second, want", [
+    (FakeResponse(200, {"result": '{"summary": "두 번째는 온전해요.", "actions": []}'}), "두 번째는 온전해요."),
+    (FakeResponse(500, {"detail": "x"}), "첫 문장이에요."),   # 다시 물은 게 실패하면 첫 답의 끝난 문장
+])
+def test_generate_asks_once_more_when_cut(monkeypatch, second, want):
+    # #13: 잘린 답이면 한 번만 다시 물음
+    answers = [FakeResponse(200, {"result": '{"summary": "첫 문장이에요. 두 번째는 중간에'}), second]
+    monkeypatch.setattr(ai_client, "ANSWERS", {})
+    monkeypatch.setattr(ai_client, "health", lambda: True)
+    monkeypatch.setenv("AI_TEAM_TOKEN", "x")
+    monkeypatch.setattr(ai_client.httpx, "post", lambda *a, **k: answers.pop(0))
+    assert ai_client.parse_ai_result(ai_client.generate("q"))["summary"] == want and answers == []
 
 
 def test_generate_errors(monkeypatch):
+    monkeypatch.setattr(ai_client, "health", lambda: True)
     monkeypatch.setenv("AI_TEAM_TOKEN", "")
     with pytest.raises(HTTPException) as e:
         ai_client.generate("x")
@@ -74,7 +90,7 @@ def test_generate_errors(monkeypatch):
     monkeypatch.setattr(ai_client.httpx, "post", lambda *a, **k: FakeResponse(401, {"detail": "x"}))
     with pytest.raises(HTTPException) as e:
         ai_client.generate("x")
-    assert e.value.status_code == 502 and "401" in e.value.detail
+    assert e.value.status_code == 502 and e.value.detail == ai_client.AI_OFF   # 이유(401)는 로그에만
 
     def down(*a, **k):
         raise httpx.ConnectError("refused")
@@ -83,3 +99,81 @@ def test_generate_errors(monkeypatch):
     with pytest.raises(HTTPException) as e:
         ai_client.generate("x")
     assert e.value.status_code == 502
+
+
+def test_generate_checks_health_first(monkeypatch):
+    # 꺼진 서버에는 질문을 보내지 않고 바로 안내
+    def boom(*a, **k):
+        raise AssertionError("꺼진 서버에 질문을 보내면 안 됨")
+
+    monkeypatch.setenv("AI_TEAM_TOKEN", "team9")
+    monkeypatch.setattr(ai_client, "health", lambda: False)
+    monkeypatch.setattr(ai_client.httpx, "post", boom)
+    with pytest.raises(HTTPException) as e:
+        ai_client.generate("x")
+    assert e.value.status_code == 503 and e.value.detail == ai_client.AI_OFF
+
+
+def test_generate_empty_answer_is_error(monkeypatch):
+    # 답이 비었는데 로딩만 끝나는 경우 → 빈 칸 대신 안내
+    monkeypatch.setenv("AI_TEAM_TOKEN", "team9")
+    monkeypatch.setattr(ai_client, "health", lambda: True)
+    monkeypatch.setattr(ai_client.httpx, "post", lambda *a, **k: FakeResponse(200, {"result": "  "}))
+    with pytest.raises(HTTPException) as e:
+        ai_client.generate("x")
+    assert e.value.status_code == 502
+
+
+def test_parse_empty_summary_is_error():
+    with pytest.raises(HTTPException) as e:
+        ai_client.parse_ai_result('{"summary": "", "risks": [], "actions": []}')
+    assert e.value.status_code == 502 and e.value.detail == ai_client.AI_OFF
+
+
+def test_no_address_means_off(monkeypatch):
+    # .env 에 AI_BASE_URL 이 없으면 어디에도 요청하지 않고 안내만
+    monkeypatch.setenv("AI_TEAM_TOKEN", "team9")
+    monkeypatch.setattr(ai_client, "AI_BASE_URL", "")
+    assert ai_client.health() is False
+    with pytest.raises(HTTPException) as e:
+        ai_client.generate("x")
+    assert e.value.status_code == 503 and e.value.detail == ai_client.AI_OFF
+
+
+def test_same_question_reuses_full_answer(monkeypatch):
+    calls = []
+    full, cut = '{"summary": "겨울에 줄었어요.", "actions": []}', '{"summary": "첫 문장이에요. 두 번째는'
+    monkeypatch.setenv("AI_TEAM_TOKEN", "team9")
+    monkeypatch.setattr(ai_client, "health", lambda: True)
+    monkeypatch.setattr(ai_client.httpx, "post", lambda url, headers, json, timeout: calls.append(1) or FakeResponse(200, {"result": cut if json["prompt"].startswith("cut") else full}))
+    assert ai_client.generate("a") == full and ai_client.generate("cut") == cut
+    monkeypatch.setattr(ai_client, "health", lambda: False)   # 그 뒤 AI 서버가 멈춤
+    assert ai_client.generate("a") == full and len(calls) == 3   # a 한 번 + 잘린 답이라 두 번, 그 뒤는 받아 둔 답
+    with pytest.raises(HTTPException):
+        ai_client.generate("cut")                                 # 잘린 답은 기억하지 않음
+
+
+def test_unverified_numbers():
+    facts = ["겨울 월평균 1,020,345명, 전년 대비 -17.2%", "외국인 비중 11.0%", "카드 매출 35.4억 원", "비 오는 달 r -0.60, 2024 → 2025"]
+    ok = {"summary": "2025년 겨울 월평균 102만 명으로 17% 줄었고 외국인은 11%예요.", "risks": ["매출 35억 원"], "actions": ["2가지를 하세요"]}
+    assert ai_client.unverified(ok, facts) == []
+    bad = {"summary": "외국인이 25% 늘었어요.", "risks": [], "actions": ["25% 할인", "3만 명 유치"]}
+    assert ai_client.unverified(bad, facts) == ["25%", "3만 명"]
+
+
+@pytest.mark.parametrize("fact, answer, want", [
+    ("입도객 12명", "12명이에요", []),
+    ("입도객 12명", "12%예요", ["12%"]),                        # 숫자는 같아도 단위가 다름 (강사님 예)
+    ("비중 +2.5%p", "2.5% 늘었어요", ["2.5%"]),                 # %p 와 % 는 다름
+    ("비 온 날 12일, 검색 12위", "12% 줄었어요", ["12%"]),       # 날수·순위를 비율로 바꿔 말함
+    ("상관 r 0.60, 2025년", "0.6% 줄었고 2025명", ["0.6%", "2025명"]),   # 단위 없는 숫자·연도
+    ("해변·바다 26.2→22.3%", "26.2%에서 22.3%로", []),          # 단위가 뒤에만 적힌 근거
+    ("1인당 25.1만 → 24.0만 원", "25만 원에서 24만 원", []),
+    ("세화해수욕장 ×4.77", "4.8배 더 찾아요", []),
+    ("같은 달 2,224억", "2,224억 원", []),
+    ("같은 달 2억", "2% 늘었어요", ["2%"]),
+    ("평균기온 7.9℃", "평균 7.9도", []),                        # 말만 다르고 같은 단위
+])
+def test_unverified_checks_unit(fact, answer, want):
+    # 2026-12-23 강사 피드백 2-4: 숫자만 보지 말고 단위까지
+    assert ai_client.unverified({"summary": answer, "risks": [], "actions": []}, [fact]) == want

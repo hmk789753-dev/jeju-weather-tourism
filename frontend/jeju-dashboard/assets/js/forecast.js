@@ -21,7 +21,7 @@
   var btn = document.createElement('button');
   btn.type = 'button'; btn.className = 'fc-open';
   btn.setAttribute('aria-haspopup', 'dialog');
-  btn.innerHTML = '<svg class="ic"><use href="#i-chart"/></svg>다음 3개월 예측<svg class="ic"><use href="#i-arrow"/></svg>';
+  JejuDom.set(btn, '<svg class="ic"><use href="#i-chart"/></svg>다음 3개월 예측<svg class="ic"><use href="#i-arrow"/></svg>');
   var row = document.createElement('div');
   row.className = 'hero-top';
   chip.parentNode.insertBefore(row, chip);
@@ -30,7 +30,7 @@
   /* ── 상자 ── */
   var wrap = document.createElement('div');
   wrap.className = 'fc-wrap'; wrap.hidden = true;
-  wrap.innerHTML = '<section class="fc-box" role="dialog" aria-modal="true" aria-labelledby="fcTitle"><button type="button" class="fc-x" aria-label="닫기">×</button><div class="fc-body"></div></section>';
+  JejuDom.set(wrap, '<section class="fc-box" role="dialog" aria-modal="true" aria-labelledby="fcTitle"><button type="button" class="fc-x" aria-label="닫기">×</button><div class="fc-body"></div></section>');
   document.body.appendChild(wrap);
   var body = wrap.querySelector('.fc-body');
   var data = null, loading = null, kind = 0;   // kind: 차트에 그릴 구분 (0 전체 · 1 내국인 · 2 외국인)
@@ -56,14 +56,14 @@
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
 
   function load() {
-    body.innerHTML = '<h3 id="fcTitle">다음 3개월 입도객 예측</h3><p class="fc-msg"><span class="sd-spin"></span>최근 자료로 예측을 계산하는 중…</p>';
+    JejuDom.set(body, '<h3 id="fcTitle">다음 3개월 입도객 예측</h3><p class="fc-msg"><span class="sd-spin"></span>최근 자료로 예측을 계산하는 중…</p>');
     if (loading) return;
     loading = JejuAPI.get('/api/forecast/visitors', { ahead: 3 }).then(function (d) {
       data = d; loading = null; if (!wrap.hidden) draw();
     }, function (err) {
       loading = null;
-      body.innerHTML = '<h3 id="fcTitle">다음 3개월 입도객 예측</h3><p class="fc-msg"><b>예측을 불러오지 못했습니다.</b> ' +
-        esc(err && err.detail ? err.detail : '백엔드 서버(127.0.0.1:8000)를 켜면 예측이 나옵니다.') + '</p><code class="fc-code">/api/forecast/visitors</code>';
+      JejuDom.set(body, '<h3 id="fcTitle">다음 3개월 입도객 예측</h3><p class="fc-msg"><b>예측을 불러오지 못했습니다.</b> ' +
+        esc(JejuAPI.why(err)) + '</p>');
     });
   }
 
@@ -139,7 +139,7 @@
     var tabs = d.items.map(function (it, i) {
       return '<button type="button" data-kind="' + i + '"' + (i === kind ? ' class="on" aria-pressed="true"' : ' aria-pressed="false"') + '>' + esc(it.visitor_type) + '</button>';
     }).join('');
-    body.innerHTML =
+    JejuDom.set(body,
       '<small class="fc-kicker">' + d.base_month.replace('-', '.') + '까지 자료로 계산 · 통계 예측</small>' +
       '<h3 id="fcTitle">다음 3개월 입도객 예측 <span>' + m1.replace('-', '.') + ' – ' + m3.replace('-', '.') + '</span></h3>' +
       '<div class="fc-cards">' + [0, 1, 2].map(card).join('') + '</div>' +
@@ -149,6 +149,6 @@
       '<p class="fc-note"><b>읽는 법</b> · 정확도 = 100 − 최근 12개월을 같은 방법·같은 거리(1·2·3개월 앞)로 예측해 본 평균 오차. 멀리 볼수록 낮아집니다. ' +
       '· 80% 범위 = 실제 값이 10번 중 8번 들어간 폭. ' +
       '· 방법: 전체 ' + esc(d.items[0].method) + ', 내국인 · 외국인 ' + esc(d.items[1].method) + ' (방법이 달라 내국인 + 외국인이 전체와 조금 다를 수 있음). ' +
-      '· 실제 자료가 아니라 통계로 계산한 값이며, 새 달 자료가 들어오면 자동으로 다시 계산됩니다.</p>';
+      '· 실제 자료가 아니라 통계로 계산한 값이며, 새 달 자료가 들어오면 자동으로 다시 계산됩니다.</p>');
   }
 })();

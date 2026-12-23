@@ -63,12 +63,12 @@
       '<small>' + esc(card.querySelector('small').textContent) + (d.kind ? ' · ' + esc(d.kind) : '') + '</small>' +
       '<h3>' + esc(card.querySelector('strong').textContent) + '</h3>';
     if (!d.name) {
-      box.innerHTML = head + '<p class="sd-msg">서버에 연결되지 않아 예시값을 보여 주는 중이라 자세한 내용이 없습니다. backend 서버를 켜고 새로고침하세요.</p>';
+      JejuDom.set(box, head + '<p class="sd-msg">서버에 연결되지 않아 예시값을 보여 주는 중이라 자세한 내용이 없습니다. 잠시 후 다시 이용해 주세요.</p>');
       return;
     }
-    box.innerHTML = head + '<p class="sd-msg"><span class="sd-spin"></span>' + esc(d.name) + ' 자료를 불러오는 중…</p>';
-    load(d.name, s.ko).then(function (x) { if (my === seq) box.innerHTML = head + render(d, s, x); },
-      function () { if (my === seq) box.innerHTML = head + '<p class="sd-msg">자료를 불러오지 못했습니다. 잠시 뒤 다시 눌러 주세요.</p>'; });
+    JejuDom.set(box, head + '<p class="sd-msg"><span class="sd-spin"></span>' + esc(d.name) + ' 자료를 불러오는 중…</p>');
+    load(d.name, s.ko).then(function (x) { if (my === seq) JejuDom.set(box, head + render(d, s, x)); },
+      function () { if (my === seq) JejuDom.set(box, head + '<p class="sd-msg">자료를 불러오지 못했습니다. 잠시 뒤 다시 눌러 주세요.</p>'); });
   }
 
   /* ══ 큰 카드: 제주 · 계절 평균 ══ */
@@ -77,7 +77,7 @@
     var head = '<button type="button" class="sd-x" aria-label="닫기">×</button>' +
       '<small>' + esc(card.querySelector('#kLabel').textContent) + ' · ' + esc(JejuPeriod.range ? JejuPeriod.text() : '최근 3년') + '</small>' +
       '<h3>' + s.ko + ' 자세히 보기</h3>';
-    box.innerHTML = head + '<p class="sd-msg"><span class="sd-spin"></span>' + s.ko + ' 자료를 불러오는 중…</p>';
+    JejuDom.set(box, head + '<p class="sd-msg"><span class="sd-spin"></span>' + s.ko + ' 자료를 불러오는 중…</p>');
     JejuMain.ready.then(function (B) {
       if (!B.live) throw new Error('demo');
       return Promise.all([
@@ -87,12 +87,12 @@
         JejuAPI.get('/api/season/summary', { season: s.ko }).then(null, function () { return null; })
       ]);
     }).then(function (r) {
-      if (my === seq) box.innerHTML = head + weatherPart(s, r[1]) + monthPart(s, r[0]) + yearPart(key, s, r[0], r[2]);
+      if (my === seq) JejuDom.set(box, head + weatherPart(s, r[1]) + monthPart(s, r[0]) + yearPart(key, s, r[0], r[2]));
     }, function (e) {
       if (my !== seq) return;
-      box.innerHTML = head + '<p class="sd-msg">' + (e && e.message === 'demo'
-        ? '서버에 연결되지 않아 예시값을 보여 주는 중이라 자세한 내용이 없습니다. backend 서버를 켜고 새로고침하세요.'
-        : '자료를 불러오지 못했습니다. 잠시 뒤 다시 눌러 주세요.') + '</p>';
+      JejuDom.set(box, head + '<p class="sd-msg">' + (e && e.message === 'demo'
+        ? '서버에 연결되지 않아 예시값을 보여 주는 중이라 자세한 내용이 없습니다. 잠시 후 다시 이용해 주세요.'
+        : '자료를 불러오지 못했습니다. 잠시 뒤 다시 눌러 주세요.') + '</p>');
     });
   }
 

@@ -21,6 +21,7 @@ from pydantic import BaseModel
 
 from app.db import get_conn
 from app import ai_client
+from app.logging_setup import DB_ERROR, logger
 from app.routers.insights import Insight, answer
 
 router = APIRouter(prefix="/api/season", tags=["계절별 관광 추이"])
@@ -621,7 +622,8 @@ def center_rows(conn, p: Period) -> list[dict]:
                                WHERE year_month BETWEEN %(s)s AND %(e)s AND category_large IS DISTINCT FROM '숙박' AND spot_name !~ %(x)s""",
                             {"s": p[0], "e": p[1], "x": CENTER_EXCLUDE}).fetchall()
     except psycopg.errors.UndefinedTable as e:
-        raise HTTPException(503, "중심 관광지 표가 아직 없습니다 (python etl/load_datalab_center.py)") from e
+        logger.error("중심 관광지 표가 없음: python etl/load_datalab_center.py 로 적재 필요")
+        raise HTTPException(503, DB_ERROR) from e
 
 
 @router.get(
@@ -1091,10 +1093,12 @@ def season_insight(conn, tab: str, season: str, question: str | None, start: str
     if preview:
         out = answer(f"season-{tab}", params, data, prompt, True)
     else:   # 원문에서 basis(AI가 쓴 근거 번호)를 따로 읽으려고 직접 부름
+        conn.close()   # 숫자는 다 모았으니 AI를 기다리는 동안 DB 연결을 잡고 있지 않게 먼저 닫음
         text = ai_client.generate(prompt)
         out = {"topic": f"season-{tab}", "params": params, "data": data, "prompt": prompt,
                "result": ai_client.parse_ai_result(text), "is_mock": text.startswith("[MOCK]")}
         out["result"]["basis"] = [n for n in _basis(text) if 1 <= n <= len(pairs)]
+        out["result"]["unverified"] = ai_client.unverified(out["result"], facts)
     EV = EV_WHEN if tab == "when" else EV_WHERE
     out["facts"] = facts
     out["evidence"] = [{"n": n, "text": t, "chart": EV[k][0], "label": EV[k][1], "opt": None, "bars": None} for n, (t, k) in enumerate(pairs, 1)]

@@ -301,7 +301,7 @@
 | 설명 | 선택한 계절의 집계값을 숫자 요약(`facts`)으로 만들어 교육용 AI 서버에 해설을 요청. `who`는 누게 오맨 화면과 같은 기준·순서(① 국적 비교 기준 계절 vs 마지막 계절·출발 권역 비중 ② 비교 기준 대비(+연평균)·월별 추이 ③ 방문 목적·여행 형태·연령 비중), `what`은 뭐에 쓰젠 화면과 같은 기준·순서(① 마지막 계절 하루 평균 관광 소비·비교 기준 대비(+연평균)·월별 추이 ② 업종별 소비 비중·나라별 외국인 카드 소비 ③ 비교 기준→마지막 계절 소비 변화를 입도객·1인당·물가로 분해), 화면과 같은 고른 기간(`start`~`end`, 기본 최근 3년) 안에서 계산. **비교 기준 = 고른 기간 안 석 달이 다 찬 그 계절의 처음 → 끝**(기간 안에 하나뿐이면 기간 밖 전년, 기준이 코로나 기간이면 근거에 표시). 원본 행은 보내지 않음. 호출·응답 정리는 팀 공통 `ai_client`·`insights.answer` 재사용 |
 | 요청 파라미터 | `tab`(who·what), `season`(봄·여름·가을·겨울), `question`(선택, 200자 이내), `preview`(true 면 AI 없이 근거 숫자와 프롬프트만), `start`·`end`(기간, 계절 단위 · 기본 2023-03~2026-02) |
 | 응답 | 공통 인사이트 형식(`topic`, `params`, `data`, `prompt`, `result{summary, risks, actions, parsed}`, `is_mock`) + `facts`(AI에게 보낸 근거 숫자 줄) |
-| 오류 | 고른 기간에 석 달이 다 찬 그 계절이 없으면 404 '해당 기간의 데이터는 없습니다', `.env`의 `AI_TEAM_TOKEN`이 비면 503, AI 서버 연결 실패·토큰 오류는 502 |
+| 오류 | 고른 기간에 석 달이 다 찬 그 계절이 없으면 404 '해당 기간의 데이터는 없습니다', 토큰이 없거나 AI 서버가 꺼져 있으면 503, 토큰 오류·답 오류는 502 |
 
 ## 날씨 (최글라라)
 
@@ -716,14 +716,14 @@
 > **흐름:** DB 조회 → 분석 API가 계산한 **집계값만** 골라 프롬프트 작성 → 교육용 AI 서버(`POST /ai/generate`, 헤더 `X-Team-Token`) → JSON 정리 → 응답
 > **프롬프트 규칙(팀 공통):** 첫 줄에 역할 / 원본 행 대신 집계값 / `{"summary", "risks", "actions"}` JSON 한 개로만 답하게 / JSON이 아니면 원문을 `summary`에 넣고 `parsed: false`
 > **`preview=true`:** AI를 부르지 않고 집계값(`data`)과 프롬프트만 돌려줍니다. 프롬프트 점검, AI 서버가 꺼져 있을 때 사용
-> **설정:** 레포 루트 `.env`에 `AI_TEAM_TOKEN=team?` (필수), `AI_BASE_URL`(기본 `http://172.18.31.50:8001`). 토큰은 브라우저 코드에 넣지 않습니다.
+> **설정:** 레포 루트 `.env`에 `AI_TEAM_TOKEN=team?` (필수), `AI_BASE_URL`(필수, 주소는 디스코드에서 확인). 토큰은 브라우저 코드에 넣지 않습니다.
 
 | API | 설명 | 요청 파라미터 |
 |---|---|---|
 | `GET /api/insights/weather-visitors` | 기간 전체: 비·폭우·강풍·폭염인 날 입도객 차이 + 날씨 지표 5개와 입도객의 상관계수(계절 효과 제거) 해설 | `start`, `end`, `preview` |
 | `GET /api/insights/month` | 한 달: 그달 입도객·카드 매출·날씨가 같은 월 평균과 얼마나 달랐는지 해설 | `year_month`(필수), `preview` |
 | `GET /api/insights/region` | 읍면동: 날씨에 따른 그 지역 카드 매출 변화, 매출이 가장 적었던·많았던 달 해설 | `region_name`(필수), `start`, `end`, `preview` |
-| `GET /api/insights/ai-health` | AI 서버에 닿는지, 토큰이 설정됐는지 확인 | 없음 |
+| `GET /api/insights/ai-health` | AI 서버에 닿는지(`reachable`), 토큰이 설정됐는지(`token_set`) 확인. 서버 주소는 응답에 넣지 않음 | 없음 |
 
 ```json
 {
@@ -744,8 +744,9 @@
 
 | 상황 | 코드 |
 |---|---|
-| `.env`에 `AI_TEAM_TOKEN`이 없음 | `503` |
-| AI 서버 연결 실패, 토큰 틀림(401), AI 서버 오류 | `502` |
+| 토큰이 없음, AI 서버가 꺼져 있음 (질문 전에 3초 안에 확인) | `503` |
+| 답을 기다리다 끊김, 토큰 틀림(401), AI 서버 오류, 빈 답 | `502` |
+| 위 오류의 `detail`은 모두 "지금은 AI 해설을 받을 수 없습니다. 잠시 후 다시 이용해 주세요." (이유는 서버 로그에만) | |
 | 없는 연월·읍면동 | `404` |
 
 ## 계절별 관광 추이 (최글라라 · 대시보드 '언제 오나'·'어디 가나')
@@ -766,7 +767,6 @@
 | `GET /api/season/recovery` | **Q2 회복률:** 계절별 최근 완전한 계절의 1일 평균 ÷ 2019 같은 계절(`recovery_pct`, 2019 = 100), `series`, 가장 느린 계절 `slowest` | `season`, `visitor_type` | `visitor_island_monthly` |
 | `GET /api/season/region-change` | **Q7 관심이 늘어난·줄어든 지역:** 읍면동 검색 비중 변화 `change_pp`, `rising`·`falling`, 상위 3개 지역 비중. `compare=코로나 전`(기본) = 2019(겨울 2018) → 기간, `compare=기간 처음` = 기간 첫해 → 마지막 해(쓴 연도 `span`) | `season`, `limit`(기본 5), `start`, `end`, `compare` | `popular_spot_monthly`, `dim_month` |
 | `GET /api/season/spots` | **Q9 계절마다 뜨는 관광지:** 기간 검색 Top + 계절 특화도 `lift`, 2019(겨울 2018) 순위 `rank_2019`, `is_new` | `season`, `age_group`, `limit`(기본 10), `start`, `end` | `popular_spot_monthly` |
-| `GET /api/season/attractions` | **유료관광지 실제 입장객 (2018~, 한국관광 데이터랩):** 계절연도별 합계 `yearly`(코로나 구간 `is_covid`), 기간 계절 평균 Top `top`, 기간 첫해 → 마지막 해 `rising`·`falling`(첫해 3천 명 이상), 두 해 모두 있는 곳 합계 변화 `total_change_pct`, 쓴 연도 `span` | `season`, `visitor_type`, `limit`(기본 5), `start`, `end` | `datalab_paid_attraction_monthly` (적재 전이면 `503`) |
 | `GET /api/season/card-region` | **실제 소비 지역 (BC카드 읍면동 매출, 2020~):** 기간 계절 평균 매출 Top `top`(억 원·비중·주 업종, 공항 `is_airport`), 같은 계절연도 검색 비중 순위 `search_rank`와 차이 `gap`(검색 순위 − 카드 순위, +면 관심보다 돈을 더 씀), 첫해 → 마지막 해 `rising`·`falling`(첫해 10억 원 이상), 업종 비중 `industries`, 계절연도별 합계 `yearly` (2026-12-21 추가) | `season`, `consumer_type`(내국인 관광객·도민), `limit`(기본 5), `start`, `end` | `card_region_industry_sales`, `popular_spot_monthly` |
 | `GET /api/season/weather-impact` | **Q11 날씨 충격:** 비(1mm↑)·큰비(30mm↑)·강풍(20m/s↑)·폭염(33℃↑) 날 입도객이 같은 연·월·요일 평균보다 몇 % (`vs_expected_pct`). 코로나 구간 제외, 관측소 4곳 | `season`, `visitor_type` | `visitor_island_daily`, `weather_station_daily` |
 | `GET /api/season/weather-kind` | **Q12 날씨 × 관광지 유형:** 12개월 날씨와 유형별 검색 비중, 한 단계 오를 때 변화 `per_step_pp`, 계절 패턴 `r_season`, 계절 효과 뺀 `r_dev`, 설명 `summary` | `weather`(`avg_temp_c`·`rain_mm`·`max_gust_ms`), `age_group` | `weather_station_monthly`, `popular_spot_monthly` |
