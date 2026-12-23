@@ -115,3 +115,33 @@ def test_season_standouts():
     more, less = svc.season_standouts(items, "봄")
     assert more == [("골프장", 100.0)] and less == [("콘도", -60.0)]
     assert svc.season_standouts(items, "여름", top=1)[0] == [("콘도", 20.0)]
+
+
+def test_industry_age():
+    """업종 × 연령: 10대+20대, 60대 이상으로 묶고 관광총소비 몫과의 차이(%p). 전체 행이 없는 시는 뺌."""
+    def r(c, ind, **v):
+        return [{"sigungu": c, "industry": ind, "age_group": a, "share": x, "months": 2} for a, x in v.items()]
+    rows = (r("제주시", svc.TOTAL, **{"10대": 5, "20대": 15, "30대": 80}) + r("제주시", "골프장", **{"30대": 20, "60대": 50, "70대": 20, "80대": 10})
+            + r("서귀포시", "골프장", **{"30대": 100}))
+    out = svc.industry_age("2024-01", "2024-02", rows)
+    assert [x.sigungu_name for x in out.regions] == ["제주시"] and out.months == 2
+    g = out.regions[0].items[0]
+    assert out.regions[0].total_pct["20대 이하"] == 20.0 and g.share_pct["60대 이상"] == 80.0
+    assert (g.diff_pp["30대"], g.diff_pp["20대 이하"], g.diff_pp["60대 이상"]) == (-60.0, -20.0, 80.0)
+
+
+def test_flow_word():
+    """늘고 있나 줄고 있나: step 보다 작은 변화는 그대로 · 한 번 꺾임 · 두 번 넘게 꺾이면 기울기로."""
+    say = lambda *v, step=0.1: svc.flow_word(list(v), step)  # noqa: E731
+    assert say(66.0) is None
+    assert say(66.0, 66.05) == ("거의 그대로예요", 0) and say(66.0, 67.0) == ("늘었어요", 1)
+    assert say(66.0, 65.5, 65.45, 65.0) == ("줄고 있어요", -1)
+    assert say(65.0, 66.0, 65.5) == ("늘다가 줄고 있어요", -1) and say(66.0, 65.0, 65.5) == ("줄다가 다시 늘고 있어요", 1)
+    assert say(64.0, 65.0, 64.9, 64.5, 66.0) == ("오르내리며 늘고 있어요", 1) and say(65.0, 66.0, 65.0, 66.0, 65.0) == ("오르내리고 있어요", 0)
+
+
+def test_flows_complete_seasons_only():
+    """석 달이 다 찬 계절끼리만 비교: 두 해면 말이 나오고, 잘린 해는 흐름에서 뺌."""
+    rows = [dict(r, k="20대 소비액", v=66.0 if r["year"] == 2024 else 65.0) for r in month_rows(2024, 3, 13)]
+    (i,) = svc.flows("2024-03", "2025-03", rows).items
+    assert i.name == "20대 소비" and i.flow["봄"] is None and i.avg.봄 == 65.8 and [p.is_complete for p in i.trend if p.season == "봄"] == [True, False]

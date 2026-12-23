@@ -4,6 +4,8 @@
    · 데이터: 팀 백엔드 (backend/app/routers/season.py, 명세 docs/04_API_명세.md '계절' 절)
        /api/visitors/season/trend     계절연도 × 계절 하루 평균 입도객 (내국인·외국인)
        /api/visitors/season/segments  집단별 계절 비중 (방문 목적·여행 형태·연령 / 외국인 국적 country / 내국인 출발 권역 origin)
+       /api/visitors/season/national  전국과 비교한 제주 (관광수요 지수: 이동거리·다양성. 자원수요는 뭐에 쓰젠 '한눈에'에서 씀)
+       /api/spending/season/country   지도에서 나라를 누르면 여는 창: 외국인 카드 소비 비중·업종·결제 1건 평균 (누를 때만 부름)
        /api/visitors/monthly          월별 내국인·외국인 방문 수 (고른 기간의 첫 달 ~ 마지막 달)
    · 비교 기준 = 고른 기간의 처음 → 끝 (JejuCharts.span). 계절마다 기간 안 석 달이 다 찬 첫 계절과 마지막 계절을 비교 (숫자 카드·국적 모두)
      기간 안에 그 계절이 하나뿐이면 비교 없음(기간 밖 전년 안 씀) · 기준이 코로나 기간이면 경고 — 2026-12-21
@@ -47,10 +49,10 @@
       return Promise.all([
         seg('purpose'), seg('travel_type'), seg('age'), seg('origin'),
         JejuAPI.get('/api/visitors/monthly', { start: firstMonth, end: lastMonth })
-      ].concat(countryCalls, [countryAll])).then(function (r) {
+      ].concat(countryCalls, [JejuAPI.get('/api/visitors/season/national', { start: R.start, end: R.end }).catch(function () { return null; }), countryAll])).then(function (r) {
         var country = {};
         kos.forEach(function (x, k) { country[x.ko] = { year: x.sp.now.season_year, y0: x.sp.base.season_year, base: r[5 + k * 2], now: r[6 + k * 2] }; });
-        return { trend: trend, seg: { purpose: r[0], travel_type: r[1], age: r[2] }, origin: r[3], monthly: r[4], country: country, countryAll: r[r.length - 1] };
+        return { trend: trend, seg: { purpose: r[0], travel_type: r[1], age: r[2] }, origin: r[3], monthly: r[4], country: country, national: r[r.length - 2], countryAll: r[r.length - 1] };
       });
     });
   }
@@ -125,11 +127,11 @@
         }).filter(function (r) { return r.lon != null; });
         var fr = crow.map(function (c) {
           var dd = c.b - c.a;
-          return { name: c.name, share: c.p, sub: pair ? pp(dd) : '', up: dd >= 0,
+          return { name: c.name, key: c.name, share: c.p, sub: pair ? pp(dd) : '', up: dd >= 0,
             tip: c.name + ' → 제주 · ' + ko + '\n외국인 입도객 중 ' + P.f1(c.p) + '% (' + PT() + ' ' + ko + ' 평균)' +
-              (pair ? '\n' + by + ' ' + ko + ' ' + P.f1(c.a) + '% → ' + cy + ' ' + ko + ' ' + P.f1(c.b) + '% (' + pp(dd) + ')' : '') + restTip(c) };
+              (pair ? '\n' + by + ' ' + ko + ' ' + P.f1(c.a) + '% → ' + cy + ' ' + ko + ' ' + P.f1(c.b) + '% (' + pp(dd) + ')' : '') + restTip(c) + '\n\n(누르면 쓰는 돈 비중)' };
         });
-        return P.head('어디서 제주로 오나? — ' + ko, '화살표 굵기 = 비중 · 계절은 위 계절 버튼으로') +
+        return P.head('어디서 제주로 오나? — ' + ko, '화살표 굵기 = 비중 · 나라를 누르면 쓰는 돈 비중이 나옵니다') +
           C.legend([['sw', '내국인 출발 권역 · 내국인 관광객 중 비중 (' + (org.length ? PT() : NODATA) + ')', '#fff'], ['sw', '외국인 국적 · 외국인 입도객 중 비중 (' + (crow.length ? PT() : NODATA) + ')', 'var(--accent)']]) +
           C.flowMap(window.JEJU_MAP, dom, fr) +
           '<div class="jc-how">' + (pair ? '국기 옆 작은 숫자 = 고른 기간의 처음 → 끝(' + by + ' → ' + cy + ' ' + ko + ') 비중 변화' : '기간 안에 ' + ko + '이 하나뿐이라 처음 → 끝 변화는 표시하지 않음') + (sp.warn ? ' · <b>' + sp.warn + '</b>' : '') + '. 내국인 출발 권역은 통신 기반 방문 건수라 사람 수가 아니라 비중으로만 봅니다. 화살표에 마우스를 올리면 자세한 수치.</div>' +
@@ -139,16 +141,106 @@
       } };
   }
 
+  /* ── 나라 창: 지도에서 나라를 누르면 '오는 사람 비중'과 '쓰는 돈 비중'을 나란히 (2026-12-23 김경철) ──
+     모양은 어디 감나의 지역 창과 같게 · 나라 목록이 지도 오른쪽이라 창은 왼쪽에서 열림(연 채로 다른 나라를 누를 수 있게)
+     소비 = 카드 발급 국가 기준이고 간편결제가 빠져 있어 1인당 소비로 바꾸지 않음 */
+  var CTY = (function () {
+    var box = null, open = null, ctx = null;   // open = 열린 나라 · ctx = 지금 화면의 { ko, rows(지도에 그린 나라) }
+    function make() {
+      var css = document.createElement('style');
+      css.textContent = '.who-dw{position:absolute;z-index:30;left:calc(38*var(--u));top:calc(262*var(--u));bottom:calc(46*var(--u));width:calc(390*var(--u));padding:calc(20*var(--u));overflow:auto;border-radius:calc(24*var(--u));' +
+        'transform:translateX(calc(-440*var(--u)));opacity:0;visibility:hidden;transition:transform .45s var(--e-out),opacity .3s,visibility 0s .45s;display:flex;flex-direction:column;gap:calc(14*var(--u))}' +
+        '.who-dw.card{background:linear-gradient(180deg,rgba(14,38,56,.94),rgba(10,28,42,.96));animation:none}.who-dw.card::before,.who-dw.card::after{display:none}' +
+        '.who-dw.card.open{transform:none;opacity:1;visibility:visible;transition:transform .45s var(--e-out),opacity .3s}' +
+        '.who-dw .x{position:absolute;top:calc(10*var(--u));right:calc(14*var(--u));border:0;background:none;color:#fff;font-size:calc(22*var(--u));cursor:pointer}' +
+        '.who-dw h2{margin:0;font-size:calc(22*var(--u));font-weight:600;display:flex;align-items:center;gap:calc(10*var(--u))}.who-dw h2 svg{width:calc(36*var(--u));height:calc(24*var(--u))}' +
+        '.who-dw h3{margin:0 0 calc(10*var(--u));font-size:calc(15*var(--u));font-weight:600}.who-dw .key{font-size:calc(14*var(--u));line-height:1.55}.who-dw .empty{min-height:0}' +
+        '.who-dw .jc-ib .r{grid-template-columns:calc(92*var(--u)) 1fr calc(58*var(--u))}' +
+        '[data-cty]{cursor:pointer;outline:none}rect[data-cty]{rx:8px}rect[data-cty]:hover,rect[data-cty]:focus-visible{fill:rgba(255,255,255,.08)!important}rect[data-cty].on{fill:rgba(255,255,255,.18)!important}' +
+        '@media (max-width:860px){.who-dw{position:fixed;left:calc(12*var(--u));right:calc(12*var(--u));top:auto;bottom:calc(90*var(--u));width:auto;max-height:70vh;transform:translateY(110%)}}' +
+        '@media (prefers-reduced-motion:reduce){.who-dw,.who-dw.card.open{transition:none}}';
+      document.head.appendChild(css);
+      box = document.createElement('aside'); box.className = 'card who-dw'; box.setAttribute('aria-label', '나라별 방문·소비');
+      document.querySelector('.ui').appendChild(box);
+    }
+    function mark() { document.querySelectorAll('rect[data-cty]').forEach(function (r) { r.classList.toggle('on', r.dataset.cty === open); }); }
+    function close() { if (!open) return; open = null; box.classList.remove('open'); mark(); }
+    // 소비: 지도에 이름이 나온 나라는 그대로, '그 외 나라'는 지도에 없는 나라를 모두 합침 (방문 비중과 같은 묶음)
+    function spend(d, name, ko) {
+      var named = ctx.rows.map(function (r) { return r.name; }).filter(function (n) { return n !== '그 외 나라'; });
+      var xs = d.items.filter(function (i) { return name === '그 외 나라' ? named.indexOf(i.country) < 0 : i.country === name; }).filter(function (i) { return i.spending_krw[ko]; });
+      if (!xs.length) return null;
+      var v = 0, n = 0, share = 0, ind = {};
+      xs.forEach(function (i) {
+        var w = i.spending_krw[ko]; v += w; share += i.share_pct[ko] || 0; if (i.per_use_krw[ko]) n += w / i.per_use_krw[ko];
+        d.industries.forEach(function (k) { ind[k] = (ind[k] || 0) + w * (i.industry_share_pct[k][ko] || 0) / 100; });
+      });
+      return { share: share, perUse: n ? v / n : null, ind: d.industries.map(function (k) { return { n: k, v: ind[k] / v * 100 }; }).filter(function (x) { return x.v >= 0.05; }).sort(function (a, b) { return b.v - a.v; }) };
+    }
+    function bars(rows) {
+      var mx = Math.max.apply(null, rows.map(function (r) { return r.v; })) || 1;
+      return '<div class="jc-ib">' + rows.map(function (r, j) {
+        return '<div class="r"><span class="n">' + JejuCharts.esc(r.n) + '</span><div class="tr"><i style="width:' + (r.v / mx * 100) + '%;background:' + (r.c || 'rgba(255,255,255,.55)') + ';animation-delay:' + (j * 60) + 'ms"></i></div><div class="v">' + P.f1(r.v) + '%</div></div>';
+      }).join('') + '</div>';
+    }
+    function draw(body) {
+      box.innerHTML = '<button type="button" class="x" data-ctyx aria-label="닫기">×</button><h2><svg viewBox="0 0 36 24">' + JejuCharts.flag(open, 1, 1, 34, 22) + '</svg>' + JejuCharts.esc(open) + '</h2>' +
+        '<div class="jc-how">' + ctx.ko + ' · ' + PT() + '</div>' + body;
+    }
+    function render() {
+      var name = open, ko = ctx.ko, R = JejuCharts.span.range(), row = ctx.rows.filter(function (r) { return r.name === name; })[0];
+      if (!row) return close();   // 계절을 바꿔 지도에서 빠진 나라
+      var still = function () { return open === name && ctx.ko === ko; };
+      draw('<div class="jc-how">불러오는 중…</div>');
+      JejuAPI.get('/api/spending/season/country', { start: R.start, end: R.end }).then(function (d) {
+        if (!still()) return;
+        var s = spend(d, name, ko);
+        if (!s) return draw('<div><h3>오는 사람</h3>' + bars([{ n: '방문 비중', v: row.p, c: '#fff' }]) + '</div>' + none('이 나라의 카드 소비 자료가 없습니다'));
+        var tiny = s.share < 0.1;   // 결제가 몇 건뿐이면 1건 평균·업종 비중이 뜻이 없어 숨김 (예: 코로나 때 태국)
+        var gap = Math.round((s.share - row.p) * 10) / 10;
+        draw('<div><h3>오는 사람과 쓰는 돈</h3>' + bars([{ n: '오는 사람', v: row.p, c: '#fff' }, { n: '쓰는 돈', v: s.share, c: 'var(--accent)' }]) + '</div>' +
+          '<div class="key">' + (Math.abs(gap) < 0.5 ? '오는 사람과 쓰는 돈의 비중이 <b>비슷해요</b>' : '쓰는 돈 비중이 오는 사람 비중보다 <b>' + P.f1(Math.abs(gap)) + '%p ' + (gap > 0 ? '높아요' : '낮아요') + '</b>') +
+          (s.perUse && !tiny ? '<br>카드 결제 1건 평균 <b>' + P.f1(s.perUse / 1e4) + '만 원</b>' : '') + '</div>' +
+          (tiny ? '<div class="jc-how">카드 소비가 거의 없어(0.1% 미만) 어디에 쓰는지는 표시하지 않습니다.</div>' : '<div><h3>어디에 쓰나</h3>' + bars(s.ind) + '</div>') +
+          '<div class="jc-how">오는 사람 = 외국인 입도객 중 국적 비중 · 쓰는 돈 = 외국인 카드 소비 중 카드 발급 국가 비중. 알리페이·위챗페이 같은 간편결제가 빠져 있어' + (name === '중국' ? ' <b>중국은 실제보다 작게 나옵니다.</b>' : ' 중국 몫은 실제보다 작고 다른 나라 몫은 크게 나올 수 있습니다.') +
+          (R.start <= '2023-12' ? ' 코로나 기간(2020~2023)이 들어 있어 비중이 튈 수 있습니다.' : '') + '</div>');
+      }, function () { if (still()) draw(none(NODATA)); });
+    }
+    function pick(name) {
+      if (!ctx) return;
+      if (open === name) return close();
+      if (!box) make();
+      open = name; mark(); render();
+      requestAnimationFrame(function () { if (open) box.classList.add('open'); });
+    }
+    document.addEventListener('click', function (e) {
+      var c = e.target.closest('[data-cty]');
+      if (c) pick(c.dataset.cty);
+      else if (open && (e.target.closest('[data-ctyx]') || (!e.target.closest('.who-dw') && e.target.closest('.panel')))) close();
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') return close();
+      var c = (e.key === 'Enter' || e.key === ' ') && e.target.closest && e.target.closest('[data-cty]');
+      if (c) { e.preventDefault(); pick(c.dataset.cty); }
+    });
+    return {
+      close: close,
+      // 계절을 바꿔 화면을 다시 그릴 때: 열려 있으면 같은 나라를 새 계절로
+      use: function (ko, rows) { ctx = { ko: ko, rows: rows }; if (open) { render(); setTimeout(mark, 0); } }
+    };
+  })();
+
   /* ── API 데이터로 그리기 ── */
   function tiles(s, d) {
-    if (!d) return fallback(s);
+    if (!d) { CTY.close(); return fallback(s); }
     var ko = s.ko, C = JejuCharts, st = C.state;
     var sp = C.span(d.trend, ko);   // 비교 짝: 기간 처음 → 끝 (하나뿐이면 비교 없음)
+    if (!sp) CTY.close(); else CTY.use(ko, foreignRows(d, ko));   // 나라 창이 쓸 이 계절의 나라 목록
     if (!sp) return noData(s, '고른 기간(' + PT() + ')에 석 달이 다 찬 ' + ko + '이 없습니다');   // 예: 2025.12~2026.11 의 가을은 자료가 10월까지라 미완료
     var lp = sp.now, b0 = sp.base;   // b0 = 비교 기준 계절
     var cs = countries(d, ko).filter(function (c) { return c.name !== '그 외 나라'; });
     var grow = d.country[ko] ? cs.slice().sort(function (x, y) { return (y.b - y.a) - (x.b - x.a); })[0] : null;
-    var warn = sp.short ? ' · ' + sp.short : '';   // 숫자 카드는 짧게 (긴 설명은 지도·폭포 설명에)
+    var warn = sp.short ? ' · ' + sp.short : '';   // 숫자 카드는 짧게 (긴 설명은 지도 설명에)
     var org = origins(d, ko).sort(function (x, y) { return y.share[ko] - x.share[ko]; });
 
     // 선 그래프: 고른 기간의 월별 방문 수 (내국인·외국인을 같은 y축에)
@@ -220,6 +312,52 @@
     return first.concat(more(ko, d, { lp: lp, b0: b0, sp: sp, grow: grow, org: org, months: months }));
   }
 
+  /* ── 전국과 비교한 제주 (2026-12-23 김경철, /api/visitors/season/national) ──
+     줄마다 지수 하나: 흰 동그라미 = 전국평균, 강조색 = 제주 · 오른쪽 = 차이와 고른 기간의 처음 → 끝 변화 */
+  var NAT = {
+    '관광 이동거리': ['얼마나 멀리서 오나', '높을수록 먼 곳에서 많이 옴'],
+    '관광 다양성': ['얼마나 다양한 사람이 오나', '연령대·외국인 국적 등을 합친 지수']
+  };
+  (function () {
+    var css = document.createElement('style');
+    css.textContent = '.who-nat{display:flex;flex-direction:column;gap:calc(20*var(--u));margin:calc(14*var(--u)) 0 calc(16*var(--u))}' +
+      '.who-nat .r{display:grid;grid-template-columns:calc(270*var(--u)) 1fr calc(130*var(--u)) calc(300*var(--u));gap:calc(24*var(--u));align-items:center}' +
+      '.who-nat .q{font-size:calc(15*var(--u));font-weight:600}.who-nat small{display:block;margin-top:calc(3*var(--u));font-size:calc(12*var(--u));font-weight:400;color:rgba(255,255,255,.72)}' +
+      '.who-nat .t{position:relative;height:calc(50*var(--u))}.who-nat .t:before{content:"";position:absolute;left:0;right:0;top:50%;height:1px;background:rgba(255,255,255,.28)}' +
+      '.who-nat .t i{position:absolute;top:50%;height:calc(4*var(--u));margin-top:calc(-2*var(--u));background:rgba(255,255,255,.5)}' +
+      '.who-nat .t b{position:absolute;top:50%;width:calc(14*var(--u));height:calc(14*var(--u));margin:calc(-7*var(--u)) 0 0 calc(-7*var(--u));border-radius:50%;background:#fff}.who-nat .t b.j{background:var(--accent);box-shadow:0 0 0 calc(3*var(--u)) rgba(255,255,255,.25)}' +
+      '.who-nat .t span{position:absolute;transform:translateX(-50%);white-space:nowrap;font-size:calc(12*var(--u));color:rgba(255,255,255,.8)}.who-nat .t span.j{top:0;color:#fff;font-weight:700}.who-nat .t span.n{bottom:0}' +
+      '.who-nat .d{font-size:calc(22*var(--u));font-weight:600}.who-nat .c{font-size:calc(13*var(--u));line-height:1.5}' +
+      '@media (max-width:860px){.who-nat .r{grid-template-columns:1fr calc(110*var(--u));gap:calc(6*var(--u)) calc(12*var(--u))}.who-nat .t{grid-column:1 / -1;grid-row:2;margin:0 calc(24*var(--u))}.who-nat .c{grid-column:1 / -1}}';
+    document.head.appendChild(css);
+  })();
+  function nationalTile(ko, n, sp) {
+    var C = JejuCharts, sg = function (v) { return (v > 0 ? '+' : v < 0 ? '−' : '') + P.f1(Math.abs(v)); };
+    var xs = n ? n.items.filter(function (i) { return NAT[i.name] && i.diff[ko] != null; }) : [];
+    var head = P.head('전국과 비교한 제주 — ' + ko, '관광수요 지수 · ' + PT() + ' ' + ko + (xs.length ? '(자료 ' + n.months_per_season[ko] + '개월)' : '') + ' 평균');
+    if (!xs.length) return head + none(NODATA);
+    var all = xs.reduce(function (a, i) { return a.concat([i.jeju[ko], i.national[ko]]); }, []);
+    var lo = Math.min.apply(null, all) - 3, hi = Math.max.apply(null, all) + 3, X = function (v) { return (v - lo) / (hi - lo) * 100; };
+    var at = function (i, y) { return i.trend.filter(function (t) { return t.season === ko && t.season_year === y && t.is_complete; })[0]; };
+    var rows = xs.map(function (i) {
+      var j = i.jeju[ko], v = i.national[ko], d = i.diff[ko], a = sp.base && at(i, sp.base.season_year), b = at(i, sp.now.season_year), t = NAT[i.name];
+      // 처음 → 끝: 전국과의 차이가 벌어졌나 (부호가 바뀌면 그대로 숫자만)
+      var w = a && b ? Math.abs(b.diff) - Math.abs(a.diff) : 0;
+      var ch = a && b ? a.season_year + ' ' + sg(a.diff) + ' → ' + b.season_year + ' <b>' + sg(b.diff) + '</b><br>' +
+        (a.diff * b.diff < 0 ? '전국보다 ' + (b.diff > 0 ? '높아졌어요' : '낮아졌어요') : Math.abs(w) < 0.5 ? '전국과의 차이가 비슷해요' : '전국과의 차이가 ' + (w > 0 ? '벌어졌어요' : '줄었어요')) : '';
+      return { i: i, ch: ch, html: '<div class="r" data-tip="' + C.esc(i.name + ' 지수 · ' + ko + '\n제주 ' + P.f1(j) + ' · 전국평균 ' + P.f1(v) + '\n차이 ' + sg(d)) + '"><div class="q">' + t[0] + '<small>' + i.name + ' · ' + t[1] + '</small></div>' +
+        '<div class="t"><i style="left:' + X(Math.min(j, v)) + '%;width:' + Math.abs(X(j) - X(v)) + '%"></i><b style="left:' + X(v) + '%"></b><b class="j" style="left:' + X(j) + '%"></b>' +
+        '<span class="j" style="left:' + X(j) + '%">제주 ' + P.f1(j) + '</span><span class="n" style="left:' + X(v) + '%">전국 ' + P.f1(v) + '</span></div>' +
+        '<div class="d" style="color:' + (Math.abs(d) < 0.5 ? '#fff' : d > 0 ? C.UP : C.DOWN) + '">' + sg(d) + '<small>' + (Math.abs(d) < 0.5 ? '전국과 비슷' : d > 0 ? '전국보다 높음' : '전국보다 낮음') + '</small></div><div class="c">' + ch + '</div></div>' };
+    });
+    return head + C.legend([['sw', '제주', 'var(--accent)'], ['sw', '전국평균', '#fff']]) + '<div class="who-nat">' + rows.map(function (r) { return r.html; }).join('') + '</div>' +
+      '<div class="jc-how">데이터랩이 여러 자료를 합쳐 만든 <b>지수</b>입니다. 사람 수·금액·km가 아니며, 지수끼리 크기를 비교하지 않고 전국평균과의 차이만 봅니다.' +
+      (sp.base ? ' 오른쪽 = 고른 기간의 처음 → 끝(' + sp.base.season_year + ' → ' + sp.now.season_year + ' ' + ko + ') 차이 변화' + (sp.warn ? ' · <b>' + sp.warn + '</b>' : '') + '.' : ' 기간 안에 ' + ko + '이 하나뿐이라 처음 → 끝 변화는 표시하지 않습니다.') + '</div>' +
+      C.table(['지수', '계절', '제주', '전국평균', '차이'], xs.reduce(function (a, i) {
+        return a.concat(i.trend.filter(function (t) { return t.season === ko; }).map(function (t) { return [i.name, t.season_year + ' ' + ko + (t.is_complete ? '' : ' (' + t.months + '개월)'), P.f1(t.jeju), P.f1(t.national), sg(t.diff)]; }));
+      }, []));
+  }
+
   /* ── 아래로 짧은 스크롤: 한눈에 · 주의 (AI 인사이트는 상단 검색창 드롭다운) ── */
   function AIQ(ko) { return [ko + '에 어떤 집단을 겨냥해야 하나?', '대만·동남아 관광객을 늘리려면?', ko + '에 수도권 밖 권역 비중을 높이려면?']; }
   function more(ko, d, x) {
@@ -236,7 +374,8 @@
     var man = function (v) { return P.f1(v / 1e4) + '만'; };
 
     return [
-      { col: 12, row: '4', cls: 'more', html: function () {
+      { col: 12, row: '4', cls: 'more', html: function () { return nationalTile(ko, d.national, x.sp); } },
+      { col: 12, row: '5', cls: 'more', html: function () {
         var li = [
           mN && mA ? (+mN.year_month.slice(0, 4)) + '년 ' + (+mN.year_month.slice(5)) + '월 내국인 <b>' + man(mN.domestic_visitors) + '</b>명(' + mA.year_month.slice(0, 4) + '년 같은 달 ' + man(mA.domestic_visitors) + '), 외국인 <b>' + man(mN.foreign_visitors) + '</b>명(' + mA.year_month.slice(0, 4) + '년 ' + man(mA.foreign_visitors) + ')' : '',
           x.b0 && x.grow && '외국인 비율 ' + x.sp.by + ' ' + P.f1(x.b0.foreign_ratio_pct) + '% → ' + x.lp.season_year + ' <b>' + P.f1(x.lp.foreign_ratio_pct) + '%</b>. 가장 늘어난 국적은 <b>' + x.grow.name + '</b> (' + pp(x.grow.b - x.grow.a) + ')',
@@ -245,7 +384,7 @@
         ].filter(Boolean);
         return P.head('한눈에 — ' + ko, '위 그래프 숫자 요약') + '<ul class="jc-sum">' + li.map(function (t) { return '<li>' + t + '</li>'; }).join('') + '</ul>';
       } },
-      { col: 12, row: '5', cls: 'more', html: function () {
+      { col: 12, row: '6', cls: 'more', html: function () {
         return '<div class="jc-note"><b>해석할 때 주의</b> · 입도객 수 기준이며 원인을 단정하지 않습니다. · 겨울은 12월 + 다음 해 1·2월, 연도는 12월이 속한 해입니다. · 비교는 고른 기간(' + PT() + ') 안에서 석 달이 다 찬 처음 계절 → 마지막 계절입니다(그 계절이 하나뿐이면 비교하지 않고, 기간 밖 자료는 쓰지 않음). 두 해 이상 떨어지면 연평균 증감률을 함께 적습니다. 옅은 막대는 코로나 기간(2020~2023)이며, 비교 기준이 그 안이면 숫자 카드에 표시합니다. · 출발 권역은 통신 기반 방문 건수(사람 수 아님)입니다. · 자료는 2020.01 – 2026.10만 씁니다. · 출발 권역·원그래프 비중은 고른 기간(' + PT() + ')의 해당 계절 합계 기준입니다.<br>출처: 제주관광공사 입도객(국적·목적·형태·연령·거주지) · 지도: 통계청 2013 행정구역 경계(southkorea-maps, 단순화) · API /api/visitors/season/*</div>';
       } }
     ];

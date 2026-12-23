@@ -54,6 +54,29 @@ class VisitorSeasonPoint(SeasonPoint):
     foreign_share_pct: float | None
 
 
+# ── 누게 오맨: 전국과 비교한 제주 (관광수요 지수, 2026-12-23) ──
+class NationalPoint(SeasonPoint):
+    jeju: float
+    national: float
+    diff: float
+
+
+class NationalItem(BaseModel):
+    name: str
+    jeju: SeasonValues          # 고른 기간 이 계절 달들의 평균 지수
+    national: SeasonValues
+    diff: SeasonValues          # 제주 − 전국평균
+    trend: list[NationalPoint]  # 계절연도별
+
+
+class NationalResponse(BaseModel):
+    start: str
+    end: str
+    basis: str
+    months_per_season: dict[str, int]
+    items: list[NationalItem]
+
+
 # ── 뭐에 쓰젠: 업종별 소비 계절 지수 (2026-12-22 routers/season.py 에서 옮김) ──
 class IndustrySeasonItem(BaseModel):
     industry_large: str
@@ -164,6 +187,27 @@ class DecomposeResponse(BaseModel):
 
 
 # ── 뭐에 쓰젠: 연령별 관광소비 비중 (2026-12-22) ──
+class IndustryAgeItem(BaseModel):
+    industry_mid: str
+    share_pct: dict[str, float]  # 이 업종 관광소비 중 연령대 몫 (%), 합 100
+    diff_pp: dict[str, float]    # 그 시의 관광소비 전체에서 같은 연령대 몫보다 몇 %p 많고 적은지
+
+
+class IndustryAgeRegion(BaseModel):
+    sigungu_name: str
+    total_pct: dict[str, float]  # 관광소비 전체에서 연령대 몫 (%)
+    items: list[IndustryAgeItem]
+
+
+class IndustryAgeResponse(BaseModel):
+    start: str
+    end: str
+    basis: str
+    months: int
+    age_groups: list[str]
+    regions: list[IndustryAgeRegion]
+
+
 class AgeSpendItem(BaseModel):
     age_group: str
     share_pct: SeasonValues      # 계절마다 관광소비 중 이 연령대 몫 (%)
@@ -178,3 +222,94 @@ class AgeSpendResponse(BaseModel):
     months_per_season: dict[str, int]
     items: list[AgeSpendItem]
 
+
+# ── 뭐에 쓰젠: 늘고 있나 줄고 있나 (관광수요 지수 세부지표, 2026-12-23) ──
+class FlowPoint(SeasonPoint):
+    value: float
+
+
+class FlowWord(BaseModel):
+    text: str        # "늘고 있어요" · "줄다가 다시 늘고 있어요" …
+    direction: int   # 1 늘어남 / -1 줄어듦 / 0 그대로·오르내림
+    base_year: int   # 고른 기간의 처음 → 마지막 계절연도
+    target_year: int
+
+
+class FlowItem(BaseModel):
+    name: str
+    avg: SeasonValues                    # 고른 기간 이 계절 달들의 평균 지수
+    flow: dict[str, FlowWord | None]     # 계절마다 (석 달이 다 찬 해가 하나뿐이면 null)
+    trend: list[FlowPoint]
+
+
+class FlowResponse(BaseModel):
+    start: str
+    end: str
+    basis: str
+    items: list[FlowItem]
+
+
+# ── 두 탭 데이터 분석: 추세 · 평소와 다른 달 · 두 해 비교 (2026-12-23) ──
+class AnalysisHeadline(BaseModel):
+    kind: str   # trend / anomaly / compare
+    text: str
+
+
+class AnalysisPoint(BaseModel):
+    season_year: int
+    value: float   # 하루 평균 (명 또는 원)
+    text: str
+    covid: bool
+
+
+class AnalysisTrend(BaseModel):
+    name: str
+    text: str        # "늘고 있어요" … (해가 하나뿐이면 빈 글자)
+    direction: int
+    points: list[AnalysisPoint]
+
+
+class AnalysisUnusual(BaseModel):
+    year_month: str
+    who: str
+    value: str
+    expected: str    # 그 해 수준 × 그 달의 계절 높낮이
+    diff_pct: float
+    text: str
+    together: list[str]   # 같은 방향으로 함께 나타난 것 (원인 아님)
+
+
+class AnalysisAnomaly(BaseModel):
+    items: list[AnalysisUnusual]
+    more: int            # 화면에 다 싣지 못한 수
+    judged_months: int   # 판단할 수 있었던 이 계절 달 수
+    note: str
+
+
+class AnalysisCompareRow(BaseModel):
+    name: str
+    base: str
+    target: str
+    change: float | None
+    change_text: str
+    note: str
+
+
+class AnalysisCompare(BaseModel):
+    years: list[int]     # 고를 수 있는 해 (고른 기간 안, 석 달이 다 찬 이 계절)
+    base: int
+    target: int
+    covid: list[int]
+    rows: list[AnalysisCompareRow]
+    note: str
+
+
+class SeasonAnalysisResponse(BaseModel):
+    tab: str
+    season: str
+    start: str
+    end: str
+    headlines: list[AnalysisHeadline]
+    trend: list[AnalysisTrend]
+    unusual: AnalysisAnomaly
+    compare: AnalysisCompare | None

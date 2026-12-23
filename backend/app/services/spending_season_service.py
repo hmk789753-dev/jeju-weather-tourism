@@ -3,7 +3,8 @@ from collections import defaultdict
 
 from app.schemas.season import (
     AgeSpendItem, AgeSpendResponse, ConsumerItem, ConsumerResponse, CountrySpendItem, CountrySpendResponse, DecomposeItem, DecomposeResponse,
-    IndustrySeasonItem, IndustrySeasonResponse, PerVisitorPoint, PerVisitorResponse, PerVisitorSeason, SeasonValues,
+    FlowItem, FlowPoint, FlowResponse, FlowWord,
+    IndustryAgeItem, IndustryAgeRegion, IndustryAgeResponse, IndustrySeasonItem, IndustrySeasonResponse, PerVisitorPoint, PerVisitorResponse, PerVisitorSeason, SeasonValues,
 )
 from app.services.season_calc import SEASONS, add_yoy, clip, group_by_season_year, in_months, r1, season_of, seasonal_index, sv
 
@@ -11,6 +12,59 @@ TOTAL = "관광총소비"
 MIN_DAILY_KRW = 10_000_000  # 1일 평균 1천만 원 미만 업종은 지수가 크게 흔들림 → reliable=false
 STANDOUT_GAP = 5.0  # 평소(네 계절 평균)와 5% 넘게 차이 나는 업종만 "많다·적다"고 말함
 PRICE_NOTE = "제주 외식 메뉴 8개 평균 가격 기준 (전체 물가 근사치)"
+
+
+# 늘고 있나 줄고 있나: 화면 이름 → (관광수요 지수 세부지표, '그대로'로 볼 해마다 변화 폭).
+#   연령별 소비 지수는 실제 금액(내국인 소비 × 연령 비중)과 곧은 비례(상관 0.95~1.0)이고 금액 2%가 지수 약 0.07~0.08 → 0.1점 (첫 타일의 '2% 안쪽은 그대로'와 같은 뜻)
+#   외지인 소비 비중 지수는 달라진 폭이 커서(최근 3년 해마다 1점 안팎) 지수의 2%인 1.4점
+TOURIST_SHARE = "외지인 소비 비중"
+FLOW_INDICATORS = {**{f"{a} 소비": (f"{a} 소비액", 0.1) for a in ("20대", "30대", "40대", "50대", "60대", "70대")},
+                   TOURIST_SHARE: ("전체 대비 외지인소비액 비중", 1.4)}
+FLOW_BASIS = "한국관광 데이터랩 관광수요 지수 세부지표 (제주 전체, 금액·%가 아닌 지수, 물가가 오른 몫 포함). 석 달이 다 찬 계절끼리 비교"
+
+
+def flow_word(vals: list[float], step: float) -> tuple[str, int] | None:
+    """해마다 값의 흐름을 한 마디로 (화면 첫 타일 trendWord 와 같은 규칙). step 보다 작은 변화는 '그대로'로 봄. 값이 하나뿐이면 None."""
+    if len(vals) < 2:
+        return None
+    dirs = [1 if b > a else -1 for a, b in zip(vals, vals[1:]) if abs(b - a) >= step]
+    runs = [d for i, d in enumerate(dirs) if not i or d != dirs[i - 1]]
+    if not runs:
+        return "거의 그대로예요", 0
+    if len(vals) == 2:
+        return ("늘었어요", 1) if runs[0] > 0 else ("줄었어요", -1)
+    if len(runs) == 1:
+        return ("늘고 있어요", 1) if runs[0] > 0 else ("줄고 있어요", -1)
+    if len(runs) == 2:
+        return ("줄다가 다시 늘고 있어요", 1) if runs[1] > 0 else ("늘다가 줄고 있어요", -1)
+    # 방향이 두 번 넘게 바뀌면 전체 기울기로 큰 방향만 (첫 타일: 2% 와 5% → step 의 2.5배)
+    mid, avg = (len(vals) - 1) / 2, sum(vals) / len(vals)
+    slope = sum((i - mid) * (v - avg) for i, v in enumerate(vals)) / sum((i - mid) ** 2 for i in range(len(vals)))
+    if slope > 2.5 * step:
+        return "오르내리며 늘고 있어요", 1
+    return ("오르내리며 줄고 있어요", -1) if slope < -2.5 * step else ("오르내리고 있어요", 0)
+
+
+def flows(start: str, end: str, rows: list[dict]) -> FlowResponse:
+    """rows: 월별 {k 세부지표, year_month, year, month, days_in_month, v} → 계절마다 평균 지수와 고른 기간 동안의 흐름."""
+    items = []
+    for name, (key, step) in FLOW_INDICATORS.items():
+        mine = [r for r in rows if r["k"] == key]
+        if not mine:
+            continue
+        pts = [(p, p["v"] / p["months"]) for p in group_by_season_year(mine, ["v"])]
+        avg, words = {}, {}
+        for s in SEASONS:
+            xs = [r["v"] for r in mine if season_of(r["month"]) == s]
+            avg[s] = sum(xs) / len(xs) if xs else None
+            full = [(p["season_year"], v) for p, v in pts if p["season"] == s and p["is_complete"]]
+            w = flow_word([v for _, v in full], step)
+            words[s] = FlowWord(text=w[0], direction=w[1], base_year=full[0][0], target_year=full[-1][0]) if w else None
+        items.append(FlowItem(
+            name=name, avg=sv(avg), flow=words,
+            trend=[FlowPoint(**{f: p[f] for f in ("season_year", "season", "start_month", "end_month", "months", "is_complete")}, value=round(v, 2)) for p, v in pts],
+        ))
+    return FlowResponse(start=start, end=end, basis=FLOW_BASIS, items=items)
 
 
 def industry_item(large: str, mid: str | None, st: dict) -> IndustrySeasonItem:
@@ -26,9 +80,11 @@ def industry_item(large: str, mid: str | None, st: dict) -> IndustrySeasonItem:
 def season_standouts(items: list[IndustrySeasonItem], season: str, top: int = 3) -> tuple[list[tuple[str, float]], list[tuple[str, float]]]:
     """이 계절에 평소(그 업종의 네 계절 하루 평균)보다 많이 쓰는 업종·적게 쓰는 업종 (이름, 증감 %). 차이 큰 순으로 top개씩.
 
-    뺌: 금액이 작아 흔들리는 업종(reliable=false), 네 계절이 다 없는 업종(spread=None, '평소'를 말할 수 없음).
+    뺌: 금액이 작아 흔들리는 업종(reliable=false), 네 계절이 다 없는 업종(spread=None, '평소'를 말할 수 없음),
+    항공운송(해마다 잡히는 금액이 크게 달라 계절 차이로 볼 수 없음, 2026-12-23).
     """
-    gaps = [(i.industry_mid or i.industry_large, r1(getattr(i.index, season) - 100)) for i in items if i.reliable and i.spread is not None]
+    gaps = [(i.industry_mid or i.industry_large, r1(getattr(i.index, season) - 100)) for i in items
+            if i.reliable and i.spread is not None and i.industry_mid != "항공운송"]
     more = sorted((g for g in gaps if g[1] >= STANDOUT_GAP), key=lambda g: -g[1])[:top]
     less = sorted((g for g in gaps if g[1] <= -STANDOUT_GAP), key=lambda g: g[1])[:top]
     return more, less
@@ -173,7 +229,35 @@ AGE_BANDS = {"10대": "20대 이하", "20대": "20대 이하", "30대": "30대",
              "60대": "60대 이상", "70대": "60대 이상", "80대": "60대 이상"}
 AGE_ORDER = ["20대 이하", "30대", "40대", "50대", "60대 이상"]
 AGE_BASIS = ("한국관광 데이터랩 읍면동 관광소비 연령 구성비 · 내국인 카드 결제(외지인 + 현지인 약 5%) · "
-             "읍면동 비율을 그 달 내국인 관광객 카드 매출로 가중해 제주 전체로 합침 · 금액이 아닌 비율")
+             "읍면동 비율을 그 달 내국인 관광객 카드 매출로 가중해 합침 · 금액이 아닌 비율")
+
+
+# 업종마다 누가 쓰나 (2026-12-23): 두 시 모두 자료가 있고 달마다 크게 흔들리지 않는 업종만.
+# 뺀 예: 여행업·콘도·캠핑장/펜션·수상운송(한 달에 수십 %p 흔들림), 렌터카(서귀포시 자료 없음)
+AGE_INDUSTRIES = ["제과음료업", "일반외식업", "관광유원시설", "문화서비스", "면세점", "대형쇼핑몰", "호텔", "골프장"]
+INDUSTRY_AGE_BASIS = "한국관광 데이터랩 업종별 연령 구성비의 월 평균 · 내국인·외국인 구분 없음 · 금액이 아닌 비율"
+
+
+def industry_age(start: str, end: str, rows: list[dict]) -> IndustryAgeResponse:
+    """rows: {sigungu, industry, age_group, share, months} → 시마다 업종별 연령대 5칸 몫(합 100)과 관광소비 전체 대비 %p."""
+    raw: dict[tuple[str, str], dict[str, float]] = {}
+    for r in rows:
+        band = raw.setdefault((r["sigungu"], r["industry"]), dict.fromkeys(AGE_ORDER, 0.0))
+        band[AGE_BANDS[r["age_group"]]] += r["share"]
+    share = {k: {a: 100 * v / sum(b.values()) for a, v in b.items()} for k, b in raw.items() if sum(b.values())}
+    regions = []
+    for c in ("제주시", "서귀포시"):
+        total = share.get((c, TOTAL))
+        if not total:
+            continue
+        regions.append(IndustryAgeRegion(
+            sigungu_name=c, total_pct={a: r1(v) for a, v in total.items()},
+            items=[IndustryAgeItem(industry_mid=i, share_pct={a: r1(v) for a, v in share[c, i].items()},
+                                   diff_pp={a: r1(v - total[a]) for a, v in share[c, i].items()})
+                   for i in AGE_INDUSTRIES if (c, i) in share],
+        ))
+    return IndustryAgeResponse(start=start, end=end, basis=INDUSTRY_AGE_BASIS, months=max((r["months"] for r in rows), default=0),
+                               age_groups=AGE_ORDER, regions=regions)
 
 
 def age_spending(start: str, end: str, rows: list[dict]) -> AgeSpendResponse:

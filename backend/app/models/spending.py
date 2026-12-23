@@ -52,6 +52,21 @@ class IjtoDiningPriceMonthly(Base):
     price_krw: Mapped[int] = mapped_column(Integer, comment="가격 (원)")
 
 
+class DatalabIndustryGenderAgeSpendingShare(Base):
+    """제주시·서귀포시 업종별 관광소비 금액의 성별·연령별 구성비 (월, 데이터랩, %). 성별 행은 age_group='전체', 연령 행은 gender='전체'.
+    내국인·외국인 구분 없음, 서귀포시 렌터카 없음. 열 정의는 db/migrations/versions/0005_industry_demand.py."""
+
+    __tablename__ = "datalab_industry_gender_age_spending_share"
+
+    year_month: Mapped[str] = mapped_column(CHAR(7), primary_key=True, comment="기준연월 YYYY-MM")
+    sigungu_name: Mapped[str] = mapped_column(Text, primary_key=True, comment="시군구명 (제주시/서귀포시)")
+    industry_mid: Mapped[str] = mapped_column(Text, primary_key=True, comment="업종 중분류 ('관광총소비'는 총합 행)")
+    gender: Mapped[str] = mapped_column(Text, primary_key=True, comment="성별 (남성/여성, 연령 행은 '전체')")
+    age_group: Mapped[str] = mapped_column(Text, primary_key=True, comment="연령대 (10대~80대, 성별 행은 '전체')")
+    share_pct: Mapped[float] = mapped_column(Numeric(5, 2), comment="구성비 (%) — 시군구·업종·월마다 연령 합 100")
+    is_filled: Mapped[bool] = mapped_column(Boolean, comment="원본에 없는 연령 구간을 0으로 채운 행")
+
+
 class DatalabRegionGenderAgeSpendingShare(Base):
     """읍면동별 관광소비 금액의 성별·연령별 구성비 (월, 데이터랩, %). 성별 행은 age_group='전체', 연령 행은 gender='전체'.
     내국인 카드 결제 기준이라 현지인(도민) 관광소비가 약 5% 섞여 있음. 열 정의는 db/migrations/versions/0003_region_gender_age.py."""

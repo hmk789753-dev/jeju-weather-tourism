@@ -37,9 +37,10 @@ from app.models import IjtoForeignSpendingCountryMonthly as ForeignCard
 from app.repositories import spending_season_repository as spend_repo
 from app.repositories import visitor_season_repository as visitor_repo
 from app.schemas.season import (
-    AgeSpendResponse, ConsumerResponse, CountrySpendResponse, DecomposeResponse, IndustrySeasonResponse, PerVisitorResponse, SeasonPoint,
-    SegmentsResponse, SpendingSeasonPoint, VisitorSeasonPoint,
+    AgeSpendResponse, ConsumerResponse, CountrySpendResponse, DecomposeResponse, FlowResponse, IndustryAgeResponse, IndustrySeasonResponse, NationalResponse, PerVisitorResponse, SeasonAnalysisResponse,
+    SeasonPoint, SegmentsResponse, SpendingSeasonPoint, VisitorSeasonPoint,
 )
+from app.services import season_analysis_service as analysis_svc
 from app.services import spending_season_service as spend_svc
 from app.services import visitor_season_service as visitor_svc
 from app.services.season_calc import COVID, DATA_END, DATA_START, SEASONS, group_by_season_year, r1
@@ -117,6 +118,24 @@ def visitor_segments(
 def visitor_season_trend(db: Db, start: AnyStart = None, end: AnyEnd = None):
     rows = visitor_repo.island_monthly(db)
     return visitor_svc.trend(rows, start, end)
+
+
+@router.get(
+    "/api/visitors/season/national",
+    response_model=NationalResponse,
+    summary="전국과 비교한 제주 (관광수요 지수: 이동거리·다양성·자원수요)",
+    description=(
+        "계절마다 제주 지수와 전국평균, 그 차이(`diff` = 제주 − 전국평균). `trend`는 계절연도별 값입니다. "
+        "한국관광 데이터랩이 여러 자료를 합쳐 만든 지수라 사람 수·금액·km가 아닙니다. "
+        "'관광 수요 강도'는 숙박 자료가 2023-07~2024-03에 끊겨 넣지 않습니다."
+    ),
+)
+def visitor_season_national(db: Db, start: SeasonStart = DEFAULT_START, end: SeasonEnd = DEFAULT_END):
+    check_season_period(start, end)
+    rows = visitor_repo.demand_index_rows(db, visitor_svc.DEMAND_CATEGORIES, start, end)
+    if not rows:
+        raise HTTPException(404, f"{start}~{end} 기간에 관광수요 지수 데이터가 없습니다.")
+    return visitor_svc.national(start, end, rows)
 
 # ---------------------------------------------------------------------------
 # 무엇에 쓰나: 업종별 계절 지수 (ORM, 2026-12-22 2단계)
@@ -203,16 +222,55 @@ def spending_season_country(db: Db, start: SeasonStart = DEFAULT_START, end: Sea
     summary="연령별 관광 소비 비중 (계절별, 데이터랩 읍면동 구성비)",
     description=(
         "계절마다 관광 소비 중 연령대(20대 이하·30대·40대·50대·60대 이상) 몫(%)과 자료 있는 계절 평균보다 몇 %p 많고 적은지. "
-        "읍면동마다 받은 비율을 그 달 내국인 관광객 카드 매출로 가중해 제주 전체로 합칩니다. "
+        "읍면동마다 받은 비율을 그 달 내국인 관광객 카드 매출로 가중해 제주 전체(또는 `sigungu` 로 고른 시)로 합칩니다. "
         "내국인 카드 결제 기준(외국인은 연령 정보 없음)이고 현지인(도민) 관광소비가 약 5% 섞여 있습니다. 금액이 아닌 비율입니다."
     ),
 )
-def spending_season_age(db: Db, start: SeasonStart = DEFAULT_START, end: SeasonEnd = DEFAULT_END):
+def spending_season_age(
+    db: Db,
+    start: SeasonStart = DEFAULT_START,
+    end: SeasonEnd = DEFAULT_END,
+    sigungu: Annotated[Literal["제주시", "서귀포시"] | None, Query(description="시를 고르면 그 시의 읍면동만 (비우면 제주 전체)")] = None,
+):
     check_season_period(start, end)
-    rows = spend_repo.age_spending_rows(db, start, end)
+    rows = spend_repo.age_spending_rows(db, start, end, sigungu)
     if not rows:
         raise HTTPException(404, f"{start}~{end} 기간에 연령별 관광 소비 데이터가 없습니다.")
     return spend_svc.age_spending(start, end, rows)
+
+
+@router.get(
+    "/api/spending/season/industry-age",
+    response_model=IndustryAgeResponse,
+    summary="업종마다 누가 쓰나 (제주시·서귀포시 업종별 연령대 몫)",
+    description=(
+        "업종 8개마다 그 업종 관광소비 중 연령대(20대 이하·30대·40대·50대·60대 이상) 몫(%)과, 그 시의 관광소비 전체에서 같은 연령대 몫보다 몇 %p 많고 적은지. "
+        "고른 기간 월별 비율의 평균입니다(계절로 나누지 않음). 내국인·외국인 구분이 없고, 금액이 아닌 비율이라 한 연령대가 어느 업종에 돈을 가장 많이 쓰는지는 알 수 없습니다."
+    ),
+)
+def spending_season_industry_age(db: Db, start: SeasonStart = DEFAULT_START, end: SeasonEnd = DEFAULT_END):
+    check_season_period(start, end)
+    rows = spend_repo.industry_age_rows(db, [*spend_svc.AGE_INDUSTRIES, spend_svc.TOTAL], start, end)
+    if not rows:
+        raise HTTPException(404, f"{start}~{end} 기간에 업종별 연령 구성비 데이터가 없습니다.")
+    return spend_svc.industry_age(start, end, rows)
+
+
+@router.get(
+    "/api/spending/season/flow",
+    response_model=FlowResponse,
+    summary="늘고 있나 줄고 있나 (연령대별 소비·외지인 소비 비중, 관광수요 지수)",
+    description=(
+        "고른 기간 동안 계절마다 20~70대 소비와 '전체 소비 중 외지인(관광객) 소비 비중'이 늘고 있는지 줄고 있는지 한 마디(`flow`)와 해마다 값(`trend`). "
+        "한국관광 데이터랩 관광수요 지수 세부지표라 금액·%가 아니며, 제주 전체 값만 있습니다(시별 없음). 물가가 오른 몫이 들어 있습니다."
+    ),
+)
+def spending_season_flow(db: Db, start: SeasonStart = DEFAULT_START, end: SeasonEnd = DEFAULT_END):
+    check_season_period(start, end)
+    rows = spend_repo.indicator_rows(db, [k for k, _ in spend_svc.FLOW_INDICATORS.values()], start, end)
+    if not rows:
+        raise HTTPException(404, f"{start}~{end} 기간에 관광수요 지수 세부지표 데이터가 없습니다.")
+    return spend_svc.flows(start, end, rows)
 
 
 @router.get(
@@ -220,7 +278,7 @@ def spending_season_age(db: Db, start: SeasonStart = DEFAULT_START, end: SeasonE
     response_model=PerVisitorResponse,
     summary="1인당 관광 소비 (계절별, 내국인·외국인)",
     description=(
-        "관광 총소비(데이터랩 카드) ÷ 입도객. `seasons`는 기간 합산 4계절, `trend`는 계절연도별. "
+        "관광 소비(데이터랩 카드, 항공운송 제외) ÷ 입도객. `seasons`는 기간 합산 4계절, `trend`는 계절연도별. "
         "현금·해외 카드 일부는 빠진 카드 소비 기준이라 실제 1인당 지출보다 작습니다 (계절 간 비교용)."
     ),
 )
@@ -239,13 +297,14 @@ def spending_per_visitor(db: Db, start: SeasonStart = DEFAULT_START, end: Season
     description=(
         "계절연도 × 계절마다 소비 합계·1일 평균·그해 안의 계절 비중(%). "
         "`share_pct`는 네 계절이 모두 완전한 계절연도에만 채웁니다. `yoy_pct`는 전년 같은 계절 대비 1일 평균 증감 (명목 금액). "
+        "업종을 비우면 항공운송(항공권 결제)을 뺀 관광 소비입니다 — 해마다 잡히는 금액이 크게 달라 추세를 흐림. "
         "자료 범위 2020-01 ~ 2026-10, 모든 값은 고른 기간 안 달로만 계산."
     ),
 )
 def spending_season_trend(
     db: Db,
     visitor_type: Annotated[Literal["내국인", "외국인", "전체"], Query(description="내국인 / 외국인 / 전체(합)")] = "전체",
-    industry_large: Annotated[str | None, Query(description="대분류 (비우면 관광총소비)")] = None,
+    industry_large: Annotated[str | None, Query(description="대분류 (비우면 항공운송을 뺀 전체)")] = None,
     industry_mid: Annotated[str | None, Query(description="중분류 (예: 골프장). 주면 대분류보다 우선")] = None,
     start: AnyStart = None,
     end: AnyEnd = None,
@@ -264,7 +323,7 @@ def spending_season_trend(
     response_model=DecomposeResponse,
     summary="관광 소비 변화 분해: 사람 수 × 1인당 소비 × 물가 (계절별)",
     description=(
-        "기준 계절연도와 비교 계절연도의 같은 계절끼리, 관광 소비(데이터랩 카드) 변화를 "
+        "기준 계절연도와 비교 계절연도의 같은 계절끼리, 관광 소비(데이터랩 카드, 항공운송 제외) 변화를 "
         "입도객 수 변화와 1인당 소비 변화로 나눕니다 ((1+소비) = (1+사람) × (1+1인당)). "
         "물가는 제주 외식 메뉴 8개 평균 가격(제주관광공사)으로, 실질 1인당 = 1인당 ÷ 물가. "
         "외식 물가는 전체 물가의 근사치입니다."
@@ -308,7 +367,7 @@ def visitor_cruise(conn: Conn):
         """SELECT v.year_month, m.year, m.month, m.days_in_month, v.foreign_visitors::float AS fv,
                   coalesce((SELECT sum(passengers) FROM ijto_cruise_foreign_country_monthly c WHERE c.year_month = v.year_month), 0)::float AS cr,
                   (SELECT sum(spending_krw) FROM datalab_tour_spending_industry_monthly s
-                    WHERE s.year_month = v.year_month AND s.industry_large = '전체' AND s.visitor_type = '외국인')::float AS fs
+                    WHERE s.year_month = v.year_month AND s.industry_large <> '전체' AND s.industry_mid <> '항공운송' AND s.visitor_type = '외국인')::float AS fs
            FROM visitor_island_monthly v JOIN dim_month m USING (year_month)
            WHERE v.year_month >= %s ORDER BY 1""",
         (CRUISE_START,),
@@ -451,8 +510,10 @@ INSIGHT_CAUTION = (
 # 누게 오맨 화면과 같은 기준으로만 말하게 (화면과 AI 설명의 숫자가 어긋나지 않게)
 FOREIGN_JUMP = "2026-03"  # 데이터랩 외국인 소비가 이 달부터 약 1.6~1.9배로 계단식 상승 (집계 기준 변화 의심)
 WHAT_BASIS = (
-    " 화면과 같은 기준으로만 말해: 증감은 고른 기간의 처음 계절 → 마지막 계절(근거에 적힌 비교 기준) 대비, 업종은 소비 비중 %와 평소(그 업종의 네 계절 평균) 대비 %. "
+    " 관광 소비 총액·1인당·증감은 항공운송(항공권 결제)을 뺀 값이고, 업종 비중에만 항공운송이 들어 있어. 화면과 같은 기준으로만 말해: 증감은 고른 기간의 처음 계절 → 마지막 계절(근거에 적힌 비교 기준) 대비, 업종은 소비 비중 %와 평소(그 업종의 네 계절 평균) 대비 %. "
     "평소 대비 %는 계절끼리의 차이이니 해가 지나며 늘거나 줄었다고 말하지 마. "
+    "관광지·맛집 찾는 정도는 지수 점수이니 %·금액·사람 수로 바꿔 말하지 말고 전국평균과의 차이(점)로만 말해. "
+    "연령대별 소비 흐름과 관광객 소비가 차지하는 정도도 지수이니 %·금액으로 바꾸지 말고 늘고 있는지 줄고 있는지, 어느 계절이 높은지로만 말해. "
     "근거에 없는 연도와의 비교는 만들지 마. 근거에 '코로나 기간 포함'이 있으면 증감이 코로나 영향으로 크게 튄 것일 수 있다고 꼭 밝혀."
 )
 WHO_BASIS = (
@@ -475,7 +536,8 @@ SEASON_OUTPUT_RULE = (
     "반드시 JSON 한 개로만 답해. 다른 글은 쓰지 마. 전체 답은 500자 이내.\n"
     '{"basis": [해설에 쓴 근거 데이터 번호 2~4개], "summary": "핵심 해설 2~3문장, 200자 이내", "actions": ["지자체·관광공사가 할 일 한 문장(50자 이내)", "두 번째 할 일"]}\n'
     "basis 는 위 [근거 데이터]의 [번호] 중 해설과 제안에 실제로 쓴 것. actions 는 2개. "
-    "문장 안에는 영어 단어·키 이름·코드·기호(JSON, summary 등)와 [번호]를 쓰지 말고 한국어로만 써."
+    "문장 안에는 영어 단어·키 이름·코드·기호(JSON, summary 등)와 [번호]를 쓰지 말고 한국어로만 써. "
+    "아주 중요: 계산 과정 없이 바로 JSON만 답해."
 )
 
 
@@ -488,6 +550,10 @@ def _cmp_meta(lp: dict | None, prev: dict | None, cl: str) -> dict:
 #   chart: 화면 타일의 data-ev 값 · opt: 그 그래프를 열 때 고를 버튼(분류·전체/내국인/외국인)
 _EV_RULES = {
     "who": [
+        ("④", "kpi", "숫자 카드", None, None),
+        ("평소와 다른 달", "monthly", "달마다 방문객 · 막대", None, None),
+        ("추세(", "monthly", "달마다 방문객 · 막대", None, None),
+        ("전국과 비교", "nat", "전국과 비교한 제주", None, None),
         ("외국인 국적 비중", "map", "어디서 제주로 오나 · 지도", None, ("country", "name")),
         ("출발 권역 비중", "map", "어디서 제주로 오나 · 지도", None, ("origin", "name")),
         ("하루 평균 입도객", "kpi", "숫자 카드", None, None),
@@ -497,6 +563,10 @@ _EV_RULES = {
         ("", "monthly", "달마다 방문객 · 막대", None, None),
     ],
     "what": [
+        ("④", "kpi", "숫자 카드", None, None),
+        ("평소와 다른 달", "monthly", "달마다 관광 소비 · 막대", {"trView": "month"}, None),
+        ("추세(", "wf", "늘고 있나 줄고 있나 · 막대", {"trView": "year"}, None),
+        ("업종마다 많이 쓰는 연령대", "who", "연령대 지도 · 칸을 누르면 나오는 창", None, None),
         ("하루 평균 관광 소비", "kpi", "숫자 카드", None, None),
         ("내국인 업종 계절 차이", "ind", "어디에 쓰나 · 트리맵", {"vt": "dom"}, ("standouts.내국인", "industry")),
         ("외국인 업종 계절 차이", "ind", "어디에 쓰나 · 트리맵", {"vt": "fo"}, ("standouts.외국인", "industry")),
@@ -504,9 +574,12 @@ _EV_RULES = {
         ("외국인 업종 중분류", "ind", "어디에 쓰나 · 트리맵", {"vt": "fo"}, None),
         ("내국인 업종별", "ind", "어디에 쓰나 · 트리맵", {"vt": "dom"}, ("industries.내국인", "industry")),
         ("외국인 업종별", "ind", "어디에 쓰나 · 트리맵", {"vt": "fo"}, ("industries.외국인", "industry")),
+        ("관광지·맛집 찾는 정도", "sum", "한눈에 · 요약", None, None),
+        ("연령대별 소비 흐름", "who", "연령대 지도 · 칸을 누르면 나오는 창", None, None),
+        ("관광객 소비가 차지하는 정도", "sum", "한눈에 · 요약", None, None),
         ("국가별 비중", "cty", "나라별 원그래프", None, ("country", "country")),
-        ("③", "wf", "실제로 늘었나 · 폭포", None, None),
-        ("", "monthly", "달마다 관광 소비 · 막대", None, None),
+        ("③", "wf", "늘고 있나 줄고 있나 · 막대", None, None),
+        ("", "monthly", "달마다 관광 소비 · 막대", {"trView": "month"}, None),
     ],
 }
 
@@ -523,8 +596,9 @@ def _evidence(tab: str, facts: list[str], data: dict) -> list[dict]:
                 src = (src or {}).get(k) if isinstance(src, dict) else None
             rows = [{"name": r[bars[1]], "v": r["share"]} for r in (src or []) if r.get("share") is not None][:6] or None
         unit = "chg" if bars and bars[0].startswith("standouts") else "share"   # 평소 대비 % 는 +/− 막대
-        if chart == "wf":   # 소비 변화 분해: 입도객·1인당·결제액·물가 뺀 증감률 (+/− 막대)
+        if chart == "wf" and "추세(" not in f:   # 소비 변화 분해: 입도객·1인당·결제액·물가 뺀 증감률 (+/− 막대)
             vt = "외국인" if "외국인" in f[:8] else "내국인"
+            opt = {"trView": "year"}
             d = next((i for i in data.get("decompose") or [] if i["visitor_type"] == vt), None)
             if d:
                 rows = [{"name": k, "v": d[x]} for k, x in (("입도객", "visitors_change_pct"), ("1인당", "per_capita_change_pct"),
@@ -532,6 +606,14 @@ def _evidence(tab: str, facts: list[str], data: dict) -> list[dict]:
                 unit = "chg"
         out.append({"n": n, "text": f, "chart": chart, "label": label, "opt": opt, "bars": rows, "unit": unit})
     return out
+
+
+def _whole_sentences(s: str) -> str:
+    """잘린 답이 '하루 평균 방문객은 3.' 처럼 소수점에서 끝났으면 그 앞의 끝난 문장까지만."""
+    if not re.search(r"\d\.$", s.strip()):
+        return s
+    m = re.match(r"(.*[^\d\s][.!?])\s", s, re.DOTALL)
+    return m.group(1) if m else s
 
 
 def _basis(text: str) -> list[int]:
@@ -655,6 +737,14 @@ def _who_facts(db: Session, s: str, start: str = DEFAULT_START, end: str = DEFAU
             )
         facts.append(line)
         data["segments"][dim] = [{"name": i["name"], "share": i["share_pct"][s], "avg": round(avg[i["name"]], 1)} for i in rows]
+    # ③ 전국과 비교 (화면 '전국과 비교한 제주' 타일과 같은 값, 2026-12-23)
+    try:
+        nat = [i for i in _plain(visitor_season_national(db, start, end))["items"] if i["name"] != "관광자원수요" and i["diff"][s] is not None]
+    except HTTPException:
+        nat = []
+    if nat:
+        facts.append(f"③ 전국과 비교({_plab(start, end)} {s} 평균, 여러 자료를 합친 지수라 사람 수·km 가 아님): "
+                     + ", ".join(f"{i['name']} 제주 {i['jeju'][s]:.1f}·전국평균 {i['national'][s]:.1f}(차이 {i['diff'][s] + 0.0:+.1f}점)" for i in nat))
     return facts, data
 
 
@@ -688,7 +778,7 @@ def _what_facts(db: Session, s: str, start: str = DEFAULT_START, end: str = DEFA
     tr = [p for p in _plain(spending_season_trend(db, "전체", None, None, start, end)) if p["is_complete"]]
     lp, prev, mode = _pair(tr, s, start, end)   # 화면과 같은 비교 짝: 기간 처음 → 끝 (하나뿐이면 비교 없음)
     cl = _cmp_lab(prev, mode, s, lp)
-    facts = [f"선택 계절: {s} (계절연도, 겨울 = 12월 + 다음 해 1·2월), 금액은 카드 결제 명목값"]
+    facts = [f"선택 계절: {s} (계절연도, 겨울 = 12월 + 다음 해 1·2월), 금액은 카드 결제 명목값, 총액은 항공운송(항공권) 제외"]
     data: dict = {"latest": lp, "industries": {}, "standouts": {}, "compare": _cmp_meta(lp, prev, cl)}
     # ① 얼마나 쓰나: 비교 기준 계절(기간 처음) 대비 + 월별 추이
     if lp:
@@ -703,7 +793,7 @@ def _what_facts(db: Session, s: str, start: str = DEFAULT_START, end: str = DEFA
         items = _plain(spending_season(db, vt, "large", None, start, end))["items"]
         tot = sum(i["daily_avg_krw"].get(s) or 0 for i in items) or 1
         rows = sorted(((i["industry_large"], 100 * (i["daily_avg_krw"].get(s) or 0) / tot) for i in items), key=lambda x: -x[1])
-        facts.append(f"② {vt} 업종별 {s} 소비 비중({_plab(start, end)}, 큰 순): " + ", ".join(f"{n} {v:.1f}%" for n, v in rows))
+        facts.append(f"② {vt} 업종별 {s} 소비 비중({_plab(start, end)}, 큰 순): " + ", ".join(f"{n} {v:.1f}%" for n, v in rows) + " (운송업에 항공운송 포함)")
         data["industries"][vt] = [{"industry": n, "share": round(v, 1)} for n, v in rows]
         # 중분류 상위 5개 (면세점·골프장·렌터카 등) — 업종 전체 소비 중 비중
         season_mid = spending_season(db, vt, "mid", None, start, end)
@@ -719,6 +809,47 @@ def _what_facts(db: Session, s: str, start: str = DEFAULT_START, end: str = DEFA
             say = lambda xs: ", ".join(f"{n} {v:+.1f}%" for n, v in xs) or "없음"  # noqa: E731
             facts.append(f"② {vt} 업종 계절 차이({_plab(start, end)} {s}, 평소 = 그 업종의 네 계절 하루 평균): 평소보다 많이 쓰는 업종 {say(more)} / 적게 쓰는 업종 {say(less)}")
             data["standouts"][vt] = [{"industry": n, "share": v} for n, v in more + less]
+    # ② 관광지·맛집을 얼마나 찾나: 관광자원수요 지수의 전국 비교 — 화면 '한눈에' 줄과 같은 값 (2026-12-23)
+    try:
+        demand = next((i for i in _plain(visitor_season_national(db, start, end))["items"] if i["name"] == "관광자원수요"), None)
+    except HTTPException:
+        demand = None
+    if demand and demand["diff"][s] is not None:
+        by = {t["season_year"]: t["diff"] + 0.0 for t in demand["trend"] if t["season"] == s and t["is_complete"]}
+        ends = [p["season_year"] for p in (prev, lp) if p and p["season_year"] in by]
+        facts.append(
+            f"② 관광지·맛집 찾는 정도({_plab(start, end)} {s} 평균, 내비 검색·SNS·업종 소비를 합친 지수): 제주 {demand['jeju'][s]:.1f}, "
+            f"전국평균 {demand['national'][s]:.1f}, 차이 {demand['diff'][s]:+.1f}점"
+            + (f" (전국과의 차이 {ends[0]} {s} {by[ends[0]]:+.1f}점 → {ends[1]} {s} {by[ends[1]]:+.1f}점)" if len(ends) == 2 else "")
+        )
+        data["demand"] = {"jeju": demand["jeju"][s], "national": demand["national"][s], "diff": demand["diff"][s]}
+    # ② 연령대별 소비·관광객 소비 비중이 늘고 있나 줄고 있나 — 화면(연령대 지도 창 · '한눈에')과 같은 말 (2026-12-23)
+    try:
+        fl = {i["name"]: i for i in _plain(spending_season_flow(db, start, end))["items"]}
+    except HTTPException:
+        fl = {}
+    share = fl.pop(spend_svc.TOURIST_SHARE, None)
+    span = lambda w: f"{w['base_year']}→{w['target_year']} {s}"  # noqa: E731
+    ages = {n.removesuffix(" 소비"): i["flow"][s] for n, i in fl.items() if i["flow"][s]}
+    if ages:
+        facts.append(f"② 연령대별 소비 흐름({span(next(iter(ages.values())))}, 제주 전체, 물가 상승 포함 지수): " + ", ".join(f"{a} {w['text']}" for a, w in ages.items()))
+        data["age_flow"] = {a: w["text"] for a, w in ages.items()}
+    # ② 업종마다 어느 연령대가 많이 쓰나 (화면 연령대 지도 창과 같은 값, 제주시·서귀포시)
+    try:
+        regions = _plain(spending_season_industry_age(db, start, end))["regions"]
+    except HTTPException:
+        regions = []
+    for g in regions:
+        top = [(i["industry_mid"], *max(i["share_pct"].items(), key=lambda x: x[1])) for i in g["items"]]
+        facts.append(f"② {g['sigungu_name']} 업종마다 많이 쓰는 연령대({_plab(start, end)} 전체, 계절 구분 없음, 그 업종 소비 중 몫): "
+                     + ", ".join(f"{n} {a} {v:.1f}%" for n, a, v in top))
+    if share and share["avg"][s] is not None:
+        w = share["flow"][s]
+        facts.append(
+            f"② 관광객 소비가 차지하는 정도({_plab(start, end)} {s} 평균, 제주 전체 소비 중 외지인 소비 비중 지수): "
+            + " / ".join(f"{k} {v:.1f}" for k, v in share["avg"].items() if v is not None) + (f", {span(w)} {w['text']}" if w else "")
+        )
+        data["tourist_share"] = share["avg"]
     # ② 외국인 카드 소비: 카드 발급 국가별 비중·결제 1건 평균 — 화면과 같게 고른 기간의 이 계절 평균(기간 합계 기준)
     try:
         cn = _plain(spending_season_country(db, start, end))["items"]
@@ -749,12 +880,75 @@ def _what_facts(db: Session, s: str, start: str = DEFAULT_START, end: str = DEFA
     return facts, data
 
 
+# ---------------------------------------------------------------------------
+# 데이터 분석: 추세 · 평소와 다른 달 · 두 해 비교 (AI 없이 계산, 2026-12-23)
+# ---------------------------------------------------------------------------
+Tab = Annotated[Literal["who", "what"], Query(description="who 누가 오나 / what 무엇에 쓰나")]
+SeasonKo = Annotated[Literal["봄", "여름", "가을", "겨울"], Query(description="계절")]
+CmpYear = Annotated[int | None, Query(ge=2020, le=2026, description="두 해 비교의 계절연도 (비우면 고른 기간의 처음 / 마지막 해)")]
+
+
+def _analysis(db: Session, tab: str, season: str, start: str, end: str, base: int | None, target: int | None) -> SeasonAnalysisResponse:
+    check_season_period(start, end)
+    if base and target and base >= target:
+        raise HTTPException(422, "base 는 target 보다 앞선 해여야 합니다.")
+    out = analysis_svc.analyze(db, tab, season, start, end, base, target)
+    if out is None:
+        raise HTTPException(404, "해당 기간의 데이터는 없습니다.")
+    if (base or target) and out.compare is None:
+        raise HTTPException(404, "고른 두 해에 석 달이 다 찬 이 계절 자료가 없습니다.")
+    return out
+
+
+@router.get(
+    "/api/insights/season/analysis",
+    response_model=SeasonAnalysisResponse,
+    summary="계절 데이터 분석 (추세 · 평소와 다른 달 · 두 해 비교, AI 없음)",
+    description=(
+        "AI를 부르지 않고 계산만 합니다. `trend` 해마다 하루 평균과 흐름 한 마디, `unusual` 그 해 수준과 계절 높낮이로 예상한 값과 10% 넘게 다른 달과 "
+        "그 달에 함께 나타난 것(명절·항공편·크루즈·비 온 날·국적·업종 — 원인이 아님), `compare` 같은 계절 두 해 비교, `headlines` 자동 요약 문장. "
+        "같은 달이 기간 안에 3번 이상 있어야 '평소와 다른 달'을 판단합니다."
+    ),
+)
+def season_analysis(
+    db: Db, tab: Tab = "who", season: SeasonKo = "겨울", start: SeasonStart = DEFAULT_START, end: SeasonEnd = DEFAULT_END,
+    base: CmpYear = None, target: CmpYear = None,
+):
+    return _analysis(db, tab, season, start, end, base, target)
+
+
+_NOUN = {"who": "방문객", "what": "관광 소비"}
+_MODE_TASK = {
+    "trend": "{s} {n}이(가) 고른 기간 동안 늘고 있는지 줄고 있는지 추세를 해설해. 중간에 방향이 바뀌었는지, 내국인과 외국인이 어떻게 다른지 짚고, 추세에 맞춰 지자체·관광공사가 할 일 2개를 제안해.",
+    "anomaly": "{s} {n}에서 평소와 다른 달을 설명해. 어느 달이 예상보다 얼마나 많거나 적었는지 말하고, 이유는 '함께 나타난 것'에 적힌 것만 가능성으로 말해('~와 함께 나타났습니다', '~의 영향일 수 있습니다'). "
+               "적힌 것이 없으면 이유를 알 수 없다고 말해. 다음에 같은 일이 생길 때 지자체·관광공사가 할 일 2개를 제안해.",
+    "compare": "{s} {n}을(를) 근거의 두 해끼리 비교해. 가장 크게 달라진 것과 거의 그대로인 것을 나누어 말하고, 지자체·관광공사가 할 일 2개를 제안해.",
+}
+
+
+def _mode_facts(mode: str, facts: list[str], a: SeasonAnalysisResponse, n: str) -> list[str]:
+    """분석 종류마다 필요한 근거만 (짧을수록 AI가 핵심을 놓치지 않음). n = 그 탭에서 '얼마나'를 뜻하는 번호(①/②)."""
+    if mode == "trend":
+        keep = [f for f in facts[1:] if f.startswith(n) and ("월별" in f or "월 최고" in f or "집계 기준" in f or "하루 평균" in f)]
+        return [facts[0], *[f"{n} {x}" for x in analysis_svc.trend_facts(a)], *keep]
+    if mode == "anomaly":
+        return [facts[0], *[f"{n} {x}" for x in analysis_svc.unusual_facts(a)], *[f"{n} {x}" for x in analysis_svc.trend_facts(a)]]
+    return [facts[0], *[f"④ {x}" for x in analysis_svc.compare_facts(a)]]
+
+
+def _question_months(q: str) -> list[str]:
+    """질문에 나온 달: '2025년 2월', '2025-02', '2025.2' → ['2025-02'] (최대 2개)."""
+    got = [f"{y}-{int(m):02d}" for y, m in re.findall(r"(20\d\d)\s*[년.\-/]\s*(\d{1,2})(?!\d)", q) if 1 <= int(m) <= 12]
+    return list(dict.fromkeys(got))[:2]
+
+
 @router.get(
     "/api/insights/season",
     summary="계절 AI 인사이트 ('누가 오나' / '무엇에 쓰나' 탭)",
     description=(
         "선택한 계절의 집계값(누가 오나: 기간 처음→끝 대비·월별 추이·집단 비중·국적·출발 권역 / 무엇에 쓰나: 계절 지수·소비 분해)을 숫자 요약으로 만들어 교육용 AI 서버에 해설을 요청합니다. "
-        "원본 행은 보내지 않습니다. question 을 주면 그 질문에 답하게 합니다. preview=true 면 AI 없이 근거 숫자와 프롬프트만 돌려줍니다."
+        "원본 행은 보내지 않습니다. question 을 주면 그 질문에 답하게 합니다(다른 계절·질문에 나온 달의 숫자도 함께 보냄). "
+        "mode: summary 요약 / trend 추세 해설 / anomaly 평소와 다른 달 설명 / compare 두 해 비교(base·target). preview=true 면 AI 없이 근거 숫자와 프롬프트만 돌려줍니다."
     ),
 )
 def season_insight(
@@ -765,6 +959,9 @@ def season_insight(
     preview: Annotated[bool, Query(description="true 면 AI를 부르지 않고 근거 숫자와 프롬프트만")] = False,
     start: SeasonStart = DEFAULT_START,
     end: SeasonEnd = DEFAULT_END,
+    mode: Annotated[Literal["summary", "trend", "anomaly", "compare"], Query(description="분석 종류 (question 이 있으면 무시)")] = "summary",
+    base: CmpYear = None,
+    target: CmpYear = None,
 ):
     from app import ai_client
     from app.routers.insights import answer
@@ -774,24 +971,46 @@ def season_insight(
     if not data.get("latest"):
         raise HTTPException(404, "해당 기간의 데이터는 없습니다.")
     q = (question or "").strip()
-    task = q or (
+    mode = "summary" if q else mode
+    analysis = _analysis(db, tab, season, start, end, base, target)
+    n = "②" if tab == "who" else "①"   # 그 탭에서 '얼마나 오나 / 얼마나 쓰나'
+    if mode == "compare" and not analysis.compare:
+        raise HTTPException(404, f"고른 기간에 {season}이 하나뿐이라 두 해를 비교할 수 없습니다.")
+    if mode != "summary":
+        facts = _mode_facts(mode, facts, analysis, n)
+    else:   # 추세 · 평소와 다른 달을 '얼마나' 번호의 마지막 줄 뒤에 (①②③ 화면 순서 유지)
+        at = max((i for i, f in enumerate(facts) if f.startswith(n)), default=0) if tab == "who" else next((i for i, f in enumerate(facts) if f.startswith("②")), len(facts)) - 1
+        facts[at + 1:at + 1] = [f"{n} {x}" for x in analysis_svc.trend_facts(analysis) + analysis_svc.unusual_facts(analysis)[:4 if q else 2]]
+    if q:   # 담당자 질문: 다른 계절·두 해 비교·질문에 나온 달까지 답할 수 있게
+        facts += [f"④ {x}" for x in [analysis_svc.season_table_fact(db, start, end), *analysis_svc.compare_facts(analysis),
+                                     *[analysis_svc.month_fact(db, start, end, ym) for ym in _question_months(q)]]]
+    data["analysis"] = _plain(analysis)
+    task = (
+        q + " (근거 데이터로 답할 수 없는 질문이면 지어내지 말고 '이 자료로는 알 수 없습니다'라고 말한 뒤, 근거로 말할 수 있는 가까운 내용을 알려 줘.)" if q
+        else _MODE_TASK[mode].format(s=season, n=_NOUN[tab]) if mode != "summary" else ""
+    ) or (
         f"{season}에 제주를 찾는 사람을 화면 순서대로 ① 어디서 오나(외국인 국적·내국인 출발 권역) ② 얼마나 오나(기간 처음 계절 → 마지막 계절 대비·월별 추이) "
         f"③ 누가 오나(방문 목적·여행 형태·연령 비중) 짚고, 지자체·관광공사가 할 일 1~2개를 제안해."
         if tab == "who"
         else f"{season} 관광 소비를 화면 순서대로 ① 얼마나 쓰나(기간 처음 → 마지막 계절 대비·월별 추이) ② 어디에 쓰나(업종 비중, 이 계절에 평소보다 많이·적게 쓰는 업종) "
         f"③ 실제로 늘었나(사람 수·1인당·물가로 나눈 기간 처음 → 마지막 변화) 짚고, 지자체·관광공사가 할 일 1~2개를 제안해."
+        + (" 핵심(summary)에는 관광지·맛집 찾는 정도가 전국평균보다 높은지 낮은지, 그 차이가 어떻게 바뀌었는지를 꼭 한 문장 넣어." if data.get("demand") else "")
     )
-    caution = INSIGHT_CAUTION + (WHO_BASIS if tab == "who" else WHAT_BASIS)
+    if mode == "summary" and not q:
+        task += " 추세(늘고 있는지 줄고 있는지)를 핵심에 꼭 넣고, 평소와 다른 달이 있으면 가장 큰 것 하나를 함께 나타난 것과 같이 짧게 짚어."
+    caution = INSIGHT_CAUTION + " '평소와 다른 달'의 '함께 나타난 것'은 가능성으로만 말해." + (WHO_BASIS if tab == "who" else WHAT_BASIS)
     # 근거 문장에 [번호]를 붙여 보냄 → AI가 어느 근거를 썼는지 basis 로 돌려받아 화면에 함께 보여 줌
     lines = [f"- {facts[0]}"] + [f"- [{n}] {f}" for n, f in enumerate(facts[1:], 1)]
     prompt = "\n".join([INSIGHT_ROLE, "", f"[할 일] {task}", "", "[근거 데이터: 집계값]", *lines, "", caution, "", SEASON_OUTPUT_RULE])
-    params = {"tab": tab, "season": season, "question": q or None, "start": start, "end": end}
+    params = {"tab": tab, "season": season, "question": q or None, "start": start, "end": end, "mode": mode}
     if preview:
         out = answer(f"season-{tab}", params, data, prompt, True)
     else:   # 공통 answer() 와 같은 모양 · 원문에서 basis 를 따로 읽으려고 직접 부름
         text = ai_client.generate(prompt)
         out = {"topic": f"season-{tab}", "params": params, "data": data, "prompt": prompt,
                "result": ai_client.parse_ai_result(text), "is_mock": text.startswith("[MOCK]")}
+        if out["result"]["truncated"]:
+            out["result"]["summary"] = _whole_sentences(out["result"]["summary"])
         ev_n = len(facts) - 1
         out["result"]["basis"] = [n for n in _basis(text) if 1 <= n <= ev_n]
     out["facts"] = facts

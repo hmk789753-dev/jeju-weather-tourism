@@ -34,7 +34,7 @@ jeju-dashboard/
 │  │  ├─ api.js     ← 팀 백엔드(FastAPI) 부르기 (서버 주소·캐시·시간 초과·기간 자동으로 붙이기)
 │  │  ├─ main.js    ← 메인 페이지 그리기 (API 연결됨)
 │  │  ├─ sub.js     ← 메뉴 4개 페이지 공통 (타일 부품·배치·계절 전환)
-│  │  ├─ charts.js  ← 차트 모음 JejuCharts (막대·점·폭포·AI 인사이트 칸)
+│  │  ├─ charts.js  ← 차트 모음 JejuCharts (막대·점·AI 인사이트 칸)
 │  │  └─ pages/     ← ★ 페이지별 내용 (담당자가 자기 파일만 수정)
 │  │     ├─ season_kit.js ← 언제 왐서·어디 감나 공통 (계산·차트·보기 탭, 최글라라)
 │  │     ├─ when.js   ← 언제 왐서 (API 연결됨)
