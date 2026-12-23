@@ -47,6 +47,7 @@ cd weather; python etl_weather.py --src data/raw --upload --note "메모"
 | `weather_station_monthly` | 관측소 × 월 | 2016-01 ~ 2026-10 | 520 |
 | `weather_station_daily` | 관측소 × 일 + 보건 지표 | 2016-01-01 ~ 2026-10-31 | 15,828 |
 | `weather_monsoon` | 연도 × 관측소 장마 | 2016 ~ 2026 | 44 |
+| `weather_coldwave_daily` | 제주(184) × 겨울 하루 체감온도·한파특보·영향예보 (`weather/etl_coldwave.py`, 표는 마이그레이션 0006) | 2020-12 ~ 2026-02 (12·1·2월) | 541 |
 | `weather_station`, `region_weather_station` | 관측소 4곳 좌표, 읍면동 43곳 ↔ 가장 가까운 관측소 | - | 4, 43 |
 
 ### 2. 관광 — 제주관광빅데이터플랫폼 (`etl/load_ijto.py`, 21개)
