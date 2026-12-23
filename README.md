@@ -13,7 +13,7 @@
 | **타깃 사용자** | 제주관광공사 · 제주도 관광 부서 (주 사용자), 관광협회 · 지역 상권 단체 · 연구 기관 |
 | **사용자가 얻는 것** | 계절별 월평균 입도객 · 기간 처음 → 끝 변화 · 성수기/비수기 차이, 관심이 늘고 준 지역, 날씨별 영향, 계절별 소비 업종과 "그래서 무엇을 하나" 한 줄 |
 | **목표** | 수집 → 팀 DB(PostgreSQL) → FastAPI → 대시보드 → AI 해설까지 이어지는 풀스택 분석 서비스 |
-| **기간** | 2026-12-08 ~ 12-28 (12-23 최종 제출, 12-28 발표) |
+| **기간** | 2026-12-08 ~ 12-28 (12-27 최종 제출, 12-28 발표) |
 | **팀** | 5명 ([팀원과 역할](#팀원과-역할)) |
 
 자세한 기획(타깃 · 질문 · 시나리오 · MVP · 기술 선택 이유)은 [기획서](docs/01_프로젝트_기획서.md)를 보세요.
@@ -44,7 +44,7 @@
 | 공통 | **계절 버튼**, **기간 달력**(메인은 연도, 메뉴 화면은 **월 달력** — 고른 달 그대로 계산, 자료 2020.01~2026.10 월별만, 코로나 2020~2023 표시), 서버가 꺼지면 예시값 | 기간을 받는 API에 `start`·`end` 자동 전달 |
 | AI 인사이트 | 화면의 집계값을 교육용 AI 서버에 보내 요약 · 위험 · 제안 문장 생성 | `/api/insights/season`(누게 오맨 · 뭐에 쓰젠), `/api/season/insight` · `/insight/part`(언제 왐서 · 어디 감나). 토큰은 서버 `.env`의 `AI_TEAM_TOKEN`에만 |
 
-백엔드 API는 69개입니다 (`/health` 포함, 2026-12-23 코드 기준. [API 명세](docs/04_API_명세.md), 서버를 켜면 http://127.0.0.1:8000/docs).
+백엔드 API는 70개입니다 (`/health` 포함, 2026-12-23 코드 기준. [API 명세](docs/04_API_명세.md), 서버를 켜면 http://127.0.0.1:8000/docs).
 
 ## 화면
 
@@ -61,7 +61,7 @@
 ```mermaid
 flowchart LR
   A["원본 데이터<br/>기상청 · 제주관광빅데이터플랫폼<br/>한국관광 데이터랩 · VISIT JEJU"] -->|"Python 정제<br/>(weather/ region/ spending/ etl/)"| B[("PostgreSQL 18<br/>jeju_db · 테이블 71개")]
-  B -->|"SQLAlchemy ORM (층 구조)<br/>+ psycopg SQL (전환 전 라우터)"| C["FastAPI<br/>backend/ · API 69개"]
+  B -->|"SQLAlchemy ORM (층 구조)<br/>+ psycopg SQL (전환 전 라우터)"| C["FastAPI<br/>backend/ · API 70개"]
   C -->|"집계값만<br/>X-Team-Token"| D["교육용 AI 서버<br/>/ai/generate"]
   D -->|"요약 · 위험 · 제안 JSON"| C
   C -->|JSON| E["대시보드<br/>frontend/jeju-dashboard/<br/>HTML · CSS · JS"]
@@ -164,7 +164,7 @@ jeju-weather-tourism/
 ├─ spending/     # 소비 데이터 수집·정리·DB 업로드 (김경철)
 ├─ backend/      # FastAPI 백엔드 (API 명세: docs/04_API_명세.md)
 ├─ etl/          # 공용 적재 스크립트 (임시표 → UPSERT, 데이터랩 수집)
-├─ db/           # 팀 DB 구조 변경 이력 (Alembic 마이그레이션 0001~0006, 테이블 71개)
+├─ db/           # 팀 DB 구조 변경 이력 (Alembic 마이그레이션 0001~0007, 팀 DB 테이블 71개 · 0007 적용 전)
 ├─ frontend/     # 대시보드 화면
 │  ├─ jeju-dashboard/   # 팀 대시보드 (메인 + 언제 왐서 · 누게 오맨 · 뭐에 쓰젠 · 어디 감나)
 │  ├─ tools/            # 한 파일 묶음(build_all_in_one.py) 등 도구
