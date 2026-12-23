@@ -30,7 +30,7 @@ flowchart LR
     P2["적재<br/>임시표 → UPSERT"]
   end
   DB[("Database<br/>PostgreSQL 18 · 표 71개")]
-  subgraph API["FastAPI 백엔드 · API 69개"]
+  subgraph API["FastAPI 백엔드 · API 70개"]
     R["routers<br/>주소 · 요청 검사"]
     V["services<br/>계산 · 근거 문장"]
     Q["repositories<br/>DB 읽기"]
