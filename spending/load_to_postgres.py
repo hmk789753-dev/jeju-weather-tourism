@@ -6,6 +6,8 @@
      디스코드에 먼저 알림 → 팀 레포 db/ 에 Alembic 마이그레이션 PR → 다른 사람이 리뷰·Merge
      → DB 관리자가 `alembic upgrade head` → 그다음 이 스크립트로 데이터만 적재
   2. 적재는 임시표 → UPSERT (팀 레포 etl/upsert.py). DROP / TRUNCATE 금지, 다시 실행해도 안전
+     단, 기본키가 자동 번호(id)뿐인 표(카드 매출 · 야간 인기관광지 2개)는 같은 자료도 새 행이 되므로,
+     이미 자료가 있으면 아무것도 쓰지 않고 멈춘다 (--skip-existing = 그 표만 빼고 적재)
   3. 모든 테이블에 기본키. year_month → dim_month, region_name / adm_cd → dim_region 외래키
   4. 분석 기간 2020-01 ~ 2026-10, 월별 자료 (코로나 = 2020-01 ~ 2023-12, 2019 비교 없음)
   5. 테이블 설명(comment)의 기간 글자는 실제 데이터 기간과 같게
@@ -391,11 +393,32 @@ def migration_draft(tables):
             + "\n".join(reversed(down)) + "\n")
 
 
+def primary_key(conn, name):
+    return [r[0] for r in conn.execute("""
+        SELECT a.attname FROM pg_index i
+        JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = ANY(i.indkey)
+        WHERE i.indrelid = %s::regclass AND i.indisprimary ORDER BY array_position(i.indkey, a.attnum)""",
+        (f"{SCHEMA}.{name}",)).fetchall()]
+
+
+def would_duplicate(conn, built):
+    """다시 넣으면 행이 두 배가 되는 표: 기본키가 원본에 없는 자동 번호(id)인데 이미 자료가 있음 → [(표, 지금 행 수)]"""
+    from psycopg import sql
+    found = []
+    for t, cols, _ in built:
+        if set(primary_key(conn, t["name"])) - set(cols):
+            n = conn.execute(sql.SQL("SELECT count(*) FROM {}").format(sql.Identifier(SCHEMA, t["name"]))).fetchone()[0]
+            if n:
+                found.append((t["name"], n))
+    return found
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dry-run", action="store_true", help="DB 접속 없이 파싱/검증 + 기간 점검만")
     ap.add_argument("--migration", action="store_true", help="DB에 없는 테이블의 마이그레이션 초안을 migration_drafts/ 에 씀")
     ap.add_argument("--allow-outside-period", action="store_true", help="팀 기간 밖·일별 자료를 팀과 합의하고 올릴 때만")
+    ap.add_argument("--skip-existing", action="store_true", help="다시 넣으면 두 배가 되는 표(기본키 id)에 자료가 있으면 그 표만 빼고 적재")
     ap.add_argument("--by", help="data_update_log 의 updated_by (기본: .env UPDATED_BY 또는 PC 사용자명)")
     ap.add_argument("--note", help="data_update_log 에 남길 변경 사유")
     args = ap.parse_args()
@@ -431,17 +454,22 @@ def main():
             print(f"       테이블은 마이그레이션으로 만듭니다. 초안: {path}")
             sys.exit(0 if args.migration else 1)
 
+        # 기본키가 자동 번호인 표에 자료가 이미 있으면 쓰기 전에 멈춤 (2026-12-23 최글라라 님 제보)
+        dup = would_duplicate(conn, built)
+        for name, n in dup:
+            print(f"  [중복 방지] {name}: 이미 {n:,}행이 있습니다. 기본키가 id 뿐이라 다시 넣으면 같은 자료가 한 번 더 들어갑니다.")
+        if dup and not args.skip_existing:
+            print("[중단] DB에 아무것도 쓰지 않았습니다. 이 표를 빼고 나머지만 올리려면 --skip-existing 을 붙이세요.")
+            sys.exit(1)
+        built = [b for b in built if b[0]["name"] not in dict(dup)]
+
         # 데이터 적재: 임시표 → UPSERT (팀 레포 etl/upsert.py)
         sys.path.insert(0, os.path.join(team_repo(), "etl"))
         from upsert import upsert, log
         who = args.by or os.environ.get("UPDATED_BY") or os.environ.get("USERNAME") or os.environ.get("USER")
         with conn.transaction():
             for t, cols, rows in built:
-                pk = [r[0] for r in conn.execute("""
-                    SELECT a.attname FROM pg_index i
-                    JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = ANY(i.indkey)
-                    WHERE i.indrelid = %s::regclass AND i.indisprimary ORDER BY array_position(i.indkey, a.attnum)""",
-                    (f"{SCHEMA}.{t['name']}",)).fetchall()]
+                pk = primary_key(conn, t["name"])
                 if not pk:
                     print(f"[중단] {t['name']}: 기본키가 없어 UPSERT 할 수 없습니다. 기본키 추가 마이그레이션이 먼저 필요합니다.")
                     raise SystemExit(1)
