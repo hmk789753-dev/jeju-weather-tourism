@@ -384,7 +384,7 @@
 
   function offline() {
     return [{ col: 12, row: '1 / 4', html: function () {
-      return '<div class="empty"><b>서버에 연결되지 않아 브리핑을 만들 수 없습니다</b><span>잠시 뒤 다시 시도해 주세요.</span></div>';
+      return '<div class="empty"><b>지금은 브리핑을 만들 수 없습니다</b><span>서버가 꺼져 있거나 예측에 필요한 자료가 부족합니다. 잠시 뒤 다시 시도해 주세요.</span></div>';
     } }];
   }
 

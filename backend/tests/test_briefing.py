@@ -271,3 +271,22 @@ def test_api_briefing_months(team_db):
     d = BriefingMonths.model_validate(r.json())
     assert [m.month for m in d.months] == list(range(1, 13))
     assert all(len(m.weather) == 3 for m in d.months)
+
+
+def test_briefing_not_enough_data_is_422(monkeypatch):
+    """자료 부족은 422 — 503 이면 화면(api.js)이 'DB 꺼짐'으로 보고 다른 메뉴까지 예시값으로 바꿈 (12-23)"""
+    from app.database import get_db
+    from app.main import app
+    from app.repositories import visitor_repository
+    from app.services import forecast_service
+    def boom(rows, ahead=3):
+        raise forecast_service.NotEnoughData("예측에 필요한 입도객 자료가 부족합니다")
+    monkeypatch.setattr(visitor_repository, "list_monthly", lambda db: [])
+    monkeypatch.setattr(forecast_service, "visitors_forecast", boom)
+    app.dependency_overrides[get_db] = lambda: None
+    try:
+        c = TestClient(app)
+        assert c.get("/api/briefing").status_code == 422
+        assert c.get("/api/briefing/months").status_code == 422   # 12달 다 있는 해가 없음
+    finally:
+        app.dependency_overrides.pop(get_db, None)

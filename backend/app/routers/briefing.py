@@ -40,7 +40,8 @@ def briefing(db: Db):
     try:
         fc = forecast_service.visitors_forecast(rows)
     except forecast_service.NotEnoughData as e:
-        raise HTTPException(status_code=503, detail=str(e)) from e
+        # 자료 부족은 422. 503 은 DB 꺼짐에만 — 화면 api.js 가 503 이면 30초 동안 모든 메뉴를 예시값으로 바꿈 (12-23)
+        raise HTTPException(status_code=422, detail=str(e)) from e
     out = briefing_service.build(rows, weather_repository.list_monthly(db), fc)
     years = briefing_service.recent_years(rows)
     targets = fc["target_months"]
@@ -67,7 +68,7 @@ def briefing(db: Db):
 def briefing_months(db: Db):
     years = briefing_service.recent_years(visitor_repository.list_monthly(db))
     if not years:
-        raise HTTPException(status_code=503, detail="입도객 자료가 12달 다 있는 해가 없습니다.")
+        raise HTTPException(status_code=422, detail="입도객 자료가 12달 다 있는 해가 없습니다.")   # 자료 부족 = 422 (503 은 DB 꺼짐)
     months = [f"{y}-{m:02d}" for y in years for m in range(1, 13)]
     wy = (years[-1] - 9, years[-1])   # 날씨 평년 = 최근 10년 (forecast_weather 와 같은 길이)
     r = briefing_repository
