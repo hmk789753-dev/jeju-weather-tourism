@@ -68,14 +68,31 @@ def last_full_month(today: dt.date) -> str:
     return f'{d.year}-{d.month:02d}'
 
 
+# ───────── API 호출 (오류에 키가 나오지 않게) ─────────
+def get_json(name: str, url: str, timeout: int, params: dict) -> dict:
+    """API 를 불러 JSON 을 돌려줌. 실패하면 상태 코드 · 오류 종류만 출력하고 멈춤.
+
+    httpx 오류 메시지 · traceback 에는 요청 주소 전체가 들어가는데, 제주데이터허브 키는 주소 경로에,
+    기상청 키는 serviceKey 에 있어서 작업 스케줄러 로그에 키가 남음 → 주소는 절대 출력하지 않음 (12-23 리뷰 반영).
+    """
+    try:
+        r = httpx.get(url, timeout=timeout, params=params)
+    except httpx.RequestError as e:   # 연결 실패 · 시간 초과
+        sys.exit(f'{name} API 연결 실패: {type(e).__name__}')
+    if r.is_error:
+        sys.exit(f'{name} API 오류: HTTP {r.status_code}')
+    try:
+        return r.json()
+    except ValueError:   # 키 오류 등은 JSON 이 아니라 XML 로 옴
+        sys.exit(f'{name} API 응답이 JSON 이 아님 (인증키 · 활용신청 확인)')
+
+
 # ───────── 입도객 (제주데이터허브) ─────────
 def datahub_rows(api: str, a: str, b: str) -> list[dict]:
     out, n, k = [], 1, key('JEJU_DATAHUB_KEY')
     while True:
-        r = httpx.get(DATAHUB_URL.format(api=DATAHUB[api], key=k), timeout=60,
-                      params={'startDate': a.replace('-', ''), 'endDate': b.replace('-', ''), 'number': n, 'limit': 100})
-        r.raise_for_status()
-        d = r.json()
+        d = get_json('제주데이터허브', DATAHUB_URL.format(api=DATAHUB[api], key=k), 60,
+                     {'startDate': a.replace('-', ''), 'endDate': b.replace('-', ''), 'number': n, 'limit': 100})
         out += d.get('data', [])
         if not d.get('hasMore') or n > 100:
             return out
@@ -116,13 +133,11 @@ def num(v):
 
 def asos_days(stn: int, ym: str) -> list[dict]:
     y, m = int(ym[:4]), int(ym[5:])
-    r = httpx.get(ASOS_URL, timeout=30, params={
+    body = get_json('기상청', ASOS_URL, 30, {
         'serviceKey': key('DATA_GO_KR_KEY'), 'pageNo': 1, 'numOfRows': 40, 'dataType': 'JSON', 'dataCd': 'ASOS',
-        'dateCd': 'DAY', 'startDt': f'{y}{m:02d}01', 'endDt': f'{y}{m:02d}{calendar.monthrange(y, m)[1]}', 'stnIds': stn})
-    r.raise_for_status()
-    body = r.json()['response']
+        'dateCd': 'DAY', 'startDt': f'{y}{m:02d}01', 'endDt': f'{y}{m:02d}{calendar.monthrange(y, m)[1]}', 'stnIds': stn})['response']
     if body['header']['resultCode'] != '00':
-        raise RuntimeError(f"기상청 API 오류: {body['header']['resultMsg']}")
+        sys.exit(f"기상청 API 오류: {body['header']['resultMsg']}")
     return (body['body']['items'] or {}).get('item', [])
 
 
