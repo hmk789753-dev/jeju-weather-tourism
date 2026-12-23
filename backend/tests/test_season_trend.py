@@ -59,6 +59,8 @@ def test_where_top_and_lift():
     assert set(d["top"]) == {"여름"} and len(d["top"]["여름"]) == 10
     counts = [x["n"] for x in d["top"]["여름"]]
     assert counts == sorted(counts, reverse=True)
+    for x in d["lift"]["여름"]:   # 팝업 근거: 배수 = 그 계절 비중 ÷ 1년 비중 · 항구는 관광지 순위에 없음
+        assert abs(x["share"] / x["base"] - x["lift"]) < 0.15 and x["by"]["여름"] == x["share"] and not x["name"].endswith("항")
     lifts = [x["lift"] for x in d["lift"]["여름"]]
     assert lifts == sorted(lifts, reverse=True) and lifts[0] > 1
     assert len(d["spot_xy"]) >= 180

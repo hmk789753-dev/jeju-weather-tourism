@@ -13,10 +13,8 @@ from sqlalchemy.orm import Session
 from app.repositories import season_trend_repository, spot_repository as repo
 from app.services.season_calc import SEASONS, season_of, season_year
 from app.services.season_period import Period, pick, recent_years
-from app.services.season_where_service import AGES, kind_of
+from app.services.season_where_service import AGES, NOT_SPOT, kind_of
 
-# 관광지 순위에서 뺄 곳: 공항·항구·부두·여객터미널·선착장, 대형마트, 면세점 (관심 비중 계산에는 그대로 둠)
-NOT_SPOT = "공항|항$|항/|항제|부두|터미널|여객|선착장|마트|홈플러스|면세점"
 
 
 def norm_name(n: str | None) -> str:

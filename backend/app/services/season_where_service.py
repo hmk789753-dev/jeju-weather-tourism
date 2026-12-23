@@ -21,6 +21,8 @@ KIND_RULES = [
     ("테마·실내", r"뮤지엄|박물관|미술관|아쿠아|월드|랜드|파크|테마|벙커|서커스|키즈|카트|레일바이크|체험|갤러리|지브리|하리보|빌리지|브릭|루나폴|미로|메이즈|사격|런닝맨|센터|클랭블루|온천|리솜|해피|동물원|신화|프렌즈"),
     ("숲·정원·자연", r"숲|림$|휴양림|수목원|식물원|공원|폭포|계곡|굴$|힐|동백|수국|목장|농장|밭$|허브|벚꽃|상효원|노리매|휴애리|엉덩물|생태|돌문화|비자림|캠퍼스"),
 ]
+# 관광지 순위에서 뺄 곳: 공항·항구·부두·여객터미널·선착장, 대형마트, 면세점 (관심 비중 계산에는 그대로 둠). spot_service 도 같이 씀
+NOT_SPOT = "공항|항$|항/|항제|부두|터미널|여객|선착장|마트|홈플러스|면세점"
 SEARCH_NOTE = "인기관광지 검색 수(월별 연령대별 Top 30) 기준 관심도이며 실제 방문객 수가 아님"
 
 
@@ -109,11 +111,16 @@ def _where_lift(sr: Search, total: dict[str, dict[str, float]], seasons: list[st
             allt[n] += v
     top60 = [n for n, _ in ranked(allt, 60)]
     tot_all = sum(allt[n] for n in top60)
+    year = {n: 100 * allt[n] / tot_all for n in top60}   # 1년 검색 중 비중 (%)
+    ts = {s: sum(total[s].get(n, 0) for n in top60) for s in SEASONS}
+    share = {s: {n: 100 * total[s].get(n, 0) / ts[s] for n in top60} for s in SEASONS if ts[s]}   # 그 계절 검색 중 비중 (%)
     out = {}
     for s in seasons:
-        rs = total[s]; ts = sum(rs.get(n, 0) for n in top60)
-        lst = [{"name": n, "lift": round((rs.get(n, 0) / ts) / (allt[n] / tot_all), 2), "region": sr.region[n], "kind": kind_of(n)} for n in top60 if rs.get(n, 0) > 0]
-        out[s] = sorted(lst, key=lambda x: -x["lift"])[:6]
+        # 배수가 같으면 검색이 많은 곳 먼저 (서버를 다시 켜도 순서가 같게). 항구·공항 등은 순위에서만 뺌
+        names = sorted((n for n in top60 if share.get(s, {}).get(n) and not re.search(NOT_SPOT, n)), key=lambda n: (-round(share[s][n] / year[n], 2), -total[s][n], n))[:6]
+        # share·base·by = 화면 '근거 보기' 팝업에 보여 줄 계산 재료 (2026-12-23)
+        out[s] = [{"name": n, "lift": round(share[s][n] / year[n], 2), "region": sr.region[n], "kind": kind_of(n), "n": round(total[s][n]),
+                   "share": round(share[s][n], 2), "base": round(year[n], 2), "by": {q: round(share[q][n], 2) for q in share}} for n in names]
     return out
 
 
@@ -235,7 +242,7 @@ def spots(sr: Search, season: str, age_group: str, limit: int) -> dict[str, Any]
                     "rank_first": r0.get(n) if r0 else None, "is_new": (r0.get(n) is None or r0[n] > limit) if r0 else None}
 
         res[s] = {"top": [row(n, v) for n, v in ranked(rs, limit)],
-                  "seasonal": sorted((row(n, rs[n]) for n in top60 if rs.get(n, 0) > 0), key=lambda x: -(x["lift"] or 0))[:6],
+                  "seasonal": sorted((row(n, rs[n]) for n in top60 if rs.get(n, 0) > 0 and not re.search(NOT_SPOT, n)), key=lambda x: (-(x["lift"] or 0), -x["search"], x["name"]))[:6],
                   "first_year": ys[0] if len(ys) > 1 else None}
     return {"params": {"season": season, "age_group": age_group, "limit": limit, "recent": recent_label(sr.p)},
             "seasons": res, "note": SEARCH_NOTE + ". 관광지 유형(kind)은 이름으로 나눈 임시 분류"}
