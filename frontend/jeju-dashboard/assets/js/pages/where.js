@@ -22,7 +22,7 @@
   (function next(i) {
     if (i === files.length) return start();
     const s = document.createElement('script');
-    s.src = dir + files[i] + '?v=20261223k1'; s.onload = s.onerror = () => next(i + 1);
+    s.src = dir + files[i] + '?v=20261223m2'; s.onload = s.onerror = () => next(i + 1);
     document.head.appendChild(s);
   })(0);
 
@@ -430,17 +430,17 @@
         ['날씨 대응', !okW ? '기간이 짧아 날씨와 유형의 관계를 계산하지 못했어요' : left.length ? `${left.slice(0, 2).map(x => `<b>${x.k}</b> × ${x.w} (${SK.rTxt(x.d)})`).join(' · ')} — 같은 달끼리 비교해도 남는 관계라 예보에 맞춘 추천 코스에 참고` : '같은 달끼리 비교하면 날씨에 따른 유형 차이가 작아요 — 날씨보다 <b>계절에 맞춘</b> 추천 코스가 먼저']
       ];
       const todoC = cell(12, H('그래서 무엇을 할까', `${S} 기준`) + `<div class="sk-todo">${todo.map(([h, t]) => `<div><h4>${h}</h4><p>${t}</p></div>`).join('')}</div>`);
-      // 숫자 카드: 첫 화면의 지도·순위와 겹치지 않는 네 가지. '보기 →' 를 누르면 그 그래프로 (2026-12-23)
-      const go = (k, t = '보기') => ` <button type="button" class="sk-go" ${k ? `data-skai-ev="${k}"` : 'data-skchg'}>${t} →</button>`, nmv = n => `<span style="font-size:${n.length > 9 ? '.62em' : '.78em'}">${esc(n)}</span>`;
+      // 숫자 카드: 첫 화면의 지도·순위와 겹치지 않는 네 가지. 누르면 산출 기준·근거 자료 팝업 (2026-12-23)
+      const go = SK.kpop, nmv = n => `<span style="font-size:${n.length > 9 ? '.62em' : '.78em'}">${esc(n)}</span>`;
       const c1 = C && C.regions.filter(x => !x.is_airport).slice().sort((x, y) => y.sales_eok - x.sales_eok)[0], kS = W.kinds.slice().sort((x, y) => (avg[S][y] || 0) - (avg[S][x] || 0))[0];
       const kpis = [
-        ri ? kp('up', '관심이 가장 늘어난 지역', esc(ri.region_name), `${pp(ri.change_pp)}${gapCmp(S) ? ' · 참고만' : ''}${go('')}`, 'up')
-          : rTop ? kp('up', '관심이 가장 많은 지역', esc(rTop[0]), `${S} 검색의 ${rTop[1]}%${go('')}`) : kp('up', '관심이 가장 많은 지역', NOK, `고른 기간에 ${S} 검색 자료가 없어요`),
-        hot ? kp('leaf', `${S}에만 뜨는 곳`, nmv(hot.name), `1년 평균보다 ×${hot.lift.toFixed(1)}${go('에만 뜨는 곳')}`) : kp('leaf', `${S}에만 뜨는 곳`, NOK, `기간 안에 ${S}만 있어 비교할 수 없어요`),
-        c1 ? kp('wallet', '카드를 가장 많이 쓴 동네', esc(c1.region_name), `${fmt(Math.round(c1.sales_eok))}억 원 · ${esc(c1.main_industry)}${go('돈도 쓸까')}`) : kp('wallet', '카드를 가장 많이 쓴 동네', NOK, '고른 기간에는 지역 카드 자료가 없어요'),
-        kp('pin', '가장 많이 찾는 유형', esc(kS), `${S} 검색의 ${Math.round(avg[S][kS])}%${go('유형을 찾나')}`)
+        ri ? kp('up', '관심이 가장 늘어난 지역', esc(ri.region_name), `${pp(ri.change_pp)}${gapCmp(S) ? ' · 참고만' : ''}${go('up')}`, 'up')
+          : rTop ? kp('up', '관심이 가장 많은 지역', esc(rTop[0]), `${S} 검색의 ${rTop[1]}%${go('up')}`) : kp('up', '관심이 가장 많은 지역', NOK, `고른 기간에 ${S} 검색 자료가 없어요`),
+        hot ? kp('leaf', `${S}에만 뜨는 곳`, nmv(hot.name), `1년 평균보다 ×${hot.lift.toFixed(1)}${go('hot')}`) : kp('leaf', `${S}에만 뜨는 곳`, NOK, `기간 안에 ${S}만 있어 비교할 수 없어요`),
+        c1 ? kp('wallet', '카드를 가장 많이 쓴 동네', esc(c1.region_name), `${fmt(Math.round(c1.sales_eok))}억 원 · ${esc(c1.main_industry)}${go('card')}`) : kp('wallet', '카드를 가장 많이 쓴 동네', NOK, '고른 기간에는 지역 카드 자료가 없어요'),
+        kp('pin', '가장 많이 찾는 유형', esc(kS), `${S} 검색의 ${Math.round(avg[S][kS])}%${go('kind')}`)
       ];
-      return { meta: '아래로 내리면 다음 화면 · 검색 수 = 관심도 (실제 방문객 아님)', screens: [
+      return { meta: '숫자를 누르면 산출 근거 · 아래로 내리면 다음 화면 · 검색 수 = 관심도 (실제 방문객 아님)', screens: [
         { t: '어디로 가나', kpis, cells: [mapC, side] }, { t: '관심과 소비', cells: rowR }, { t: '관광지 유형 · 할 일', cells: [mixC, wxC, todoC] }
       ] };
     }
@@ -449,7 +449,6 @@
       st2.textContent = `.sk-todo{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:calc(18*var(--u)) calc(28*var(--u))}
         .sk-todo>div{border-top:1px solid rgba(255,255,255,.25);padding-top:calc(8*var(--u))}
         .sk-todo h4{margin:0 0 calc(4*var(--u));font-size:calc(15*var(--u));color:var(--accent)}
-        .sk-go{border:0;background:none;padding:0;color:var(--accent);font:inherit;font-weight:700;cursor:pointer;white-space:nowrap}.sk-go:hover,.sk-go:focus-visible{text-decoration:underline;outline:0}
         .sk-todo p{margin:0;font-size:calc(14.5*var(--u));line-height:1.65;color:rgba(255,255,255,.9)}
         .sk-todo b{color:#fff}
         .sk-more summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:calc(8*var(--u));font-size:calc(13.5*var(--u));font-weight:600;padding:calc(4*var(--u)) 0}
@@ -461,6 +460,50 @@
 `;
       document.head.appendChild(st2);
     }
+
+    /* ── 숫자 카드 근거 팝업 (2026-12-23 최글라라): 계산식 + 근거 표 + 산출 기준 · 쓴 자료 ── */
+    const SM = { 봄: '3~5월', 여름: '6~8월', 가을: '9~11월', 겨울: '12~2월' }, P2 = v => (v ? v.toFixed(v < 10 ? 2 : 1) + '%' : '–'), P1 = v => (v ? (+v).toFixed(1) + '%' : '–'), NOTOP = ['– 표시', '그때 Top 30에 든 관광지가 없었다는 뜻 (검색이 0이라는 뜻은 아님)'];   // 0 = Top 30에 든 관광지가 없음
+    const SRCS = '제주관광빅데이터플랫폼 인기관광지 검색 순위 (달·연령대마다 Top 30에 든 관광지의 검색 수)', CARE = '검색 수는 관심도예요. 실제 방문객 수가 아니에요';
+    const ysTx = ys => (ys.length > 3 ? `${ys[0]}~${ys[ys.length - 1]}년` : ys.join('·') + '년');
+    SK.pops({
+      up() {
+        const S = curS, rc = Q(...RC(S)), x = rc && rc.rising[0], RG = W.region[S] || {};
+        if (!x) {
+          const t = Object.entries(RG.recent || RG.last || {}).filter(q => q[0] !== '-').sort((a, b) => b[1] - a[1]).slice(0, 5);
+          return t.length ? H(`${S}에 관심이 가장 많은 지역은?`) + SK.ptable(['동네', `${S} 검색 비중`], t.map(([n, v]) => [esc(n), `${v}%`]))
+            + SK.basis([['계산', '그 동네 관광지 검색 수 ÷ 제주 전체 검색 수'], ['분석 기간', `${PT} 중 ${S}(${SM[S]})`], ['쓴 자료', SRCS], ['주의', `${CARE}. 석 달이 다 있는 ${S}이 두 번 이상 있어야 늘고 준 것을 비교할 수 있어요`]]) : '';
+        }
+        const row = q => [esc(q.region_name), P1(q.base_share_pct), P1(q.share_pct), `<b>${pp(q.change_pp)}</b>`], hd = t => [t, `${F(S)}년`, `${L(S)}년`, '차이'];
+        return H(`${esc(x.region_name)}, 관심이 얼마나 늘었나?`)
+          + SK.eq([[P1(x.share_pct), `${L(S)}년 ${S} 검색 비중`], '−', [P1(x.base_share_pct), `${F(S)}년 ${S} 검색 비중`], '=', [pp(x.change_pp), '늘어난 몫']])
+          + SK.ptable(hd('늘어난 동네'), rc.rising.slice(0, 4).map(row)) + (rc.falling.length ? SK.ptable(hd('줄어든 동네'), rc.falling.slice(0, 4).map(row)) : '')
+          + SK.basis([['검색 비중', '그 동네 관광지 검색 수 ÷ 제주 전체 검색 수'], ['비교', `기간 안에서 ${S}(${SM[S]}) 석 달이 다 있는 첫해 ${F(S)}년과 마지막 해 ${L(S)}년`], [...rc.rising.slice(0, 4), ...rc.falling.slice(0, 4)].some(q => !q.share_pct || !q.base_share_pct) ? NOTOP : ['', ''], ['쓴 자료', SRCS], ['주의', `${CARE}. 반올림 때문에 차이가 0.1 다를 수 있어요${gapCmp(S) ? `. ${GAPTX}` : ''}`]]);
+      },
+      hot() {
+        const S = curS, xs = oneSeason() ? [] : W.lift[S].slice(0, 5), x = xs[0]; if (!x || x.share == null) return '';
+        return H(`${esc(x.name)}, 왜 ${S}에만 뜨는 곳인가?`)
+          + SK.eq([[P2(x.share), `${S} 검색 중 비중`], '÷', [P2(x.base), '1년 검색 중 비중'], '=', [`×${x.lift.toFixed(1)}`, '1년 평균의 배수']])
+          + SK.ptable(['이곳의 계절별 비중', ...SS.filter(s => x.by[s] != null)], [[esc(x.name), ...SS.filter(s => x.by[s] != null).map(s => (s === S ? `<b>${P2(x.by[s])}</b>` : P2(x.by[s])))]])
+          + SK.ptable([`${S}에만 뜨는 곳`, `${S} 검색 수`, `${S} 비중`, '1년 비중', '배수'], xs.map(q => [esc(q.name), `${fmt(q.n)}회`, P2(q.share), P2(q.base), `<b>×${q.lift.toFixed(1)}</b>`]))
+          + SK.basis([['비교 대상', '기간 안 검색이 많은 관광지 60곳. 공항·항구·마트·면세점은 순위에서 뺌'], ['분석 기간', `${PT} · ${S} = ${SM[S]}`], SS.some(s => x.by[s] === 0) ? NOTOP : ['', ''], ['쓴 자료', SRCS], ['주의', `${CARE}. 검색이 적은 곳은 조금만 늘어도 배수가 커져요`]]);
+      },
+      card() {
+        const S = curS, cr = Q(...CR(S)), C = cr && cr.seasons[S], xs = C ? C.regions.filter(q => !q.is_airport).sort((a, b) => b.sales_eok - a.sales_eok).slice(0, 5) : [], x = xs[0]; if (!x) return '';
+        const full = C.yearly.filter(y => y.months === 3), ys = (full.length ? full : C.yearly).map(y => y.season_year), n = ys.length, ap = C.regions.find(q => q.is_airport);
+        return H(`${esc(x.region_name)}, ${S}에 카드를 얼마나 썼나?`)
+          + SK.eq([[`약 ${fmt(Math.round(x.sales_eok * n))}억 원`, `${ysTx(ys)} ${S} 매출 합`], '÷', [`${n}번`, `${S} 횟수`], '=', [`${fmt(Math.round(x.sales_eok))}억 원`, `${S} 한 번 평균`]])
+          + SK.ptable(['동네', '매출 (평균)', '제주 전체 중', '돈을 가장 많이 쓴 업종'], xs.map(q => [esc(q.region_name), `<b>${fmt(Math.round(q.sales_eok))}억 원</b>`, P1(q.share_pct), `${esc(q.main_industry || '-')} ${q.main_industry_pct == null ? '' : Math.round(q.main_industry_pct) + '%'}`]))
+          + SK.basis([['누구의 소비', '제주에 온 내국인 관광객 (BC카드)'], ['계산한 달', `${ysTx(ys)} ${S}(${full.length ? SM[S] : '기간 안에 있는 달만'})`], ['뺀 곳', ap ? `공항이 있는 ${esc(ap.region_name)}(${fmt(Math.round(ap.sales_eok))}억 원) — 공항 면세점·상점 매출이 섞여 있어 순위에서 뺌` : ''], ['쓴 자료', 'BC카드 읍면동별·업종별 매출'], ['주의', 'BC카드로 쓴 돈만이라 전체 소비보다 적어요']]);
+      },
+      kind() {
+        const S = curS, rows = W.kind_share.filter(q => q.season === S && (SPN(S).includes(q.sy) || (!SPN(S).length && MM.has(q.sy, S)))).sort((a, b) => a.sy - b.sy), av = kindAvg(S), ks = W.kinds.slice().sort((a, b) => (av[b] || 0) - (av[a] || 0)), k = ks[0]; if (!rows.length) return '';
+        const n = rows.length, ex = W.top[S].filter(q => q.kind === k).slice(0, 3).map(q => esc(q.name));
+        return H(`${S}에 ${k}${(k.charCodeAt(k.length - 1) - 0xAC00) % 28 > 0 ? '을' : '를'} 얼마나 찾나?`)
+          + SK.eq(n <= 3 ? [...rows.flatMap((q, i) => [...(i ? ['+'] : []), [P1(q[k]), `${q.sy}년`]]), ...(n > 1 ? [`÷ ${n}`] : []), '=', [`${av[k].toFixed(1)}%`, `${S} 평균`]] : [[`${n}년치`, `${ysTx(rows.map(q => q.sy))} ${S} 비중`], '평균', '=', [`${av[k].toFixed(1)}%`, `${S} 평균`]])
+          + SK.ptable(['유형', ...rows.map(q => `${n > 4 ? "'" + String(q.sy).slice(2) : q.sy + '년'}`), '평균'], ks.map(q => [q, ...rows.map(r => (n > 4 && r[q] ? `${Math.round(r[q])}%` : P1(r[q]))), `<b>${P1(av[q])}</b>`]))
+          + SK.basis([['비중', '그 유형 관광지 검색 수 ÷ 제주 전체 검색 수'], [`${k} 예`, ex.join(' · ')], ['분석 기간', `${ysTx(rows.map(q => q.sy))} ${S}(${SM[S]})`], ['쓴 자료', SRCS], ['주의', `${CARE}. 유형은 관광지 이름을 보고 나눈 임시 분류예요${gapS(S) && rows.some(q => q.sy === 2023) ? `. ${GAPTX}` : ''}`]]);
+      }
+    });
 
     const stat = (l, n, u = '') => `<div class="sk-stat"><div class="l">${l}</div><div class="n">${n}${u ? `<small>${u}</small>` : ''}</div></div>`;
 
@@ -815,6 +858,7 @@
       page: (S, M) => {
         W = M.W; PT = ptxt(M); MM = M;
         const changed = curS !== S; curS = S;
+        if (changed) SK.popShut(true);
         if (changed && openRg) setTimeout(reopen, 0);   // 계절을 바꾸면 열린 지역도 다시 조회
         return page(S, M);
       }

@@ -599,6 +599,42 @@ window.SK = (function () {
     }, 0);
   }
 
+  /* ── 팝업 (언제 왐서·어디 감나 공통, 2026-12-23 최글라라) ──
+     data-skpop="이름:값" 을 누르면 SK.pops({ 이름: 값 => html }) 로 등록한 내용을 보여 줌
+     숫자 카드를 누르면 = 계산식(eq) + 근거 표(ptable) + 산출 기준·쓴 자료(basis) */
+  let POPS = {}, popFrom = null;
+  const pops = o => { POPS = o; };
+  const pw = document.createElement('div'); pw.className = 'sk-pw'; pw.hidden = true;
+  JejuDom.set(pw, '<div class="sk-pb" role="dialog" aria-modal="true" aria-label="자세히 보기" tabindex="-1"><button type="button" class="sk-px" aria-label="닫기">×</button><div class="sk-pin" style="display:contents"></div></div>');
+  document.querySelector('.ui').appendChild(pw);
+  function popShut(quiet) {   // quiet = 계절이 바뀌어 저절로 닫힐 때 (누른 자리로 돌아가지 않음)
+    if (pw.hidden) return;
+    pw.hidden = true;
+    const b = quiet !== true && popFrom && document.querySelector(`#tiles [data-skpop="${popFrom}"]`); popFrom = null;
+    if (b) b.focus({ preventScroll: true });
+  }
+  function pop(id) {
+    const [p, v] = id.split(':'), html = POPS[p] && POPS[p](v); if (!html) return;
+    if (pw.hidden) popFrom = id;   // 닫으면 처음 누른 자리로 돌아감
+    JejuDom.set(pw.querySelector('.sk-pin'), html); pw.hidden = false; pw.firstElementChild.scrollTop = 0; pw.querySelector('.sk-px').focus({ preventScroll: true });
+  }
+  document.addEventListener('click', e => {
+    if (e.target === pw || (e.target.closest && e.target.closest('.sk-px'))) return popShut();
+    const b = e.target.closest && e.target.closest('[data-skpop]'); if (b) pop(b.dataset.skpop);
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') return popShut();
+    const b = (e.key === 'Enter' || e.key === ' ') && e.target.closest && e.target.closest('g[data-skpop],rect[data-skpop]'); if (b) { e.preventDefault(); return pop(b.dataset.skpop); }
+    if (e.key === 'Tab' && !pw.hidden) { const f = [...pw.querySelectorAll('button')], a = f.indexOf(document.activeElement); if (e.shiftKey ? a <= 0 : a === f.length - 1) { e.preventDefault(); f[e.shiftKey ? f.length - 1 : 0].focus(); } }   // 팝업 안에서만 돌기
+  });
+  const ptable = (heads, rows) => `<table class="sk-cmp"><thead><tr>${heads.map(t => `<th scope="col">${t}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr><th scope="row">${r[0]}</th>${r.slice(1).map(t => `<td>${t}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+  // 숫자 카드 전체를 덮는 투명 버튼: 글자 없이 카드를 누르면 근거 팝업 (2026-12-23)
+  const kpop = id => `<button type="button" class="sk-kb" data-skpop="${id}" aria-label="산출 근거 보기" data-tip="누르면 산출 근거"></button>`;
+  // 계산식: [값, 이름] 은 숫자 칸, 글자는 기호. 마지막 칸이 답
+  const eq = xs => `<div class="sk-eq">${xs.map((x, i) => (Array.isArray(x) ? `<div${i === xs.length - 1 ? ' class="on"' : ''}><b>${x[0]}</b><span>${x[1]}</span></div>` : `<i>${x}</i>`)).join('')}</div>`;
+  // 산출 기준: [[제목, 내용], ...] — 내용이 빈 줄은 뺌
+  const basis = xs => `<dl class="sk-bs">${xs.filter(x => x[1]).map(([t, d]) => `<dt>${t}</dt><dd>${d}</dd>`).join('')}</dl>`;
+
   /* ── 클릭 · 툴팁 ── */
   const tip = document.createElement('div');
   tip.className = 'sk-tip';
@@ -772,9 +808,34 @@ window.SK = (function () {
   .sk-leg i{display:inline-block;width:calc(9*var(--u));height:calc(9*var(--u));border-radius:calc(2*var(--u));margin-right:calc(4*var(--u));vertical-align:-1px}
   .sk-cols{flex:1;min-height:0;display:grid;grid-template-columns:repeat(4,1fr);gap:calc(10*var(--u))}
   .sk-cols h4{margin:0 0 calc(3*var(--u));font-size:calc(12*var(--u))}
+  .sk-pw{position:absolute;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:rgba(6,18,30,.45)}
+  .sk-pw[hidden]{display:none}
+  .sk-pb{position:relative;display:flex;flex-direction:column;gap:calc(10*var(--u));width:calc(560*var(--u));max-width:94%;max-height:95%;overflow:auto;padding:calc(20*var(--u)) calc(26*var(--u));border-radius:calc(24*var(--u));color:#fff;background:linear-gradient(180deg,rgba(14,38,56,.94),rgba(10,28,42,.96));backdrop-filter:blur(calc(22*var(--u))) saturate(1.2);-webkit-backdrop-filter:blur(calc(22*var(--u))) saturate(1.2);border:1px solid rgba(255,255,255,.28);overscroll-behavior:contain}
+  .sk-pb .tile-h{padding-right:calc(34*var(--u))}
+  .sk-pb svg.ch{display:block;width:100%;height:auto;overflow:visible}
+  .sk-pb svg.ch text{fill:rgba(255,255,255,.88);font-size:12px}
+  .sk-pb .sk-px{position:absolute;top:calc(14*var(--u));right:calc(16*var(--u));width:calc(32*var(--u));height:calc(32*var(--u));border:0;border-radius:50%;background:rgba(255,255,255,.14);color:#fff;font-size:calc(19*var(--u));line-height:1;cursor:pointer}
+  .sk-pb .sk-px:hover{background:rgba(255,255,255,.28)}.sk-pb .sk-px:focus-visible{outline:2px solid #fff}
+  .sk-cmp{width:100%;border-collapse:collapse;font-size:calc(13*var(--u));color:#fff;font-variant-numeric:tabular-nums}
+  .sk-cmp th,.sk-cmp td{padding:calc(6*var(--u)) calc(4*var(--u));text-align:right;border-bottom:1px solid rgba(255,255,255,.16);white-space:nowrap}
+  .sk-cmp th:first-child{text-align:left}
+  .sk-cmp thead th{font-size:calc(11.5*var(--u));font-weight:600;color:rgba(255,255,255,.8)}
+  .sk-more{border:0;padding:0;background:none;color:#fff;font:inherit;font-weight:700;cursor:pointer;text-decoration:underline;text-underline-offset:calc(3*var(--u))}
+  .sk-more:focus-visible{outline:2px solid #fff;outline-offset:2px}
+  .sk-kb{position:absolute;inset:0;border:0;padding:0;background:none;border-radius:calc(12*var(--u));cursor:pointer;transition:background .15s}
+  .sk-kb:hover{background:rgba(255,255,255,.1)}.sk-kb:focus-visible{outline:2px solid #fff;outline-offset:-2px}
+  .sk-eq{display:flex;flex-wrap:wrap;align-items:center;gap:calc(8*var(--u)) calc(14*var(--u));padding:calc(12*var(--u)) 0;border-top:1px solid rgba(255,255,255,.22);border-bottom:1px solid rgba(255,255,255,.22)}
+  .sk-eq div{display:flex;flex-direction:column;gap:calc(2*var(--u))}
+  .sk-eq b{font-size:calc(21*var(--u));font-weight:600;letter-spacing:-.02em;line-height:1.15;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .sk-eq span{font-size:calc(11.5*var(--u));color:rgba(255,255,255,.8)}
+  .sk-eq i{font-style:normal;font-size:calc(18*var(--u));color:rgba(255,255,255,.75)}
+  .sk-eq .on b{color:var(--accent);font-size:calc(26*var(--u))}
+  .sk-bs{display:grid;grid-template-columns:calc(74*var(--u)) minmax(0,1fr);gap:calc(5*var(--u)) calc(12*var(--u));margin:0;font-size:calc(12.5*var(--u));line-height:1.55}
+  .sk-bs dt{color:var(--accent);font-weight:700}.sk-bs dd{margin:0;color:rgba(255,255,255,.9)}
   .sk-tip{position:fixed;z-index:60;pointer-events:none;opacity:0;max-width:calc(260*var(--u));padding:calc(6*var(--u)) calc(9*var(--u));border-radius:calc(8*var(--u));
     background:rgba(10,34,51,.88);color:#fff;font-size:calc(12*var(--u));line-height:1.4;white-space:pre-line;transition:opacity .12s}
   @media (max-width:860px){
+    .sk-pw{position:fixed}.sk-pb{padding:calc(18*var(--u)) calc(16*var(--u));max-height:84%}
     .page-meta .sk-ctl{align-items:flex-start;height:auto;max-width:100%}
     .sk-tabs{max-width:100%;overflow-x:auto;scrollbar-width:none}
     .sk-tabs button{flex:0 0 auto}
@@ -905,6 +966,7 @@ window.SK = (function () {
     SS, YEARS, seasonYears, viewSeg, cmpOn, ptxt, span, spanYear, HEX, VC, KC, UP, DOWN,
     fmt, pct, sgn, pp, esc, seasonOf, use, st, vtl, qget, Q, qkey, withPK,
     tabCell, info, fitW, lines, stack, groups, gbars, dbars, mlines, svg, tx, gl, hrank, rchip, donut, ring, bump, kp, cell, covidOn, big, band, itable,
+    pops, popShut, kpop, ptable, eq, basis,
     H, T, K, so, auto, ai, note, none, fail, safe, rail, layout, page, aiDrop,
     corr, wxCorr, rWord, rTxt, wxRead, wxCombo, wxScatter, wxSeg, WXK, WXC,
     redraw: () => Promise.resolve()

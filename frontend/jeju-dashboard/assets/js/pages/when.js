@@ -31,7 +31,7 @@
   (function next(i) {
     if (i === files.length) return start();
     const s = document.createElement('script');
-    s.src = dir + files[i] + '?v=20261223k1'; s.onload = s.onerror = () => next(i + 1);
+    s.src = dir + files[i] + '?v=20261223m2'; s.onload = s.onerror = () => next(i + 1);
     document.head.appendChild(s);
   })(0);
 
@@ -205,11 +205,11 @@
         : hi === lo ? one(hi, '이 달은') : one(hi, '평소보다 가장 많이 온 달') + one(lo, '평소보다 가장 적게 온 달');
       return `<div class="sk-ex${B.cols.length > 12 ? ' sm' : ''}">${head}${blk('날씨 때문일까?', wxT)}${blk('그래서 할 일', (top === low ? [low] : [low, top]).map(x => act(x.m)))}</div>`;
     }
-    const more = id => ` <button type="button" class="sk-more" data-skpop="${id}">자세히</button>`;
+    const more = (id, t) => ` <button type="button" class="sk-more" data-skpop="${id}">${t}</button>`;
     const ymK = ym => `${ym.slice(0, 4)}년 ${+ym.slice(5)}월`;
     const legendB = B => `<div class="sk-legend"><span><i class="sk-sw" style="background:${NEG}"></i>입도객이 줄던 쪽 날씨</span><span><i class="sk-sw" style="background:${POS}"></i>늘던 쪽 날씨</span><span>▲▼ 평균보다 높음·낮음</span>${B.cols.some(c => c.cov) ? '<span>옅은 막대 = 코로나 기간</span>' : ''}</div>`;
     const tone = s => (s < 0 ? `<b class="sk-eff" style="background:${NEG}">줄이는 쪽</b>` : s > 0 ? `<b class="sk-eff" style="background:${POS}">늘리는 쪽</b>` : '<span class="sk-eff no">영향 약함</span>');
-    const wxTable = (heads, rows) => `<table class="sk-cmp"><thead><tr>${heads.map(t => `<th scope="col">${t}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr><th scope="row">${r[0]}</th>${r.slice(1).map(t => `<td>${t}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+    const wxTable = SK.ptable;
     // 고른 달: 왜 많았나 / 적었나 — 날씨가 겹쳤는지, 날씨 말고 다른 이유를 찾아야 하는지
     function why(B, k, M) {
       const c = B.cols[k], prev = M.MON.find(r => r.ym === `${+c.k.slice(0, 4) - 1}${c.k.slice(4)}`), d = c.dev, wd = d < -2 ? '적었나' : d > 2 ? '많았나' : '비슷했나', nr = B.rows.some(r => r.r != null);
@@ -289,7 +289,7 @@
       return svg(w, h, (t ? tx(2, 16, t, 'start', 'fill:#fff;font-weight:800;font-size:14px') : '') + g);
     }
     function radarCell(S, C, cmp) {
-      const a = shape2(C, S), b = cmp && shape2(C, BASE), T = `많이 온 달과 적게 온 달, 날씨가 어떻게 달랐나`, bad = `<div class="sk-note">비·강풍·폭염이 심했던 달만 따로 보려면${more('bad')}</div>`;
+      const a = shape2(C, S), b = cmp && shape2(C, BASE), T = `많이 온 달과 적게 온 달, 날씨가 어떻게 달랐나`, bad = `<div class="sk-note">비·강풍·폭염이 심했던 달만 따로 보려면${more('bad', '자세히')}</div>`;
       const fs = picks(C, cmp ? BASE : S, f => R(f, cmp ? BASE : S).raw).filter(f => R(f, cmp ? BASE : S).raw != null).slice(0, 6);
       if ((!a && !b) || fs.length < 3) return H(T) + note(`${S} 달이 6달 이상이어야 비교할 수 있어요 — 위 달력에서 기간을 넓혀 보세요`) + bad;
       const A = a && a.ax(fs), top = A && [...A].sort((x, y) => Math.abs(y.za - y.zb) - Math.abs(x.za - x.zb)).slice(0, 2), W = f => (hiW(f)[1] === '높은' ? ['높', '낮'] : ['많', '적']), up = x => x.za > x.zb;
@@ -365,9 +365,11 @@
 
     /* ── 팝업 (2026-12-23 최글라라): 자세한 숫자·표는 화면에 두지 않고 누르면 보여 줌 ──
        mo:2025-02 그 달이 왜 · m:7 달마다 판단 · wx:rain_mm 날씨 하나 · bad 날씨가 나쁜 달 · se 4계절끼리 · yr 해마다 */
-    let ctx = null, popFrom = null;
+    let ctx = null;
     const Pof = (f, s) => ctx.M.MON.filter(r => s === BASE || r.s === s).map(r => ({ ym: r.ym, s: r.s, v: r.pd, w: f.values[ctx.C.months.indexOf(r.ym)] }));
     const popW = () => (small() ? 320 : 508);
+    // 근거 팝업 공통: 계산식에 쓰는 '만 명' (소수 첫째 자리까지) · 쓴 자료
+    const m1 = v => (v / 10000).toFixed(1) + '만 명', SRCV = '제주 월간 입도 관광객 통계 (내국인 + 외국인)', SRCW = '기상청 월별 날씨 (제주·고산·성산·서귀포 관측소 4곳 평균)';
     const POP = {
       mo(ym) { const B = monthBoard(ctx.S, ctx.M, ctx.C), k = B.cols.findIndex(c => c.k === ym); return k < 0 ? '' : why(B, k, ctx.M); },
       m(m) {
@@ -383,44 +385,35 @@
         const col = (x, h) => [x.raw == null ? '–' : `${x.n}달`, SK.rTxt(x.raw), SK.rTxt(x.same_month), h ? `${man(h.a)} 명` : '–', h ? `${man(h.b)} 명` : '–', h ? `<b>${sgn(h.p)}</b>` : '–'], a1 = col(r, d), a2 = col(b, db);
         const read = r.raw == null ? `상관은 ${S} 달이 6달 이상이어야 계산해요 (지금 ${n}달).` : both(r) ? '같은 달끼리 비교해도 관계가 남아 <b>믿고 볼 만해요</b>.' : sure(r) ? '같은 달끼리 비교하면 약해져서 <b>성수기 영향이 섞여</b> 있어요.' : `${r.n}달로는 우연일 수도 있어 <b>참고만</b> 하세요.`;
         return H(`${f.label} × 입도객`, cmp ? legend(S) : `${S} ${n}달`, cmp ? `점 하나 = 한 달 · ${S} 추세(색 선)와 종합 추세(흰 점선)의 기울기를 비교하세요` : '점 하나 = 한 달 · 점선 = 추세')
-          + (cmp ? dots2(Pof(f, BASE), f, S, popW(), 240) : SK.wxScatter(P, { w: popW(), h: 240, lab: n <= 12 ? mlab : null, vlab: '입도객', vfmt: v => fmt(v) + '명', vax: man, wlab: f.label, wunit: f.unit }))
+          + (cmp ? dots2(Pof(f, BASE), f, S, popW(), 200) : SK.wxScatter(P, { w: popW(), h: 200, lab: n <= 12 ? mlab : null, vlab: '입도객', vfmt: v => fmt(v) + '명', vax: man, wlab: f.label, wunit: f.unit }))
           + wxTable(['', S, '종합'], ['비교한 달', '상관 r', '같은 달끼리 r', `${lo} 절반 달 입도객`, `${hi} 절반 달 입도객`, '차이'].map((t, i) => [t, a1[i], a2[i]]))
-          + so(d ? `${f.label}${iga(f.label)} ${hi} ${S} 달은 입도객이 <b>${Math.abs(d.p).toFixed(1)}% ${d.p > 0 ? '많았어요' : '적었어요'}</b>.` : '', read, r.raw != null && b.raw != null && r.raw * b.raw < 0 ? `종합과 <b>방향이 반대</b>예요. 종합만 보면 ${S}을 잘못 읽을 수 있어요.` : '');
+          + so(d ? `${f.label}${iga(f.label)} ${hi} ${S} 달은 입도객이 <b>${Math.abs(d.p).toFixed(1)}% ${d.p > 0 ? '많았어요' : '적었어요'}</b>.` : '', read, r.raw != null && b.raw != null && r.raw * b.raw < 0 ? `종합과 <b>방향이 반대</b>예요. 종합만 보면 ${S}을 잘못 읽을 수 있어요.` : '')
+          + (d ? `<div class="sk-sub">어떻게 계산했나</div>` + SK.eq([[m1(d.b), `${f.label} ${hi} ${d.hi}달 평균`], '÷', [m1(d.a), `${lo} ${d.lo}달 평균`], '− 1 =', [sgn(d.p), '입도객 차이']]) : '')
+          + SK.basis([['나눈 기준', `${S} ${n}달을 ${f.label}의 가운데 값으로 반씩 나눔 (가운데 값과 같은 달은 뺌)`], ['상관 r', '-1~+1 · 0에 가까우면 관계 없음 · 함께 움직인 정도일 뿐 원인은 아님'], ['분석 기간', ptxt(ctx.M)], ['쓴 자료', `${SRCV} · ${SRCW}`]]);
       },
       bad() { return cmpOn(ctx.S, 'wx') ? q11both(ctx.S, popW(), 250) : q11(ctx.S, popW(), 250); },
-      se() { return whyAll(ctx.S, ctx.M, ctx.C, allBoard(ctx.S, ctx.M, ctx.C)); },
+      se() {
+        const { S, M } = ctx, q = M.MON.filter(r => r.s === S), a = mean(q.map(r => r.pd)), b = mean(M.MON.map(r => r.pd));
+        return whyAll(S, M, ctx.C, allBoard(S, M, ctx.C)) + `<div class="sk-sub">어떻게 계산했나</div>` + SK.eq([[m1(a), `${S} ${q.length}달 평균`], '÷', [m1(b), `종합 ${M.MON.length}달 평균`], '− 1 =', [sgn(100 * (a / b - 1)), '종합보다']])
+          + SK.basis([['분석 기간', ptxt(M)], ['쓴 자료', `${SRCV} · ${SRCW}`]]);
+      },
       yr() {
         const { S, M } = ctx, ys = [...new Set(M.MON.filter(r => r.s === S).map(r => r.sy))].map(y => { const a = M.MON.filter(r => r.s === S && r.sy === y); return { y, n: a.length, v: mean(a.map(r => r.pd)), cov: y <= 2023 }; }).filter(x => x.n === 3), c = change(M, S);
         return H(`${S}끼리, 해마다 얼마나 달라졌나?`, '', `석 달이 다 있는 해만 · 월평균 입도객 · 옅은 막대 = 코로나 기간${S === '겨울' ? ' · 2024 겨울 = 2024.12~2025.02' : ''}`)
           + (ys.length ? yBars(ys.map(x => ({ lab: `'${String(x.y).slice(2)}`, v: x.v, cov: x.cov, tip: `${x.y} ${S} 월평균 ${fmt(x.v)}명` })), popW(), 210, HEX[S]) + wxTable(['해', '월평균', '한 해 전보다'], ys.map((x, i) => [`${x.y}`, `${man(x.v)} 명`, i ? sgn(100 * (x.v / ys[i - 1].v - 1)) : '–'])) : note(`석 달이 다 있는 ${S}이 없어요`))
-          + (c.one ? '' : so(`${c.f} → ${c.l}년 <b>${sgn(c.p)}</b>${c.f <= 2023 ? ' (코로나로 줄었던 해와 견준 값이라 회복분이 들어 있어요)' : ''}`));
+          + (c.one ? '' : so(`${c.f} → ${c.l}년 <b>${sgn(c.p)}</b>${c.f <= 2023 ? ' (코로나로 줄었던 해와 견준 값이라 회복분이 들어 있어요)' : ''}`)
+            + `<div class="sk-sub">어떻게 계산했나</div>` + SK.eq([[m1(c.b), `${c.l}년 ${S} 월평균`], '÷', [m1(c.a), `${c.f}년 ${S} 월평균`], '− 1 =', [sgn(c.p), `${c.f} → ${c.l}`]]))
+          + SK.basis([['분석 기간', ptxt(M)], ['쓴 자료', SRCV]]);
       }
     };
-    const pw = document.createElement('div'); pw.className = 'sk-pw'; pw.hidden = true;
-    JejuDom.set(pw, '<div class="sk-pb" role="dialog" aria-modal="true" aria-label="자세히 보기" tabindex="-1"><button type="button" class="sk-px" aria-label="닫기">×</button><div class="sk-pin" style="display:contents"></div></div>');
-    document.querySelector('.ui').appendChild(pw);
-    const shut = () => { if (pw.hidden) return; pw.hidden = true; const b = popFrom && document.querySelector(`#tiles [data-skpop="${popFrom}"]`); if (b) b.focus({ preventScroll: true }); };
-    function pop(id) {
-      const [k, v] = id.split(':'), html = ctx && POP[k] && POP[k](v); if (!html) return;
-      if (pw.hidden) popFrom = id;   // 닫으면 처음 누른 자리로 돌아감
-      JejuDom.set(pw.querySelector('.sk-pin'), html); pw.hidden = false; pw.firstElementChild.scrollTop = 0; pw.querySelector('.sk-px').focus({ preventScroll: true });
-    }
-    document.addEventListener('click', e => {
-      if (e.target === pw || (e.target.closest && e.target.closest('.sk-px'))) return shut();
-      const b = e.target.closest && e.target.closest('[data-skpop]'); if (b) pop(b.dataset.skpop);
-    });
-    document.addEventListener('keydown', e => {
-      if (e.key === 'Escape') return shut();
-      const b = (e.key === 'Enter' || e.key === ' ') && e.target.closest && e.target.closest('g[data-skpop],rect[data-skpop]'); if (b) { e.preventDefault(); return pop(b.dataset.skpop); }
-      if (e.key === 'Tab' && !pw.hidden) { const f = [...pw.querySelectorAll('button')], a = f.indexOf(document.activeElement); if (e.shiftKey ? a <= 0 : a === f.length - 1) { e.preventDefault(); f[e.shiftKey ? f.length - 1 : 0].focus(); } }   // 팝업 안에서만 돌기
-    });
+    SK.pops(POP);
 
     /* ── 페이지 ── */
     const lead = (t, xs) => ({ col: 6, cls: 'kpi sk-lead', html: () => `<div class="lb">${t}</div>${xs.filter(Boolean).map(x => `<p>${x}</p>`).join('')}` });
     const kp2 = (...a) => Object.assign(kp(...a), { col: 2 });
     function page(S, M) {
       const PT = ptxt(M), C = Q('/api/season/correlation', {}), c = change(M, S), c1 = cmpOn(S, 'mon'), c2 = cmpOn(S, 'wx'), c3 = cmpOn(S, 'plan');   // 화면마다 따로
-      if (ctx && ctx.S !== S) { popFrom = null; shut(); }
+      if (ctx && ctx.S !== S) SK.popShut(true);
       ctx = C && { S, M, C };
       if (!C) return { screens: [{ t: '무슨 일이 있었나', cells: [cell(12, none(`${S} 입도객과 날씨`))] }] };
       const mon = M.MON.filter(r => r.s === S), n = mon.length, avg = mean(mon.map(r => r.pd)), avA = mean(M.MON.map(r => r.pd)), dA = 100 * (avg / avA - 1), many = M.MON.length > n;
@@ -436,9 +429,9 @@
             : drop.length ? `${B.bl}보다 3% 넘게 줄어든 달 ${drop.length}번 중 <b>${wxDrop.length}번은 날씨도 나빴${drop.length === wxDrop.length ? '어요' : '고'}</b>${drop.length === wxDrop.length ? '.' : `, ${drop.length - wxDrop.length}번은 다른 이유를 봐야 해요.`}`
             : `${B.bl}보다 3% 넘게 줄어든 달이 없어요.`
         ]),
-        kp2('users', `${S} 월평균`, `${man(avg)}<i>명</i>`, many ? `종합보다 ${sgn(dA)}${more('se')}` : `${n}달 평균`),
-        kp2('up', c.one ? '해마다 변화' : `${c.f} → ${c.l}`, c.one ? '-' : `${c.p > 0 ? '+' : ''}${c.p.toFixed(1)}<i>%</i>`, c.one ? `${S}이 한 번뿐이에요` : `월평균 입도객${more('yr')}`),
-        kp2('cal', '관계 큰 날씨', t1 ? `<span style="font-size:.72em">${esc(t1.label)}</span>` : '-', t1 ? `${hf ? `${hiW(t1)[1]} 달 ${sgn(hf.p)}` : ''}${more('wx:' + t1.key)}` : '6달 이상 필요')
+        kp2('users', `${S} 월평균`, `${man(avg)}<i>명</i>`, many ? `종합보다 ${sgn(dA)}${SK.kpop('se')}` : `${n}달 평균`),
+        kp2('up', c.one ? '해마다 변화' : `${c.f} → ${c.l}`, c.one ? '-' : `${c.p > 0 ? '+' : ''}${c.p.toFixed(1)}<i>%</i>`, c.one ? `${S}이 한 번뿐이에요` : `월평균 입도객${SK.kpop('yr')}`),
+        kp2('cal', '관계 큰 날씨', t1 ? `<span style="font-size:.72em">${esc(t1.label)}</span>` : '-', t1 ? `${hf ? `${hiW(t1)[1]} 달 ${sgn(hf.p)}` : ''}${SK.kpop('wx:' + t1.key)}` : '6달 이상 필요')
       ];
       const dsc = '칸 숫자 = 실제 값 · 칸 색 = 그 날씨가 입도객을 줄이던 쪽인지 늘리던 쪽인지 (진할수록 평소와 많이 다름) · 비슷한 날씨는 하나로 묶음 · 달이나 날씨를 누르면 팝업으로 자세히', BB = c1 ? allBoard(S, M, C) : B, sp = BB.cols.length > 12 ? 7 : 6;   // 반은 그래프, 반은 설명 (달이 12개를 넘으면 숫자가 보이게 그래프를 조금 넓게)
       const screens = [{ t: '무슨 일이 있었나', kpis, cells: [cell(sp, H(c1 ? `1년 중 ${S}은 어디쯤? — 입도객과 날씨 나란히 보기` : `${S} 달과 해마다 — 입도객과 날씨 나란히 보기`, viewSeg(S, 'mon'), `${c1 ? `${PT}의 달마다 평균 · 흰 선 = 종합 평균 ${man(avA)} 명` : `${PT} 안의 ${S} 달만 · 흰 선 = ${B.bl}${B.same ? ' (코로나 2020~2023 제외)' : ''}`} · ${dsc}`) + legendB(BB) + board(BB, cw_(sp === 7 ? W7 : W6), small() ? 420 : 450)),
@@ -453,7 +446,7 @@
         cell(7, H('1년 열두 달, 언제 붐비고 언제 비나', viewSeg(S, 'plan'), `흰 점선 고리 = 종합 월평균 ${man(avA)} 명 · 고리보다 바깥 = 붐빔, 안쪽 = 한산 · 숫자 = 종합보다 몇 % · 달 옆 글자 = 조심할 날씨 · 색 = ${S} · ${T3}`) + clock(S, M, C, cw_(W7), small() ? 330 : 640)),
         cell(5, H('그래서 달마다 무엇을 할까', '', T3) + groups(M, C))
       ] : [cell(12, H(`그래서 ${S} 어느 달에 무엇을 할까`, viewSeg(S, 'plan'), `꺾은선 = 해마다 그 달 입도객 (세로축은 0부터가 아니에요) · 흰 점선 = 종합 월평균 ${man(avA)} 명 · 빈 점 = 코로나 기간 · 주황 칸 = 그 날씨가 가장 심했던 해 · ${T3}`) + plan(S, M, C))] });
-      return { meta: '달·날씨를 누르면 자세히 · 아래로 내리면 다음 화면', screens };
+      return { meta: '숫자·달·날씨를 누르면 자세히 · 아래로 내리면 다음 화면', screens };
     }
     if (!document.getElementById('sk-when-css')) {
       const st2 = document.createElement('style'); st2.id = 'sk-when-css';
@@ -463,10 +456,6 @@
         .sk-big{display:flex;align-items:center;gap:calc(12*var(--u))}
         .sk-big b{font-size:calc(34*var(--u));letter-spacing:-.02em;line-height:1;white-space:nowrap}
         .sk-big span{font-size:calc(12.5*var(--u));line-height:1.45;color:rgba(255,255,255,.88)}
-        .sk-cmp{width:100%;border-collapse:collapse;font-size:calc(13*var(--u));color:#fff;font-variant-numeric:tabular-nums}
-        .sk-cmp th,.sk-cmp td{padding:calc(6*var(--u)) calc(4*var(--u));text-align:right;border-bottom:1px solid rgba(255,255,255,.16);white-space:nowrap}
-        .sk-cmp th:first-child{text-align:left}
-        .sk-cmp thead th{font-size:calc(11.5*var(--u));font-weight:600;color:rgba(255,255,255,.8)}
         .sk-eff{display:inline-block;padding:calc(2*var(--u)) calc(7*var(--u));border-radius:calc(9*var(--u));color:#0a2233;font-size:calc(11.5*var(--u))}
         .sk-eff.no{color:rgba(255,255,255,.75);padding-right:0}
         .sk-mg{flex:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:calc(14*var(--u)) calc(28*var(--u))}
@@ -490,17 +479,7 @@
         .sk-gp>div{border-top:1px solid rgba(255,255,255,.25);padding-top:calc(14*var(--u))}
         .sk-gp .hd{display:flex;flex-wrap:wrap;align-items:center;gap:calc(8*var(--u)) calc(12*var(--u));font-size:calc(17*var(--u))}
         .sk-gp ul{margin:calc(10*var(--u)) 0 0;padding-left:calc(18*var(--u));font-size:calc(15*var(--u));line-height:1.65}
-        .sk-more{border:0;padding:0;background:none;color:#fff;font:inherit;font-weight:700;cursor:pointer;text-decoration:underline;text-underline-offset:calc(3*var(--u))}
-        .sk-more:focus-visible{outline:2px solid #fff;outline-offset:2px}
-        .sk-pw{position:absolute;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:rgba(6,18,30,.45)}
-        .sk-pw[hidden]{display:none}
-        .sk-pb{position:relative;display:flex;flex-direction:column;gap:calc(12*var(--u));width:calc(560*var(--u));max-width:94%;max-height:88%;overflow:auto;padding:calc(24*var(--u)) calc(26*var(--u));border-radius:calc(24*var(--u));color:#fff;background:linear-gradient(180deg,rgba(14,38,56,.94),rgba(10,28,42,.96));backdrop-filter:blur(calc(22*var(--u))) saturate(1.2);-webkit-backdrop-filter:blur(calc(22*var(--u))) saturate(1.2);border:1px solid rgba(255,255,255,.28);overscroll-behavior:contain}
-        .sk-pb .tile-h{padding-right:calc(34*var(--u))}
-        .sk-pb svg.ch{display:block;width:100%;height:auto;overflow:visible}
-        .sk-pb svg.ch text{fill:rgba(255,255,255,.88);font-size:12px}
-        .sk-pb .sk-px{position:absolute;top:calc(14*var(--u));right:calc(16*var(--u));width:calc(32*var(--u));height:calc(32*var(--u));border:0;border-radius:50%;background:rgba(255,255,255,.14);color:#fff;font-size:calc(19*var(--u));line-height:1;cursor:pointer}
-        .sk-pb .sk-px:hover{background:rgba(255,255,255,.28)}.sk-pb .sk-px:focus-visible{outline:2px solid #fff}
-        @media (max-width:860px){.sk-mg{grid-template-columns:minmax(0,1fr)}.sk-pw{position:fixed}.sk-pb{padding:calc(18*var(--u)) calc(16*var(--u));max-height:84%}.sk-lead p{font-size:calc(14*var(--u))}}
+        @media (max-width:860px){.sk-mg{grid-template-columns:minmax(0,1fr)}.sk-lead p{font-size:calc(14*var(--u))}}
         .sk-sub{margin-top:calc(8*var(--u));font-size:calc(13*var(--u));font-weight:700;color:var(--accent)}
         .sk-mo{border:0;padding:0;background:none;color:#fff;font:inherit;font-weight:700;cursor:pointer;text-decoration:underline;text-underline-offset:calc(3*var(--u))}
         .sk-mo.on,.sk-me{color:var(--accent)}
