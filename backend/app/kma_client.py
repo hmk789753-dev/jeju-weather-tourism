@@ -23,7 +23,7 @@ URL = "https://apis.data.go.kr/1360000/AsosDalyInfoService/getWthrDataList"
 STATIONS = (184, 185, 188, 189)   # 제주 · 고산 · 성산 · 서귀포 (DB 와 같은 4곳)
 CACHE_SEC = 6 * 3600
 FAIL_SEC = 10 * 60   # 실패(None)를 기억하는 시간
-TIMEOUT = 3          # 초. 관측소 4곳 · 여러 달을 한꺼번에 부르므로 최악이어도 약 3초
+TIMEOUT = httpx.Timeout(2, connect=1)   # 연결 1초 + 읽기 2초 → 최악이어도 약 3초 (숫자 3 하나면 연결 · 읽기에 각각 3초라 더 길어짐, 2026-12-23 강사 피드백)
 _cache: dict[tuple, tuple[float, dict | None]] = {}
 
 

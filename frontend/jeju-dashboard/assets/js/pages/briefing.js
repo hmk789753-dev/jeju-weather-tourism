@@ -67,7 +67,7 @@
   }
 
   /* ── ① 홍보 시기 — 1년 흐름 속 다음 3개월 (2026-12-23 선 그래프로) ──
-     · 얇은 흰 선 = 평소(최근 3년) 1~12월 하루 평균 · 굵은 선 + 띠 = 다음 3개월 예측과 범위(10번 중 8번)
+     · 얇은 흰 선 = 평소(최근 3년) 1~12월 하루 평균 · 굵은 선 + 띠 = 다음 3개월 예측과 예상 범위(최근 12번 시험 중 9번)
      · 점선 = 1년 하루 평균, 세로 표시 = 성수기 시작 · 분산 안내 준비 마감
      · 선은 SVG(viewBox, 가로세로 늘림 + non-scaling-stroke), 글자 · 점은 % 위치의 HTML (main.js 월별 곡선과 같은 방식) */
   var DAYS = function (ym) { return new Date(+ym.slice(0, 4), +ym.slice(5), 0).getDate(); };
@@ -148,7 +148,7 @@
     var prep = lowTxt || pkTxt ? '<div class="bf-prep" title="' + esc(prepTip) + '">' + use('arrow') + '<span>' + [lowTxt, pkTxt].filter(Boolean).join(' · ') + '</span></div>' : '';
     return { col: 7, row: '2 / 4', cls: 'bf-ops', html: function () {
       return P.head('① 홍보 시기 — 1년 흐름 속 다음 3개월', '하루 평균 입도객 · 달을 누르면 ②가 그 달로') +
-        '<div class="bf-lgd"><span class="u"><i></i>평소 (' + esc(b.usual_years) + ')</span><span class="f"><i></i>예측 ' + esc(YM(b.months[0].year_month)) + ' – ' + esc(YM(b.months[b.months.length - 1].year_month)) + '</span><span class="b"><i></i>예측 범위 (10번 중 8번)</span><span class="a"><i></i>1년 평균</span></div>' +
+        '<div class="bf-lgd"><span class="u"><i></i>평소 (' + esc(b.usual_years) + ')</span><span class="f"><i></i>예측 ' + esc(YM(b.months[0].year_month)) + ' – ' + esc(YM(b.months[b.months.length - 1].year_month)) + '</span><span class="b"><i></i>예상 범위 (최근 12번 중 9번)</span><span class="a"><i></i>1년 평균</span></div>' +
         opsChart(b) + '<div class="bf-cards">' + cards + '</div>' + prep;
     } };
   }
@@ -179,7 +179,7 @@
         (off ? ' disabled title="자료를 받지 못했습니다"' : '') + '>' + t[1] + '</button>';
     }).join('') + '</div>';
     var tab = d ? ui.tab : 'fest';
-    var body = tab === 'who' ? whoBody(m, d, b.detail) : tab === 'spots' ? spotsBody(m, d, b.detail) : tab === 'wx' ? wxBody(m, d, b.detail) : festBody(b, s, m);
+    var body = tab === 'who' ? whoBody(m, d, b.detail) : tab === 'spots' ? spotsBody(m, d, b.detail) : tab === 'wx' ? wxBody(m, d, b.detail, b.festival_calendar) : festBody(b, s, m);
     return P.head('② ' + m + '월 살펴보기', '①에서 달을 누르면 바뀜') + tabs + '<div class="bf-body">' + body + '</div>';
   }
 
@@ -254,18 +254,20 @@
   }
 
   // 탭 4: 날씨 달력 — 상순 · 중순 · 하순별 비 · 강풍 · 폭염 (행사 날짜 · 기상 대응)
-  function wxBody(m, d, all) {
+  function wxBody(m, d, all, cal) {
+    // 그 달이 '행사 적기' 탭에서 야외 추천일 때만 야외라고 말함 — 두 탭이 다른 말을 하지 않게 (2026-12-23 강사 피드백)
+    var ok = !!(cal && cal[m - 1] && cal[m - 1].kind === 'outdoor');
     var bar = function (label, v) { return '<div class="w"><small>' + label + '</small><span class="tr"><i style="width:' + Math.max(1, v) + '%"></i></span><b>' + v + '%</b></div>'; };
     var cols = d.weather.map(function (p) {
       var best = p.part === d.weather_best, nm = p.part.split(' ');
       return '<div class="pt' + (best ? ' best' : '') + '"><div class="h"><b>' + esc(nm[0]) + '</b><small>' + esc(nm.slice(1).join(' ')) + '</small>' +
-        (best ? '<em>행사 후보</em>' : '') + '</div><div class="t">' + (p.temp_c == null ? '--' : f1(p.temp_c)) + '<small>℃ 평균</small></div>' +
+        (best ? '<em>' + (ok ? '행사 후보' : '날씨가 나은 때') + '</em>' : '') + '</div><div class="t">' + (p.temp_c == null ? '--' : f1(p.temp_c)) + '<small>℃ 평균</small></div>' +
         bar('비 온 날', p.rain_pct) + bar('강풍 날', p.wind_pct) + bar('폭염 날', p.heat_pct) + '</div>';
     }).join('');
     var sum = function (p) { return p.rain_pct + p.wind_pct + p.heat_pct; };
     var bw = d.weather.filter(function (p) { return p.part === d.weather_best; })[0];
     var worst = d.weather.slice().sort(function (a, c) { return sum(c) - sum(a); })[0];
-    var so = bw ? m + '월은 <b>' + esc(bw.part.split(' ')[0]) + '</b>이 비 · 강풍 · 폭염을 합쳐 가장 적어요 (비 ' + bw.rain_pct + '% · 강풍 ' + bw.wind_pct + '%) → 야외 행사 · 체험 일정 후보.' +
+    var so = bw ? m + '월은 <b>' + esc(bw.part.split(' ')[0]) + '</b>이 비 · 강풍 · 폭염을 합쳐 가장 적어요 (비 ' + bw.rain_pct + '% · 강풍 ' + bw.wind_pct + '%)' + (ok ? ' → 야외 행사 · 체험 일정 후보.' : '. 이 달은 실내 · 야간 행사나 분산 안내가 먼저예요.') +
       (worst && worst !== bw ? ' ' + esc(worst.part.split(' ')[0]) + '은 날씨가 가장 나빠 실내 관광지 · 날씨 대비 안내를 함께 준비하세요.' : '') : '';
     return '<div class="bf-sub">' + m + '월 상순 · 중순 · 하순 <small>최근 ' + esc(all.weather_years) + ' · 관측소 4곳 · 그런 날이었던 비율</small></div>' +
       '<div class="bf-wx">' + cols + '</div>' +

@@ -16,7 +16,7 @@ class MonthForecast(BaseModel):
     pending: bool = Field(description="이미 지났거나 이번 달인데 통계가 아직 안 나온 달 (예측값)")
     season: str
     predicted: int
-    low: int = Field(description="80% 범위 아래 (10번 중 8번은 low~high 안)")
+    low: int = Field(description="예상 범위 아래 (최근 12번 시험 중 9번은 low~high 안)")
     high: int
     band_pct: float
     accuracy_pct: float = Field(description="예측 정확도(%) = 100 − 최근 12개월 같은 거리 예측의 평균 오차")
