@@ -104,7 +104,7 @@ return list(db.scalars(stmt))
 | `forecast.py` | 홍미경 | ✅ 전환 (2026-12-21, 팀 본보기) | 0 |
 | `insights.py` | 최글라라 | ✅ 전환 (리포지토리 `insight_repository`, 서비스 `insight_service`). 다른 라우터 함수를 부르지 않음 | 0 |
 | `season.py` | 김경철 | 🔶 방문객 부분(`/api/visitors/season/*`) 전환, 소비 ORM 전환은 PR #34(12-23 병합) | 5 (12-23 main) |
-| `season_trend.py` | 최글라라 | ✅ 전환 (2026-12-22): 얇은 라우터 + 서비스 6개(`season_period` · `season_when` · `season_where` · `season_place` · `season_weather` · `season_insight`) + `season_trend_repository` + `schemas/season_trend` | 0 |
+| `season_trend.py` | 최글라라 | ✅ 전환 (2026-12-22): 얇은 라우터 + 서비스 6개(`season_period` · `season_when` · `season_where` · `season_place` · `season_weather` · `season_insight`) + `season_trend_repository` + `schemas/season_trend`. 12-23에 새 기능을 같은 구조로 더함: 서비스 `season_view`(AI 창의 핵심 숫자) · `season_part`('그래서' 인사이트) · `correlation`(날씨 × 입도객) · `spot`(관광지 창), 리포지토리 `correlation_repository` · `spot_repository` | 0 |
 | `analysis.py` | 최글라라 | 🔶 층만 나눔: SQL은 `analysis_repository`, 해석 문장은 `analysis_service`. 창 함수·`corr()`이라 SQL 문장은 그대로 | 0 (리포지토리에 3) |
 | `visitors.py` | 최글라라 | ✅ 전환 (2026-12-23): 리포지토리 `visitor_repository`, 서비스 `visitor_service`, `schemas/visitors` | 0 |
 | `spending.py` · `region.py` · `weather.py` · `analysis_spending.py` | 김경철 · 최글라라 | ⬜ | 25 |
