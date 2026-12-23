@@ -9,24 +9,23 @@
 자료: 2020-01 ~ 2026-10 월별만 (2026-12-21, 일 단위 API 삭제). 그 밖의 기간은 422.
 주의: 2020~2023년은 코로나 구간이라 연도별 수준 차이가 남습니다.
 
-층: URL·검사는 여기, SQL 은 repositories/analysis_repository.py, 해석 문장은 services/analysis_service.py (2026-12-22).
+층: URL·검사는 여기, 읽기는 repositories/analysis_repository.py (2026-12-23 ORM 전환), 해석 문장은 services/analysis_service.py.
 """
 from typing import Annotated, Literal
 
-import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
+from sqlalchemy.orm import Session
 
 from app.common import DEFAULT_END, DEFAULT_START, EndMonth, RegionName, StartMonth
 from app.data_range import check_month_range, check_two_years
-from app.db import get_conn
+from app.database import get_db
 from app.repositories import analysis_repository as repo
-from app.repositories.analysis_repository import pct  # noqa: F401  (analysis_spending.py 가 여기서 가져감)
 from app.services.analysis_service import describe
 
 router = APIRouter(prefix="/api/analysis", tags=["분석 (날씨 × 관광)"])
 
-Conn = Annotated[psycopg.Connection, Depends(get_conn)]
+Db = Annotated[Session, Depends(get_db)]
 
 # ---------------------------------------------------------------------------
 # 1. 월별 입도객 × 제주 날씨
@@ -56,9 +55,9 @@ class VisitorsMonthly(BaseModel):
         "`rain_vs_month_avg_mm`: 강수량이 같은 월 평균보다 몇 mm 많은지. 기간이 1년 이하면 비교 대상이 없어 0이 됩니다."
     ),
 )
-def visitors_monthly(conn: Conn, start: StartMonth = DEFAULT_START, end: EndMonth = DEFAULT_END):
+def visitors_monthly(db: Db, start: StartMonth = DEFAULT_START, end: EndMonth = DEFAULT_END):
     check_month_range(start, end)
-    return repo.visitors_monthly(conn, start, end)
+    return repo.visitors_monthly(db, start, end)
 
 
 # ---------------------------------------------------------------------------
@@ -87,7 +86,7 @@ class RegionSpendingMonthly(BaseModel):
     ),
 )
 def region_spending_monthly(
-    conn: Conn,
+    db: Db,
     start: StartMonth = DEFAULT_START,
     end: EndMonth = DEFAULT_END,
     region_name: RegionName = None,
@@ -96,7 +95,7 @@ def region_spending_monthly(
     ] = None,
 ):
     check_month_range(start, end)
-    rows = repo.region_spending_monthly(conn, start, end, region_name, consumer_type)
+    rows = repo.region_spending_monthly(db, start, end, region_name, consumer_type)
     if region_name and not rows:
         raise HTTPException(status_code=404, detail=f"읍면동 '{region_name}' 의 데이터가 없습니다.")
     return rows
@@ -142,7 +141,7 @@ class Correlation(BaseModel):
     ),
 )
 def correlation(
-    conn: Conn,
+    db: Db,
     weather: Annotated[WeatherMetric, Query(description="날씨 지표")] = "rain_days",
     target: Annotated[TargetMetric, Query(description="관광 지표")] = "visitors",
     start: StartMonth = DEFAULT_START,
@@ -154,7 +153,7 @@ def correlation(
     if region_name and target != "card_sales":
         raise HTTPException(status_code=422, detail="region_name 은 target=card_sales 일 때만 쓸 수 있습니다.")
 
-    r = repo.correlation(conn, weather, target, start, end, region_name)
+    r = repo.correlation(db, weather, target, start, end, region_name)
     return {
         "weather": weather, "target": target, "region_name": region_name, "start": start, "end": end,
         **r, "interpretation": describe(r["r_seasonal_adjusted"], weather, target),

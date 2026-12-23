@@ -13,12 +13,12 @@ from app.main import app
 SECRET = 'connection to server at "203.0.113.40", port 5432 failed'
 
 
-def test_sql_router_hides_server_address(monkeypatch):
-    # psycopg 를 쓰는 라우터(app/db.py get_conn)도 같은 문구만
+def test_health_hides_server_address(monkeypatch):
+    # psycopg 연결(app/db.py get_conn)을 쓰는 /health 도 같은 문구만
     def down():
         raise psycopg.OperationalError(SECRET)
     monkeypatch.setattr(db, "connect", down)
-    r = TestClient(app).get("/api/analysis/visitors/monthly")
+    r = TestClient(app).get("/health")
     assert r.status_code == 503 and r.json() == {"detail": DB_UNAVAILABLE}
 
 
@@ -42,6 +42,20 @@ def test_ai_insight_returns_db_before_asking_ai(monkeypatch, team_db, path, tab)
     r = TestClient(app).get(path, params={"tab": tab, "season": "겨울", "part": "spots"})
     assert r.status_code == 200 and seen == [0]
     assert r.json()["result"]["unverified"] == ["987.6%"]
+
+
+@pytest.mark.parametrize("path, params", [("weather-visitors", {}), ("month", {"year_month": "2025-08"}), ("region", {"region_name": "애월읍"})])
+def test_basic_insight_returns_db_before_asking_ai(monkeypatch, team_db, path, params):
+    # 날씨 × 관광 해설 3개도 AI를 부르기 전에 연결을 돌려줌 (2026-12-23 ORM 전환)
+    from app.database import engine
+    seen = []
+
+    def fake_ai(prompt, *rule):
+        seen.append(engine.pool.checkedout())
+        return '{"summary": "요약", "actions": []}'
+    monkeypatch.setattr(ai_client, "generate", fake_ai)
+    r = TestClient(app).get(f"/api/insights/{path}", params=params)
+    assert r.status_code == 200 and seen == [0]
 
 
 def test_no_file_or_address_in_error_messages():
