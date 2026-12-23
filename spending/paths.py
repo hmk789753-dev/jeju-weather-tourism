@@ -37,5 +37,5 @@ DRAFTS = os.path.join(REPO, "data", "migration_drafts")
 
 def raw(kind):
     """원본 종류별 폴더: night_tour · card · spending_yearly · spending_daily · foreign · region_gender_age
-    · industry_gender_age · demand_index"""
+    · industry_gender_age · demand_index · foreign_monthly"""
     return os.path.join(RAW, kind)
