@@ -146,7 +146,7 @@ JEJU_DATAHUB_KEY=    # 제주데이터허브 키: 입도객 (매달 자동 갱�
 | 최글라라 | 날씨 데이터 · 팀 DB 구축 · 운영, 백엔드 공통(예외 · 로깅 · AI), 계절 API, 언제 왐서 · 어디 감나 화면 | `weather/`, `etl/` | [보기](docs/members/최글라라/README.md) |
 | 홍미경 | 지역 데이터(입도객 · 해수욕장 · 연안 · 관광지 검색), 대시보드 틀 · 메인 · API 연결 · 기간 달력 | `region/`, `frontend/jeju-dashboard/` | [보기](docs/members/홍미경/README.md) |
 | 김경철 | 소비 데이터, FastAPI 뼈대 · 소비 API, 누게 오맨 · 뭐에 쓰젠 화면 | `spending/` | [보기](docs/members/김경철/README.md) |
-| 강경식 | 데이터랩 자료 검토 (12-11) | - | [보기](docs/members/강경식/README.md) |
+| 강경식 | - | - | [보기](docs/members/강경식/README.md) |
 | 강문수 | 결석 (12-11부터 계속, 역할 배분 안 함) | - | [보기](docs/members/강문수/README.md) |
 
 기능(API)별 · 날짜별 담당은 [docs/05_역할_분담표.md](docs/05_역할_분담표.md)에 적습니다.
