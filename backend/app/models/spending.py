@@ -1,5 +1,7 @@
 """관광 소비·외식 물가 테이블 ORM 모델 (2026-12-22 김경철). 열 정의는 db/migrations/versions/0001_baseline.py 와 같음."""
-from sqlalchemy import CHAR, BigInteger, Boolean, Integer, Numeric, SmallInteger, Text
+from datetime import date
+
+from sqlalchemy import CHAR, BigInteger, Boolean, Date, Integer, Numeric, SmallInteger, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
@@ -15,6 +17,20 @@ class DatalabTourSpendingIndustryMonthly(Base):
     industry_large: Mapped[str] = mapped_column(Text, primary_key=True, comment="업종 대분류 (총합 행은 '전체')")
     industry_mid: Mapped[str] = mapped_column(Text, primary_key=True, comment="업종 중분류 ('관광총소비'는 총합 행)")
     spending_krw: Mapped[int | None] = mapped_column(BigInteger, comment="관광 지출액 (원)")
+
+
+class DatalabTourSpendingIndustryDaily(Base):
+    """제주 관광 소비액 일별·업종(대·중분류)별 (한국관광 데이터랩, 내국인/외국인). 분석 API 전용, 화면에는 월별만 씀."""
+
+    __tablename__ = "datalab_tour_spending_industry_daily"
+
+    base_date: Mapped[date] = mapped_column(Date, primary_key=True, comment="기준일")
+    year_month: Mapped[str] = mapped_column(CHAR(7), comment="기준연월 YYYY-MM")
+    visitor_type: Mapped[str] = mapped_column(Text, primary_key=True, comment="내외국인 구분 (내국인/외국인)")
+    industry_large: Mapped[str] = mapped_column(Text, primary_key=True, comment="업종 대분류 (총합 행은 '전체')")
+    industry_mid: Mapped[str] = mapped_column(Text, primary_key=True, comment="업종 중분류 ('관광총소비'는 총합 행)")
+    spending_krw: Mapped[int] = mapped_column(BigInteger, comment="관광 지출액 (원)")
+    is_filled: Mapped[bool] = mapped_column(Boolean, comment="원본에 행이 없어 0원으로 채운 행")
 
 
 class BccardIndustrySpendingMonthly(Base):
