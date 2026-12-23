@@ -41,6 +41,7 @@
 | **뭐에 쓰젠** (무엇에 쓰나) | 계절마다 어떤 업종에 얼마를 쓰나? 어느 나라 · 어느 연령대가 쓰나? 물가를 빼면? | `/api/spending/season/*`, `/api/spending/tour/industry/monthly` |
 | **어디 감나** (어디 가나) | 어디로 가나? 관심이 늘고 준 지역은? 관심이 소비로 이어지나? 지도 핀 → 지역 살펴보기 | `/api/season/where`, `/region-change`, `/card-region`, `/center-spots`, `/weather-kind`, `/region` |
 | 메인 예측 | 다음 3개월 입도객 예측 · 정확도(%) | `/api/forecast/visitors` |
+| **기관 브리핑** (관광공사 · 도 관광 부서용) | 다음 석 달 붐빔 · 날씨 위험 · 행사 적기 · 홍보 시기, 외국인 · 요일 · 야간, 30일 붐빌 곳, 고른 달 살펴보기(누가 오나 · 뜨는 관광지 · 날씨 달력) | `/api/briefing`, `/api/briefing/months` (+ 한국관광공사 관광지 집중률 API) |
 | 공통 | **계절 버튼**, **기간 달력**(메인은 연도, 메뉴 화면은 **월 달력** — 고른 달 그대로 계산, 자료 2020.01~2026.10 월별만, 코로나 2020~2023 표시), 서버가 꺼지면 예시값 | 기간을 받는 API에 `start`·`end` 자동 전달 |
 | AI 인사이트 | 화면의 집계값을 교육용 AI 서버에 보내 요약 · 위험 · 제안 문장 생성 | `/api/insights/season`(누게 오맨 · 뭐에 쓰젠), `/api/season/insight` · `/insight/part`(언제 왐서 · 어디 감나). 토큰은 서버 `.env`의 `AI_TEAM_TOKEN`에만 |
 
@@ -75,7 +76,7 @@ flowchart LR
 
 | 상태 (2026-12-23 `main` 기준) | 라우터 |
 |---|---|
-| ORM으로 바꿈 | `forecast`(본보기), `insights`, `season_trend`, `visitors` |
+| ORM으로 바꿈 | `forecast`(본보기), `briefing`, `insights`, `season_trend`, `visitors` |
 | 대부분 바꿈 | `season` (크루즈 부분 SQL 5곳이 남음) |
 | 층만 나눔 | `analysis` (같은 달 평균과의 비교 · 상관계수 SQL을 `repositories`로 옮김) |
 | 아직 SQL | `spending` 10곳, `region` 7곳, `weather` 6곳, `analysis_spending` 2곳 |
