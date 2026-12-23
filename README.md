@@ -114,7 +114,7 @@ KAKAO_REST_API_KEY=  # 관광지 좌표 찾기 (region/geocode_spots.py, 데이�
 KAKAO_JS_KEY=        # 카카오맵 (선택)
 AI_TEAM_TOKEN=       # 강사님이 준 팀 토큰 (AI 인사이트)
 AI_BASE_URL=         # AI 서버 주소 (디스코드에서 확인, 비우면 AI 해설만 안 나옴)
-DATA_GO_KR_KEY=      # 공공데이터포털 키: 기상청 날씨 (3개월 예측 · 매달 자동 갱신, 비워도 예측은 나옴)
+DATA_GO_KR_KEY=      # 공공데이터포털 키: 기상청 날씨(3개월 예측 · 매달 자동 갱신), 한국관광공사 30일 붐빌 곳(기관 브리핑). 비워도 나머지는 나옴
 JEJU_DATAHUB_KEY=    # 제주데이터허브 키: 입도객 (매달 자동 갱신 때만)
 ```
 

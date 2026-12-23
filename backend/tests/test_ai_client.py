@@ -114,6 +114,15 @@ def test_generate_checks_health_first(monkeypatch):
     assert e.value.status_code == 503 and e.value.detail == ai_client.AI_OFF
 
 
+def test_health_waits_about_three_seconds(monkeypatch):
+    # 연결과 읽기를 따로 세므로 둘을 더해 3초를 넘지 않게
+    seen = {}
+    monkeypatch.setattr(ai_client, "AI_BASE_URL", "http://ai.test")
+    monkeypatch.setattr(ai_client.httpx, "get", lambda url, timeout: seen.update(t=timeout) or FakeResponse(200, {}))
+    assert ai_client.health() is True
+    assert seen["t"].connect + seen["t"].read <= 3
+
+
 def test_generate_empty_answer_is_error(monkeypatch):
     # 답이 비었는데 로딩만 끝나는 경우 → 빈 칸 대신 안내
     monkeypatch.setenv("AI_TEAM_TOKEN", "team9")

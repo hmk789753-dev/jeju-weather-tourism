@@ -427,7 +427,7 @@
       const todo = [
         ['홍보 소재', `${hot ? `${S}에만 뜨는` : `${S} 검색 상위`} <b>${(hot ? W.lift[S] : W.top[S]).slice(0, 2).map(x => esc(x.name)).join('·')}</b>을(를) 계절 홍보·안내 지도에${newIn.length ? ` · 새로 Top ${N}에 든 <b>${esc(newIn[0].name)}</b>` : ''}`],
         ['관심 vs 동선', A && A.top.length ? (() => { const on = A.top.filter(r => !W.top[S].slice(0, N).some(x => x.name === r.name)).map(r => r.name); return on.length ? `동선의 중심인데 검색 Top ${N}엔 없는 <b>${on.slice(0, 2).map(esc).join('·')}</b> — 많이 지나는 곳이니 주변 관광지 연계 안내·홍보 거점으로` : '검색 상위와 동선 중심 상위가 같아요'; })() : '동선 중심 자료 없음'],
-        ['수용 여건', ri ? `관심이 늘어난 <b>${ri.region_name}</b>(${pp(ri.change_pp)}${gapCmp(S) ? ', 참고만' : ''}) — 교통·주차 점검${fa ? ` / 줄어든 <b>${fa.region_name}</b>은 새 소재 검토` : ''}`
+        ['수용 여건', ri ? `관심이 늘어난 <b>${esc(ri.region_name)}</b>(${pp(ri.change_pp)}${gapCmp(S) ? ', 참고만' : ''}) — 교통·주차 점검${fa ? ` / 줄어든 <b>${esc(fa.region_name)}</b>은 새 소재 검토` : ''}`
           : rTop ? `관심이 가장 많은 <b>${esc(rTop[0])}</b>(${S} 검색의 ${rTop[1]}%) — 교통·주차 점검` : `고른 기간에 ${S} 검색 자료가 없어요`],   // #11: 한 해뿐이라 늘고 준 동네를 못 볼 때
         ['날씨 대응', !okW ? '기간이 짧아 날씨와 유형의 관계를 계산하지 못했어요' : left.length ? `${left.slice(0, 2).map(x => `<b>${x.k}</b> × ${x.w} (${SK.rTxt(x.d)})`).join(' · ')} — 같은 달끼리 비교해도 남는 관계라 예보에 맞춘 추천 코스에 참고` : '같은 달끼리 비교하면 날씨에 따른 유형 차이가 작아요 — 날씨보다 <b>계절에 맞춘</b> 추천 코스가 먼저']
       ];
