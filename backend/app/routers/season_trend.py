@@ -29,7 +29,7 @@ from app.services import correlation_service, spot_service
 from app.services import season_insight_service as insight_svc, season_place_service as place_svc, season_weather_service as weather_svc
 from app.services import season_part_service as part_svc, season_view_service as view_svc, season_when_service as when_svc, season_where_service as where_svc
 from app.services.season_calc import season_of
-from app.services.season_period import DEFAULT_P, NoData, Period, pick, recent_label
+from app.services.season_period import DEFAULT_P, NoData, Period, months_in, pick, recent_label
 
 router = APIRouter(prefix="/api/season", tags=["계절별 관광 추이"])
 Db = Annotated[Session, Depends(get_db)]
@@ -57,8 +57,9 @@ def period(start: str | None, end: str | None) -> Period:
     return (start, end)
 
 
-def read_search(db: Session, p: Period) -> where_svc.Search:
-    return where_svc.group_search(repo.search_rows(db, p), repo.spot_regions(db), p)
+def read_search(db: Session, p: Period, age_group: str | None = None) -> where_svc.Search:
+    """검색 자료. 지역 비중처럼 연령 '전체'만 쓰는 곳은 age_group='전체' (읽는 행이 6분의 1)"""
+    return where_svc.group_search(repo.search_rows(db, p, age_group), repo.spot_regions(db), p)
 
 
 @router.get("/summary", response_model=list[SeasonRow], summary="계절연도 × 계절 요약 (기간 안의 달만: 1일 평균·외국인 비중·1년 중 비중·전년 대비)")
@@ -156,7 +157,7 @@ def offpeak(db: Db, visitor_type: VisitorParam = "전체",
 def region_change(db: Db, season: SeasonParam = "전체", limit: Annotated[int, Query(ge=1, le=31)] = 5,
                   start: StartParam = None, end: EndParam = None) -> dict[str, Any]:
     try:
-        return where_svc.region_change(read_search(db, period(start, end)), season, limit)
+        return where_svc.region_change(read_search(db, period(start, end), "전체"), season, limit)
     except NoData as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
 
@@ -196,7 +197,7 @@ def center_spots(db: Db, season: SeasonParam = "전체", limit: Annotated[int, Q
 def card_region(db: Db, season: SeasonParam = "전체", consumer_type: ConsumerParam = "내국인 관광객",
                 limit: Annotated[int, Query(ge=1, le=43)] = 5, start: StartParam = None, end: EndParam = None) -> dict[str, Any]:
     p = period(start, end)
-    return place_svc.card_region(repo.card_rows(db, consumer_type, p), read_search(db, p), season, consumer_type, limit)
+    return place_svc.card_region(repo.card_rows(db, consumer_type, p, months_in(season, p)), read_search(db, p, "전체"), season, consumer_type, limit)
 
 
 @router.get(

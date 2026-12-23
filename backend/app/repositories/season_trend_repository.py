@@ -146,8 +146,8 @@ def center_rows(db: Session, p: Period) -> list[dict]:
     return _rows(db, stmt)
 
 
-def card_rows(db: Session, consumer: str, p: Period) -> list[dict]:
-    """달 × 읍면동 × 업종 카드 매출(원)"""
+def card_rows(db: Session, consumer: str, p: Period, months: list[str] | None = None) -> list[dict]:
+    """달 × 읍면동 × 업종 카드 매출(원). months(연월 목록)를 주면 그 달만 읽음 — 한 계절만 볼 때 4계절을 다 읽지 않게 (2026-12-23)"""
     stmt = (
         select(Card.year_month.label("ym"), Card.region_name.label("region"), Card.industry_name.label("industry"),
                cast(func.sum(Card.sales_krw), Float).label("krw"))
@@ -155,4 +155,4 @@ def card_rows(db: Session, consumer: str, p: Period) -> list[dict]:
         .group_by(Card.year_month, Card.region_name, Card.industry_name)
         .order_by(Card.year_month, Card.region_name, Card.industry_name)
     )
-    return _rows(db, stmt)
+    return _rows(db, stmt if months is None else stmt.where(Card.year_month.in_(months)))

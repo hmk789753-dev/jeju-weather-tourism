@@ -493,3 +493,16 @@ def test_ranking_rows_are_sorted():
     for rows, key in ((search, lambda r: (r["ym"], -r["n"])), (center, lambda r: r["ym"]), (card, lambda r: r["ym"])):
         keys = [key(r) for r in rows]
         assert keys and keys == sorted(keys)
+
+
+def test_card_rows_of_one_season_are_the_same_rows():
+    # 그 계절 달만 읽어도, 다 읽고 고른 것과 행이 똑같아야 함 (2026-12-23)
+    from app.database import SessionLocal
+    from app.repositories import season_trend_repository as repo
+    from app.services.season_period import months_in
+    p = ("2023-03", "2026-02")
+    with SessionLocal() as db:
+        ms = months_in("겨울", p)
+        some, every = repo.card_rows(db, "내국인 관광객", p, ms), repo.card_rows(db, "내국인 관광객", p)
+        assert repo.card_rows(db, "내국인 관광객", p, []) == []
+    assert some and some == [r for r in every if r["ym"] in ms]

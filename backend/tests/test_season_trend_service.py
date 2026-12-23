@@ -4,7 +4,7 @@ import pytest
 from app.services import insight_service, season_insight_service as insight_svc, season_place_service as place_svc
 from app.services import season_part_service as part_svc, season_when_service as when_svc, season_where_service as where_svc
 from app.services.correlation_service import ALL, correlate
-from app.services.season_period import NoData, recent_years, season_months, span_years
+from app.services.season_period import NoData, months_in, recent_years, season_months, span_years
 
 P = ("2024-03", "2026-02")
 REGIONS = {"가해변": "애월읍", "나오름": "성산읍", "다공항": "용담2동"}
@@ -176,3 +176,10 @@ def test_wkind_without_correlation():
     facts, rels = part_svc.wkind_facts("오름·산", rows, wx, ("2024-01", "2024-12"))
     assert "계산 불가" in facts[1] and rels == [("오름·산", {})]
     assert part_svc.plain("wkind", "봄", False, {}, rels) is None
+
+
+def test_months_in_keeps_only_that_season_in_period():
+    # 카드 매출은 이 달들만 읽음 (한 계절만 볼 때 4계절을 다 읽지 않게)
+    assert months_in("겨울", ("2024-01", "2025-01")) == ["2024-01", "2024-02", "2024-12", "2025-01"]
+    assert months_in("봄", ("2024-09", "2024-11")) == []
+    assert sorted(months_in("전체", ("2020-01", "2020-04"))) == ["2020-01", "2020-02", "2020-03", "2020-04"]

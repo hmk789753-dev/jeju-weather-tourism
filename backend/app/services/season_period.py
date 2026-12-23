@@ -40,6 +40,11 @@ def season_months(sy: int, s: str) -> list[str]:
     return [f"{sy + (first + i - 1) // 12}-{(first + i - 1) % 12 + 1:02d}" for i in range(3)]
 
 
+def months_in(season: str, p: Period) -> list[str]:
+    """기간 안에 든 그 계절의 달 ('전체'면 기간 안 모든 달)"""
+    return [m for sy in YEARS for s in pick(season) for m in season_months(sy, s) if p[0] <= m <= p[1]]
+
+
 def covid_season(sy: int, s: str) -> bool:
     """석 달 중 하나라도 코로나 달이면 코로나 계절"""
     return any(is_covid(m) for m in season_months(sy, s))
