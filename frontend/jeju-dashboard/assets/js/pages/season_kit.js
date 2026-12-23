@@ -13,6 +13,7 @@
 window.SK = (function () {
   /* ── 기준 (v3 와 같음) ── */
   const SS = ['봄', '여름', '가을', '겨울'];
+  // 해끼리 비교는 seasonYears(M, s) 만 씀 → 2020년 1~2월(12월이 없는 겨울)은 달 평균에는 들어가도 '2019 겨울'로 따로 나오지 않음
   const YEARS = [2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026];   // 계절연도 (2019 = 2020-01·02 가 든 2019 겨울)
   // 겨울 = 12월이 속한 해 (2024 겨울 = 2024.12~2025.02)
   // 2026-12-21: 자료 2020-01 ~ 2026-10 월별만 · 코로나 전(2019) 비교 없음 → 비교 기준·시기 구분 상수(B·SB·PR·PERIODS) 삭제
@@ -30,11 +31,14 @@ window.SK = (function () {
   const sgn = (v, d = 1) => (v > 0 ? '+' : '') + v.toFixed(d) + '%';
   const pp = v => (v >= 0 ? '+' : '') + v.toFixed(1) + '%p';
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  // 서버에서 받은 값의 태그 글자(< > ")를 모양만 비슷한 글자로 바꿈 (2026-12-22 강사 피드백 XSS)
+  //   값이 들어오는 입구 한 곳에서 막아, 그림마다 esc() 를 빠뜨려도 태그가 되지 않게. (AI 답은 aiHtml 이 모두 esc() 하므로 그대로)
+  const safe = JejuDom.plain;
   const seasonOf = m => (m >= 3 && m <= 5 ? '봄' : m >= 6 && m <= 8 ? '여름' : m >= 9 && m <= 11 ? '가을' : '겨울');
   const use = n => JejuSub.parts.use(n);
 
   /* ── 화면 상태 ── */
-  const st = { view: {}, vt: '전체', wkm: 'avg_temp_c', covid: true, mapAll: false };
+  const st = { view: {}, vt: '전체', wkm: 'avg_temp_c', covid: true };
   const vtl = () => (st.vt === '전체' ? '' : ` · ${st.vt}`);
 
   /* ── 데이터: 기관 질문 API (필터 조합마다) ── */
@@ -44,18 +48,21 @@ window.SK = (function () {
      · 공용 기간 달력(period.js)은 계절 단위·최소 1년으로 늘려 JejuPeriod.range 에 담음 → 팀 API(누게 오맨·뭐에 쓰젠)는 그대로 그걸 씀
      · 내 화면(언제 왐서·어디 감나)의 /api/season/* 호출에만 고른 달(JejuPeriod.picked)을 직접 붙임 (api.js 는 직접 준 start·end 를 건드리지 않음) */
   const PK = (() => { const J = window.JejuPeriod; return J && J.picked ? { start: J.picked.a.slice(0, 7), end: J.picked.b.slice(0, 7) } : null; })();
+  // 2026-12-22: 연도 단위로 고르고 넘어오면 picked 가 없음 → 공용 range(자료 끝 2026-10 까지로 자름)를 씀.
+  //   api.js 의 기간 붙이는 목록에 없는 주소(/spot · /correlation)가 늘 최근 3년으로 나오던 문제
+  const PQ = PK || (() => { const r = window.JejuPeriod && JejuPeriod.range; return r ? { start: r.start, end: r.end > '2026-10' ? '2026-10' : r.end } : null; })();
   const withPK = (p, o = {}) => {
-    if (!PK || !/^\/api\/season\//.test(p)) return o;
+    if (!PQ || !/^\/api\/season\//.test(p)) return o;
     const x = Object.assign({}, o);
-    if (p === '/api/season/offpeak') { if (x.start_year == null) { x.start_year = +PK.start.slice(0, 4); x.end_year = +PK.end.slice(0, 4); } }
-    else if (x.start == null && x.end == null) { x.start = PK.start; x.end = PK.end; }
+    if (p === '/api/season/offpeak') { if (x.start_year == null) { x.start_year = +PQ.start.slice(0, 4); x.end_year = +PQ.end.slice(0, 4); } }
+    else if (x.start == null && x.end == null) { x.start = PQ.start; x.end = PQ.end; }
     return x;
   };
   const qkey = (p, o) => p + '?' + Object.keys(o).sort().map(k => `${k}=${o[k]}`).join('&');
   function qget(p, o) {
     const k = qkey(p, o);
     if (QD[k]) return Promise.resolve(QD[k]);
-    return JejuAPI.get(p, withPK(p, o)).then(j => (QD[k] = j), () => {
+    return JejuAPI.get(p, withPK(p, o)).then(j => (QD[k] = safe(j)), () => {
       const v = (window.SD3 || {})[k];
       if (v) { SRC = 'file'; QD[k] = v; }
       return v || null;
@@ -64,17 +71,17 @@ window.SK = (function () {
   const Q = (p, o) => QD[qkey(p, o)] || null;
 
   /* ── 데이터: 월별 입도객 · 관광지 검색 (계절과 상관없이 한 번) ── */
-  let baseP = null;
+  let baseP = null, baseErr = null;
   function base() {
     if (baseP) return baseP;
     const off = window.SD;
-    baseP = Promise.all([JejuAPI.get('/api/season/when', withPK('/api/season/when')), JejuAPI.get('/api/season/where', withPK('/api/season/where'))]).then(([w, h]) => {
+    baseP = Promise.all([JejuAPI.get('/api/season/when', withPK('/api/season/when')), JejuAPI.get('/api/season/where', withPK('/api/season/where'))]).then(safe).then(([w, h]) => {
       const where = Object.assign({}, h); delete where.season; delete where.recent;
       // 해안선은 DB 에 없는 지도 모양 → jeju_coast.js (없으면 로컬 season_sd.js)
       const C = window.JEJU_COAST || (off && off.where) || {};
       where.coast = C.coast; where.islets = C.islets;
       return prep({ monthly: w.monthly, weather: w.weather, meta: { recent: w.recent }, where }, 'api');
-    }, () => (off ? prep(off, 'file') : null));
+    }, e => { baseErr = e; return off ? prep(off, 'file') : null; });
     return baseP;
   }
   function prep(D, src) {
@@ -109,16 +116,16 @@ window.SK = (function () {
   /* ── 분석 기간 (상단 기간 달력 period.js → /api/season/when 의 recent = [첫 계절연도, 끝 계절연도]) ──
      회의(2026-12) 결정: 코로나 전 비교 대신 '기간 첫해 → 마지막 해' 비교. 코로나는 추이 그래프의 '코로나 기간' 띠로만 표시 */
   const dotYm = v => v.replace('-', '.');
-  const ptxt = M => (PK ? (PK.start === PK.end ? dotYm(PK.start) : `${dotYm(PK.start)}–${dotYm(PK.end)}`)
-    : window.JejuPeriod && JejuPeriod.range ? JejuPeriod.text() : `최근 3년(${M.RL})`);
+  // 2026-12-22: '최근 3년(2023~2025)' 대신 늘 고른 달 그대로 (2023.03–2026.02) — 상단 기간 버튼과 같은 글자
+  const ptxt = M => { const a = M.P.start, b = M.P.end > '2026-10' ? '2026-10' : M.P.end; return a === b ? dotYm(a) : `${dotYm(a)}–${dotYm(b)}`; };
   // 계절 s 의 기간 안 첫해·마지막 해 (2026-12-21 최글라라: 고른 기간 기준으로 고침)
   //  · 기간 밖 해로 대신하지 않음. 기간 안에 그 계절이 한 해뿐이면 [l, l] (= 비교 없음)
   //  · 마지막 해는 진행 중(자료가 일부 달만)이어도 기간 안이면 씀 → 화면에서 M.part 로 '9~10월' 표시
+  const seasonYears = (M, s) => { const ys = YEARS.filter(y => M.has(y, s)), i = ys.findIndex(y => M.full(y, s)); return i < 0 ? ys.slice(-1) : ys.slice(i); };   // 비교할 해: 석 달이 다 있는 첫 해부터 (서버 season_period.compare_years 와 같은 기준)
   function span(M, s) {
-    const ys = YEARS.filter(y => M.has(y, s));
+    const ys = seasonYears(M, s);
     if (!ys.length) { const l = M.lastFull(s); return [l, l]; }   // 기간 안에 자료가 없을 때만 (자료 범위 밖)
-    const fl = ys.filter(y => M.full(y, s)), l = ys[ys.length - 1];
-    return [fl.length ? fl[0] : l, l];
+    return [ys[0], ys[ys.length - 1]];
   }
   // 4계절이 기간 안에 다 든 계절연도 기준 첫해·마지막 해 (1년 중 비중 비교용). 없으면 null (= 기간 창 하나로 계산: M.shareW)
   function spanYear(M) {
@@ -198,7 +205,7 @@ window.SK = (function () {
   }
   // 0 을 가운데 둔 묶음 막대 (음수 = 아래)
   function gbars(cats, series, { w, h }) {
-    const pad = { l: 36, r: 4, t: 10, b: 30 }, iw = w - pad.l - pad.r, ih = h - pad.t - pad.b, cw = iw / cats.length;
+    const pad = { l: 36, r: 4, t: 10, b: 34 }, iw = w - pad.l - pad.r, ih = h - pad.t - pad.b, cw = iw / cats.length;
     const mx = Math.max(5, ...series.flatMap(s => s.vals).filter(v => v != null).map(Math.abs)) * 1.3, Y = v => pad.t + ih / 2 - (ih / 2) * v / mx;
     let stp = mx > 60 ? 25 : mx > 16 ? 10 : 5;
     while ((ih / 2) * stp / mx < 13) stp *= 2;   // 칸이 낮으면 눈금 간격을 넓힘
@@ -209,7 +216,7 @@ window.SK = (function () {
       series.forEach((se, j) => { const v = se.vals[i]; if (v == null) return; const x = pad.l + i * cw + cw * 0.15 + j * bw;
         g += `<rect x="${x}" y="${Y(Math.max(v, 0))}" width="${Math.max(1, bw - 3)}" height="${Math.abs(Y(v) - Y(0))}" rx="2" fill="${se.c}" opacity="${se.op || 0.92}" data-tip="${esc(se.tip(c, v))}"/>`;
         g += tx(x + (bw - 3) / 2, v >= 0 ? Y(v) - 3 : Y(v) + 11, (v > 0 ? '+' : '') + v.toFixed(1), 'middle', `fill:#fff;font-weight:700;font-size:11.5px`); });
-      g += tx(pad.l + i * cw + cw / 2, h - 15, c.label, 'middle', `fill:#fff;font-weight:600${c.on ? ';text-decoration:underline' : ''}`) + tx(pad.l + i * cw + cw / 2, h - 3, c.sub || '', 'middle', 'font-size:11.5px');
+      g += tx(pad.l + i * cw + cw / 2, h - 18, c.label, 'middle', `fill:#fff;font-weight:600${c.on ? ';text-decoration:underline' : ''}`) + tx(pad.l + i * cw + cw / 2, h - 3, c.sub || '', 'middle', 'font-size:11.5px');
     });
     return svg(w, h, g);
   }
@@ -270,7 +277,7 @@ window.SK = (function () {
     [1, 5, 10].filter(r => r <= cap).forEach(r => { g += gl(pad.l - 6, w - pad.r + 6, Y(r)) + tx(pad.l - 10, Y(r) + 4, r + '위', 'end'); });
     g += tx(pad.l - 10, Y(cap + 1) + 4, cap + '+', 'end');
     const cv = covidOn(years);
-    if (cv.length && years.length > 1) { const a = X(cv[0]) - iw / (years.length - 1) / 2, b = X(cv[cv.length - 1]) + iw / (years.length - 1) / 2; g += `<rect x="${Math.max(pad.l - 6, a)}" y="${pad.t - 10}" width="${Math.min(w - pad.r + 6, b) - Math.max(pad.l - 6, a)}" height="${ih + 14}" fill="${COV}"/>` + tx((a + b) / 2, h - 3 - 12, '코로나 기간', 'middle', 'font-size:11px'); }
+    if (cv.length && years.length > 1) { const a = X(cv[0]) - iw / (years.length - 1) / 2, b = X(cv[cv.length - 1]) + iw / (years.length - 1) / 2; g += `<rect x="${Math.max(pad.l - 6, a)}" y="${pad.t - 10}" width="${Math.min(w - pad.r + 6, b) - Math.max(pad.l - 6, a)}" height="${ih + 14}" fill="${COV}"/>` + tx((Math.max(pad.l - 6, a) + Math.min(w - pad.r + 6, b)) / 2, pad.t + ih - 4, '코로나 기간', 'middle', 'font-size:11px'); }
     years.forEach((y, i) => { g += tx(X(i), h - 3, y); });
     const ends = [];
     rows.forEach(rw => {
@@ -315,24 +322,43 @@ window.SK = (function () {
 
   /* ── 칸(타일) 부품 ── */
   // 제목 + 오른쪽 작은 글씨 + 아래 설명(줄바꿈 됨)
-  const H = (title, right, desc) => `<div class="tile-h"><h3>${title}</h3>${right ? `<small>${right}</small>` : ''}</div>${desc ? `<div class="sk-d">${desc}</div>` : ''}`;
+  // 칸 제목 + 오른쪽 글자·버튼 + 설명. 설명은 ⓘ 에 마우스를 올리거나(휴대폰은 누르면) 나옴 — 글 때문에 길어지지 않게 (2026-12-23 최글라라)
+  const info = t => `<button type="button" class="sk-i" aria-label="이 그래프 보는 법" data-tip="${t.replace(/<[^>]+>/g, '').split(' · ').join('\n').replace(/"/g, '&quot;')}">i</button>`;
+  // 기준 화면(1357×871)보다 가로로 넓은 모니터(16:9 등): 늘어난 폭만큼 그래프도 넓게 그림 → 세로로 커져서 잘리지 않음. w = 기준 화면의 칸 너비 (약 102 = 1칸)
+  // '종합 비교' 스위치 (언제 왐서·어디 감나 공통): 끄면 고른 계절만, 켜면 종합과 나란히. id = 화면 이름 → 화면마다 따로 켜짐. 상단 계절을 바꾸면 꺼짐
+  st.cmp = {};
+  const cmpOn = (S, id) => st.cmp[id] === S;
+  const viewSeg = (S, id) => (all => `<button type="button" role="switch" aria-checked="${all}" class="sk-tg${all ? ' on' : ''}" data-skview="${all ? '' : S}" data-tip="${all ? `끄면 ${S}만 봐요` : `켜면 ${S}과 기간 안 모든 달(종합)을 나란히 봐요`}" data-skvid="${id}"><i></i>종합 비교</button>`)(cmpOn(S, id));
+  document.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('[data-skview]'); if (!b) return;
+    const id = b.dataset.skvid;
+    st.cmp[id] = b.dataset.skview || null;
+    SK.redraw().then(() => { const nb = document.querySelector(`[data-skvid="${id}"]`); if (nb) nb.focus({ preventScroll: true }); });   // 다시 그려도 키보드 자리 유지
+  });
+  const fitW = w => Math.round(w + Math.max(0, innerWidth / Math.min(innerWidth / 1357, innerHeight / 871) - 1357) * Math.round(w / 102) / 12);
+  const H = (title, right, desc) => `<div class="tile-h"><h3>${title}</h3>${desc ? info(desc) : ''}${right ? `<small>${right}</small>` : ''}</div>`;
   const T = (col, row, html, cls = '') => ({ col, row, cls, html: () => html });
   const K = (icon, label, value, sub, cls = '') => ({ col: 3, row: '1', cls: 'kpi sk-k ' + cls, html: () => `<div class="lb">${use(icon)}${label}</div><div class="v">${value}</div><div class="s">${sub}</div>` });
-  const so = (...xs) => `<div class="sk-so"><b class="t">그래서</b>${xs.length > 1 ? `<ul>${xs.map(x => `<li>${x}</li>`).join('')}</ul>` : `<div>${xs[0]}</div>`}</div>`;
+  const so = (...ys) => ((...xs) => `<div class="sk-so"><b class="t">그래서</b>${xs.length > 1 ? `<ul>${xs.map(x => `<li>${x}</li>`).join('')}</ul>` : `<div>${xs[0]}</div>`}</div>`)(...ys.filter(Boolean));   // 빈 문장은 뺌
   // AI 인사이트 자리 (표시만 · 실제 AI 호출 없음). items 가 있으면 그 자리에 숫자로 만든 자동 요약을 미리 보여 줌
   const ai = (title, items) => `<div class="sk-ai" aria-label="AI 인사이트 자리 (준비 중)"><div class="sk-ai-h"><b>AI 인사이트</b><span class="sk-badge">준비 중</span></div>
     ${items ? `<div class="sk-ai-lab">${title} · 지금은 숫자로 만든 자동 요약</div><ul>${items.map(x => `<li>${x}</li>`).join('')}</ul>` : ''}
-    <div class="sk-note">${items ? '' : '이 보기의 해설·주의할 점·제안 자리 · '}연결 예정 /api/season/insight (팀 토큰 규칙 정한 뒤)</div></div>`;
+    <div class="sk-note">${items ? '' : '이 보기의 해설·주의할 점·제안 자리 · '}연결 예정</div></div>`;
   const auto = (title, items) => ai(title, items);
   const note = s => `<div class="sk-note">${s}</div>`;
-  const none = what => `<div class="empty"><b>${what} · 자료를 불러오지 못함</b><code>backend 서버와 season_sd3.js 모두 없음</code></div>`;
+  // 안내 문구 (2026-12-22 강사 피드백): 서버 주소·파일 이름·오류 코드는 화면에 쓰지 않음
+  const OFF_TX = '현재 서버가 켜져 있지 않습니다', LATER = '잠시 후 다시 이용해 주세요', LATER_HTML = `<span style="font-size:calc(12*var(--u));color:rgba(255,255,255,.8)">${LATER}</span>`;
+  const none = what => `<div class="empty"><b>${what} · 자료를 불러오지 못했습니다</b>${LATER_HTML}</div>`;
+  // 실패 이유가 서버 꺼짐(답이 없거나 503)이면 서버 안내, 아니면 그 자료만 못 불러왔다고
+  const isOff = e => !e || !e.status || e.status === 503;
+  const fail = (e, what) => (isOff(e) ? `<div class="empty"><b>${OFF_TX}</b>${LATER_HTML}</div>` : none(what));
   // 고른 기간에 이 계절이 없을 때: 기간 안에 자료가 있는 계절 버튼 (누르면 상단 계절 버튼을 대신 누름)
   const EN = { 봄: 'spring', 여름: 'summer', 가을: 'autumn', 겨울: 'winter' };
   const noSeason = (M, S) => {
     const ok = SS.filter(s => YEARS.some(y => M.has(y, s)));
     return `<div class="sk-none"><b>${ptxt(M)}에는 ${S} 자료가 없어요</b>
       <span>자료가 월 단위라 고른 기간 안의 달만 계산해요. ${S}(${{ 봄: '3~5', 여름: '6~8', 가을: '9~11', 겨울: '12~2' }[S]}월)이 들어가게 기간을 넓히거나, 기간 안에 있는 계절을 보세요.</span>
-      <div>${ok.map(s => `<button type="button" onclick="document.querySelector('.top [data-season=${EN[s]}],[data-season=${EN[s]}]').click()">${s} 보기</button>`).join('')}</div></div>`;
+      <div>${ok.map(s => `<button type="button" data-skgo="${EN[s]}">${s} 보기</button>`).join('')}</div></div>`;
   };
   // 오른쪽 세로 칸 (그래서 · 자동 요약)
   const rail = html => T(3, '2 / 4', html.includes('sk-ai') ? html : html + ai(), 'sk-rail');
@@ -358,11 +384,12 @@ window.SK = (function () {
   const rWord = r => r == null ? '계산할 달이 모자람' : Math.abs(r) < 0.2 ? '거의 관계 없음' : `${Math.abs(r) < 0.4 ? '약하게' : Math.abs(r) < 0.7 ? '뚜렷하게' : '강하게'} ${r > 0 ? '같이 움직임' : '반대로 움직임'}`;
   // 계절 효과를 뺀 r 해석 한 문장 (기관 담당자용)
   const wxRead = (c, wl, vl) => c.des == null ? '같은 달이 두 해 이상 있어야 계절 효과를 뺄 수 있어요 — 기간을 넓혀 보세요.'
+    : Math.abs(c.des) >= 0.2 && c.n && Math.abs(c.des) < 1.96 / Math.sqrt(c.n) ? `같은 달끼리 비교한 값(계절 효과 뺀 r ${rTxt(c.des)})도 ${c.n}달로는 우연히 나올 수 있는 크기라 <b>참고만</b> 하세요.`
     : Math.abs(c.des) >= 0.2 ? `같은 달끼리 비교해도(계절 효과 뺀 r ${rTxt(c.des)}) ${wl}이 높을수록 ${vl}이 <b>${c.des > 0 ? '많았어요' : '적었어요'}</b> — 날씨 대응의 근거로 볼 수 있어요.`
     : Math.abs(c.raw ?? 0) >= 0.4 ? `같은 달끼리 비교하면(계절 효과 뺀 r ${rTxt(c.des)}) 관계가 사라져요 — 그대로 본 관계는 대부분 <b>계절(성수기·비수기)</b> 때문이에요.`
     : `같은 달끼리 비교해도(계절 효과 뺀 r ${rTxt(c.des)}) ${wl}에 따라 ${vl}이 거의 달라지지 않아요.`;
   const rTxt = r => r == null ? '-' : (r > 0 ? '+' : '') + r.toFixed(2);
-  function wxCombo(pts, { w, h, vlab, vfmt, vax, wlab, wunit }) {
+  function wxCombo(pts, { w, h, vlab, vfmt, vax, wlab, wunit, mon }) {   // mon = 막대마다 달 이름 (한 계절만 그릴 때)
     const pad = { l: 44, r: 40, t: 10, b: 22 }, iw = w - pad.l - pad.r, ih = h - pad.t - pad.b, n = pts.length, bw = iw / Math.max(n, 1);
     const vv = pts.map(p => p.v).filter(v => v != null), ww = pts.map(p => p.w).filter(v => v != null);
     if (!vv.length) return svg(w, h, tx(w / 2, h / 2, '기간 안 자료 없음'));
@@ -371,18 +398,20 @@ window.SK = (function () {
     let g = '';
     [0, 0.5, 1].forEach(k => { const v = vMax / 1.08 * k; g += gl(pad.l, w - pad.r, YV(v)) + tx(pad.l - 5, YV(v) + 4, vax(v), 'end'); });
     [wMin, (wMin + wMax) / 2, wMax / 1.1].forEach(v => { g += tx(w - pad.r + 5, YW(v) + 4, (Math.abs(v) < 10 ? +v.toFixed(1) : Math.round(v)) + wunit, 'start', `fill:${WXC}`); });
+    let lastX = -99;   // 해 이름끼리 겹치지 않게
     pts.forEach((p, i) => {
       if (p.v == null) return;
       const tip = `${p.ym.replace('-', '.')} · ${p.s}\n${vlab} ${vfmt(p.v)}\n${wlab} ${p.w == null ? '-' : p.w + wunit}`;
-      g += `<rect x="${(X(i) - bw * 0.38).toFixed(1)}" y="${YV(p.v).toFixed(1)}" width="${Math.max(1, bw * 0.76).toFixed(1)}" height="${(pad.t + ih - YV(p.v)).toFixed(1)}" rx="1.5" fill="${HEX[p.s]}" opacity="${p.on ? 0.9 : 0.35}" data-tip="${esc(tip)}"/>`;
-      if (i === 0 || p.ym.slice(0, 4) !== pts[i - 1].ym.slice(0, 4)) g += tx(X(i) - bw * 0.4, h - 6, p.ym.endsWith('-01') ? p.ym.slice(0, 4) : p.ym.slice(2).replace('-', '.'), 'start', 'font-size:10.5px');   // 해가 바뀌는 첫 달
+      g += `<rect x="${(X(i) - bw * 0.38).toFixed(1)}" y="${YV(p.v).toFixed(1)}" width="${Math.max(1, bw * 0.76).toFixed(1)}" height="${(pad.t + ih - YV(p.v)).toFixed(1)}" rx="1.5" fill="${HEX[p.s]}" opacity="${mon ? 0.45 : p.on ? 0.9 : 0.35}" data-tip="${esc(tip)}"/>`;
+      if (mon) { if (bw >= 15) g += tx(X(i), h - 6, bw >= 32 ? `'${p.ym.slice(2, 4)}.${+p.ym.slice(5)}` : +p.ym.slice(5), 'middle', 'font-size:10.5px'); }
+      else if ((i === 0 || p.ym.slice(0, 4) !== pts[i - 1].ym.slice(0, 4)) && X(i) - lastX > 32 && (lastX = X(i))) g += tx(X(i) - bw * 0.4, h - 6, p.ym.endsWith('-01') ? p.ym.slice(0, 4) : p.ym.slice(2).replace('-', '.'), 'start', 'font-size:10.5px');   // 해가 바뀌는 첫 달
     });
     const wl = pts.map((p, i) => p.w == null ? null : [X(i), YW(p.w)]);
-    g += `<path d="${wl.map((q, i) => q ? (i && wl[i - 1] ? 'L' : 'M') + q[0].toFixed(1) + ',' + q[1].toFixed(1) : '').join('')}" fill="none" stroke="${WXC}" stroke-width="2.2" stroke-linejoin="round" pointer-events="none"/>`;
-    if (n <= 40) wl.forEach(q => { if (q) g += `<circle cx="${q[0].toFixed(1)}" cy="${q[1].toFixed(1)}" r="2.4" fill="${WXC}" pointer-events="none"/>`; });
+    g += `<path d="${wl.map((q, i) => q ? (i && wl[i - 1] ? 'L' : 'M') + q[0].toFixed(1) + ',' + q[1].toFixed(1) : '').join('')}" fill="none" stroke="${mon ? '#fff' : WXC}" stroke-width="${mon ? 2.8 : 2.2}" stroke-linejoin="round" pointer-events="none"/>`;
+    if (n <= 40) wl.forEach(q => { if (q) g += `<circle cx="${q[0].toFixed(1)}" cy="${q[1].toFixed(1)}" r="${mon ? 3.6 : 2.4}" fill="${mon ? '#fff' : WXC}" pointer-events="none"/>`; });
     return svg(w, h, g);
   }
-  function wxScatter(pts, { w, h, vlab, vfmt, vax, wlab, wunit }) {
+  function wxScatter(pts, { w, h, vlab, vfmt, vax, wlab, wunit, lab }) {   // lab = 점 옆 글자 (연월 → 글자)
     const q = pts.filter(p => p.v != null && p.w != null);
     if (q.length < 2) return svg(w, h, tx(w / 2, h / 2, '점이 모자라요'));
     const pad = { l: 44, r: 10, t: 10, b: 30 }, iw = w - pad.l - pad.r, ih = h - pad.t - pad.b;
@@ -397,6 +426,18 @@ window.SK = (function () {
     const n = q.length, mx = wv.reduce((a, b) => a + b, 0) / n, my = vv.reduce((a, b) => a + b, 0) / n;
     const k = wv.reduce((a, x, i) => a + (x - mx) * (vv[i] - my), 0) / (wv.reduce((a, x) => a + (x - mx) ** 2, 0) || 1);
     g += `<line x1="${X(x0)}" y1="${Y(my + k * (x0 - mx))}" x2="${X(x1)}" y2="${Y(my + k * (x1 - mx))}" stroke="#fff" stroke-width="1.6" stroke-dasharray="5 4" opacity=".75" pointer-events="none"/>`;
+    // 점 옆 글자: 다른 글자·점과 안 겹치는 자리(오른쪽·왼쪽 × 위·아래)를 차례로 찾고, 없으면 그 점은 글자 생략(누르면 보임)
+    if (lab) {
+      const box = [], dots = q.map(p => [X(p.w), Y(p.v)]), hit = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+      q.forEach((p, i) => {
+        const [x, y] = dots[i], t = lab(p.ym), tw = t.length * 6;
+        for (const [dx, dy] of [[8, -4], [-8, -4], [8, 11], [-8, 11], [0, -9], [0, 17], [8, -14], [-8, -14], [8, 21], [-8, 21]]) {
+          const l = dx > 0 ? x + dx : dx < 0 ? x + dx - tw : x - tw / 2, b = [l, y + dy - 9, l + tw, y + dy + 2];
+          if (b[0] < pad.l || b[2] > w || b[1] < 0 || b[3] > pad.t + ih + 4 || box.some(o => hit(b, o)) || dots.some((d, k) => k !== i && hit(b, [d[0] - 5, d[1] - 5, d[0] + 5, d[1] + 5]))) continue;
+          box.push(b); g += tx(l, y + dy, t, 'start', 'font-size:10.5px;pointer-events:none'); break;
+        }
+      });
+    }
     q.forEach(p => { g += `<circle cx="${X(p.w).toFixed(1)}" cy="${Y(p.v).toFixed(1)}" r="${p.on ? 5 : 3.6}" fill="${HEX[p.s]}" opacity="${p.on ? 0.95 : 0.45}" stroke="rgba(10,34,51,.6)" stroke-width="1" data-tip="${esc(`${p.ym.replace('-', '.')} · ${p.s}\n${wlab} ${p.w}${wunit}\n${vlab} ${vfmt(p.v)}`)}"/>`; });
     return svg(w, h, g);
   }
@@ -436,18 +477,75 @@ window.SK = (function () {
   /* ── 오른쪽 위: 누게 오맨처럼 글자만 (분석 기간 · 안내) ── */
   function controls(M, meta) {
     const box = document.querySelector('.page-meta');
-    if (box) box.innerHTML = `분석 기간 ${ptxt(M)}<br>${meta}`;
+    if (box) JejuDom.set(box, `분석 기간 ${ptxt(M)}<br>${meta}`);
   }
 
-  /* ── 페이지 등록: JejuSub.page(long) — 첫 화면 아래는 유리 박스 안에서 스크롤 ── */
-  let cur = null, def = null;
+  /* ── 페이지 등록: 한 화면씩 넘기는 3개 화면 (2026-12-23 최글라라)
+     · page() 가 screens = [{ t: 화면 이름, kpis: [숫자 카드], cells: [칸, ...] }] 를 돌려주면 화면마다 유리 박스 높이에 꼭 맞춰 그리고, 스크롤하면 한 화면씩 넘어감
+     · 비슷한 그래프는 한 칸 안의 탭으로: tabCell(칸 수, 묶음 이름, [{ k: 키, t: 탭 이름, html }]) · 설명은 ⓘ 툴팁 · 자세한 표는 팝업
+     · 휴대폰(860px 이하)은 화면 맞춤 없이 위에서 아래로 이어짐 ── */
+  let cur = null, def = null, view = null;
+  st.vtab = st.vtab || {};
+  const tabOn = c => c.tabs.find(t => t.k === st.vtab[c.g]) || c.tabs[0];
+  const tabCell = (span, g, tabs, cls = '') => {
+    const c = { span, g, tabs, cls }, on = tabOn(c);
+    const bar = `<div class="sk-seg sm sk-vt" role="tablist" aria-label="볼 그래프 고르기">${tabs.map(t =>
+      `<button type="button" role="tab" data-skvt="${g}:${t.k}" class="${t === on ? 'on' : ''}" aria-selected="${t === on}" tabindex="${t === on ? 0 : -1}">${t.t}</button>`).join('')}</div>`;
+    c.html = on.html.includes('</h3>') ? on.html.replace('</h3>', () => '</h3>' + bar) : bar + on.html;   // 탭은 제목 줄 오른쪽 끝에 (자리를 따로 차지하지 않게)
+    return c;
+  };
+  const scrHtml = x => {
+    let at = 0;
+    const row = (cs, kpi) => { at = 0; return cs.map(c => { const sp = kpi ? c.col : c.span, sep = at % 12 ? ' sepL' : at ? ' sepT' : ''; at += sp; return `<section class="tile ${kpi ? c.cls : ('more ' + (c.cls || '')).trim()}${sep}" style="grid-column:span ${sp}">${kpi ? c.html() : c.html}</section>`; }).join(''); };
+    return `<div class="sk-scg${x.kpis ? ' k' : ''}">${x.kpis ? row(x.kpis, true) : ''}${row(x.cells)}</div>`;
+  };
   function tilesOf() {
-    const S = cur.s.ko, P = def.page(S, cur.M);
+    const S = cur.s.ko, P = view = def.page(S, cur.M);
     controls(cur.M, P.meta || '');
-    const out = P.kpis.slice();
-    P.rows.forEach((r, i) => r.forEach(c => out.push({ col: c.span, row: String(i + 2), cls: ('more ' + (c.cls || '')).trim(), html: () => c.html })));
-    return out;
+    return P.screens.map((x, i) => ({ col: 12, row: String(i + 1), cls: 'sk-scr', html: () => scrHtml(x) }));
   }
+  function goTab(gk, focus) {
+    const [g, k] = gk.split(':'); st.vtab[g] = k;
+    return SK.redraw().then(() => { const b = focus && document.querySelector(`[data-skvt="${gk}"]`); if (b) b.focus({ preventScroll: true }); });   // 다시 그려도 키보드 자리 유지
+  }
+  // 화면 넘기기 = 스크롤만 (오른쪽 점·화살표는 다른 페이지와 통일하려고 뺌, 2026-12-23)
+  const scrs = () => [...document.querySelectorAll('#tiles>.sk-scr')], pane = () => document.querySelector('.panel');
+  const scrAt = () => { const y = pane().scrollTop, h = pane().clientHeight; return scrs().reduce((a, t, i) => (t.offsetTop - y < h / 2 ? i : a), 0); };
+  const goScr = i => { const t = scrs()[i]; if (t) pane().scrollTo({ top: i ? t.offsetTop - parseFloat(getComputedStyle(pane()).paddingTop) : 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); };
+  // 휠을 한 번 굴리면 한 화면 (조금만 굴려도 제자리로 돌아오지 않게). 지도 확대·팝업·자체 스크롤 칸은 그대로 둠
+  let wLock = 0, wLast = 0;
+  window.addEventListener('wheel', e => {
+    const p = pane(), n = scrs(), now = Date.now(), gap = now - wLast; wLast = now;
+    if (e.defaultPrevented || e.ctrlKey || innerWidth <= 860 || n.length < 2 || !e.deltaY || !p.contains(e.target)) return;
+    for (let q = e.target; q && q !== p; q = q.parentElement) if (q.scrollHeight > q.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(q).overflowY)) return;
+    const on = scrAt(), to = on + Math.sign(e.deltaY);
+    if (n[on].offsetHeight > p.clientHeight + 4) return;   // 화면보다 긴 칸이 있으면 보통 스크롤
+    e.preventDefault();
+    if (now < wLock || (gap < 120 && Math.abs(e.deltaY) < 60)) return;   // 넘어가는 중이거나 터치패드의 남은 움직임
+    if (n[to]) { wLock = now + 600; goScr(to); }
+  }, { passive: false });
+  // 창 비율이 바뀌면 그래프를 새 폭으로 다시 그림
+  const wideOf = () => Math.max(0, innerWidth / Math.min(innerWidth / 1357, innerHeight / 871) - 1357), shape = () => (innerWidth <= 860 ? 's' : Math.round(wideOf() / 12));
+  let shp = shape(), shT = 0;
+  window.addEventListener('resize', () => { clearTimeout(shT); shT = setTimeout(() => { if (shape() !== shp) { shp = shape(); if (cur) SK.redraw(); } }, 200); });
+  document.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('[data-skvt]'); if (b) { goTab(b.dataset.skvt, true); return; }
+  });
+  document.addEventListener('keydown', e => {
+    const b = e.target.closest && e.target.closest('[data-skvt]'), step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    if (!b || !step) return;
+    const all = [...b.parentElement.children];
+    e.preventDefault(); goTab(all[(all.indexOf(b) + step + all.length) % all.length].dataset.skvt, true);
+  });
+  // 제목에 글자 k 가 든 그래프가 숨은 탭 안에 있으면 그 탭의 '묶음:키' (AI 근거 카드의 '보기 →' 가 찾아 엶)
+  const hasT = (html, k) => (html.match(/<h3>(.*?)<\/h3>/g) || []).some(h => h.replace(/<[^>]+>/g, '').includes(k));
+  const findIn = k => {
+    for (const c of view ? view.screens.flatMap(x => x.cells) : []) {
+      if (hasT(c.html, k)) return 'here';
+      const t = c.tabs && c.tabs.find(x => hasT(x.html, k)); if (t) return `${c.g}:${t.k}`;
+    }
+    return null;
+  };
   function page(name, d) {
     def = d;
     const need = s => Promise.all(def.need(s).map(([p, o]) => qget(p, o)));
@@ -455,7 +553,11 @@ window.SK = (function () {
       long: true,
       load: key => base().then(M => (M ? need(JEJU.seasons[key].ko).then(() => M) : null)),
       tiles: (s, M) => {
-        if (!M) { cur = null; return [T(12, '1 / 4', none('계절 관광 추이'))]; }
+        if (!M) {   // 서버가 꺼짐: 예시값을 그리지 않고 안내만 (빈 화면을 '사람이 안 온다'로 잘못 읽지 않게)
+          cur = null;
+          setTimeout(() => { const f = document.querySelector('.sub-foot'); if (f) f.textContent = isOff(baseErr) ? `${OFF_TX}. ${LATER}.` : `자료를 불러오지 못했습니다. ${LATER}.`; }, 0);
+          return [T(12, '1 / 4', fail(baseErr, '계절 관광 추이'))];
+        }
         // 2026-12-21 최글라라: 고른 기간 안에 이 계절 자료가 한 달도 없으면 (예: 9월만 고르고 겨울) → 자료 있는 계절로 안내
         if (!YEARS.some(y => M.has(y, s.ko))) { cur = null; controls(M, '고른 기간 안의 달만 계산'); return [T(12, '1 / 4', noSeason(M, s.ko))]; }
         cur = { s, M };
@@ -465,10 +567,11 @@ window.SK = (function () {
     });
     // 지도 4계절·날씨 버튼: 스크롤 위치는 그대로 두고 칸만 다시 그림
     SK.redraw = () => {
-      if (!cur) return;
-      need(cur.s.ko).then(() => {
+      if (!cur) return Promise.resolve();
+      return need(cur.s.ko).then(() => {
         const box = document.getElementById('tiles'), pn = box.closest('.panel'), y = pn ? pn.scrollTop : 0;
-        box.innerHTML = layoutAll(tilesOf());
+        JejuDom.set(box, layoutAll(tilesOf()));
+        box.querySelectorAll('.tile, .tile>*, .sk-scg>*').forEach(x => { x.style.animation = 'none'; });   // 버튼을 누를 땐 등장 효과 없이 바로 (화면이 잠깐 비는 것 방지)
         if (pn) pn.scrollTop = y;
         afterDraw();
       });
@@ -487,13 +590,65 @@ window.SK = (function () {
   function afterDraw() {
     setTimeout(() => {
       const foot = document.querySelector('.sub-foot');
+      if (foot) foot.hidden = false;   // 공통 코드(sub.js)가 숨겨도, 검색 수 주의와 자료 출처는 보여 줌
       if (foot) foot.textContent = SRC === 'api'
-        ? `실제 데이터 · 팀 DB (API ${JejuAPI.base}) · 검색 수는 실제 방문객 수가 아님`
-        : '서버에 연결되지 않아 season_sd.js(팀 DB 추출 2026-12-16) 값을 보여 줍니다 · backend 서버를 켜고 새로고침하면 실시간 API 로 바뀜'
+        ? '검색 수는 실제 방문객 수가 아님'
+        : `${OFF_TX}. 저장해 둔 2026-12-16 자료를 보여 줍니다`
       if (foot && def && def.foot) foot.textContent += ' · ' + def.foot;
       if (def && def.after) def.after();
     }, 0);
   }
+
+  /* ── 팝업 (언제 왐서·어디 감나 공통, 2026-12-23 최글라라) ──
+     data-skpop="이름:값" 을 누르면 SK.pops({ 이름: 값 => html }) 로 등록한 내용을 보여 줌
+     숫자 카드를 누르면 = 계산식(eq) + 근거 표(ptable) + 산출 기준·쓴 자료(basis) */
+  let POPS = {}, popFrom = null;
+  const pops = o => { POPS = o; };
+  const pw = document.createElement('div'); pw.className = 'sk-pw'; pw.hidden = true;
+  JejuDom.set(pw, '<div class="sk-pb" role="dialog" aria-modal="true" aria-label="자세히 보기" tabindex="-1"><button type="button" class="sk-px" aria-label="닫기">×</button><div class="sk-pin" style="display:contents"></div></div>');
+  document.querySelector('.ui').appendChild(pw);
+  function popShut(quiet) {   // quiet = 계절이 바뀌어 저절로 닫힐 때 (누른 자리로 돌아가지 않음)
+    if (pw.hidden) return;
+    pw.hidden = true;
+    const b = quiet !== true && popFrom && document.querySelector(`#tiles [data-skpop="${popFrom}"]`); popFrom = null;
+    if (b) b.focus({ preventScroll: true });
+  }
+  function pop(id) {
+    const [p, v] = id.split(':'), html = POPS[p] && POPS[p](v); if (!html) return;
+    if (pw.hidden) popFrom = id;   // 닫으면 처음 누른 자리로 돌아감
+    JejuDom.set(pw.querySelector('.sk-pin'), html); pw.hidden = false; pw.firstElementChild.scrollTop = 0; pw.querySelector('.sk-px').focus({ preventScroll: true });
+  }
+  document.addEventListener('click', e => {
+    if (e.target === pw || (e.target.closest && e.target.closest('.sk-px'))) return popShut();
+    const b = e.target.closest && e.target.closest('[data-skpop]'); if (b) pop(b.dataset.skpop);
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') return popShut();
+    const b = (e.key === 'Enter' || e.key === ' ') && e.target.closest && e.target.closest('g[data-skpop],rect[data-skpop]'); if (b) { e.preventDefault(); return pop(b.dataset.skpop); }
+    if (e.key === 'Tab' && !pw.hidden) { const f = [...pw.querySelectorAll('button')], a = f.indexOf(document.activeElement); if (e.shiftKey ? a <= 0 : a === f.length - 1) { e.preventDefault(); f[e.shiftKey ? f.length - 1 : 0].focus(); } }   // 팝업 안에서만 돌기
+  });
+  const ptable = (heads, rows) => `<table class="sk-cmp"><thead><tr>${heads.map(t => `<th scope="col">${t}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr><th scope="row">${r[0]}</th>${r.slice(1).map(t => `<td>${t}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+  // 숫자 카드 전체를 덮는 투명 버튼: 글자 없이 카드를 누르면 근거 팝업 (2026-12-23)
+  const kpop = id => `<button type="button" class="sk-kb" data-skpop="${id}" aria-label="산출 근거 보기" data-tip="누르면 산출 근거"></button>`;
+  // 계산식: [값, 이름] 은 숫자 칸, 글자는 기호. 마지막 칸이 답
+  const eq = xs => `<div class="sk-eq">${xs.map((x, i) => (Array.isArray(x) ? `<div${i === xs.length - 1 ? ' class="on"' : ''}><b>${x[0]}</b><span>${x[1]}</span></div>` : `<i>${x}</i>`)).join('')}</div>`;
+  // 산출 기준: [[제목, 내용], ...] — 내용이 빈 줄은 뺌
+  const basis = xs => `<dl class="sk-bs">${xs.filter(x => x[1]).map(([t, d]) => `<dt>${t}</dt><dd>${d}</dd>`).join('')}</dl>`;
+
+  /* ── 스크롤 위치 막대: 움직일 때만 잠깐 보였다 사라짐 (자리를 차지하지 않게 화면 위에 띄움, 2026-12-23) ── */
+  const sbar = document.createElement('div'); sbar.className = 'sk-sbar'; sbar.setAttribute('aria-hidden', 'true');
+  document.body.appendChild(sbar);
+  let sbT = 0, sbY = 0;
+  document.addEventListener('scroll', e => {
+    const p = e.target;
+    if (!p.classList || !p.classList.contains('panel') || innerWidth <= 860) return;
+    const y = p.scrollTop, max = p.scrollHeight - p.clientHeight;
+    if (Math.abs(y - sbY) < 8 || max < 8) return;   // 다시 그리기만 하고 자리가 그대로면 안 보임
+    sbY = y;
+    const r = p.getBoundingClientRect(), pad = r.height * 0.05, len = r.height - pad * 2, h = Math.max(40, len * p.clientHeight / p.scrollHeight);
+    sbar.style.height = h + 'px'; sbar.style.left = (r.right - 12) + 'px'; sbar.style.top = (r.top + pad + (len - h) * Math.min(1, y / max)) + 'px';
+    sbar.classList.add('on'); clearTimeout(sbT); sbT = setTimeout(() => sbar.classList.remove('on'), 900);
+  }, true);
 
   /* ── 클릭 · 툴팁 ── */
   const tip = document.createElement('div');
@@ -503,8 +658,13 @@ window.SK = (function () {
     const t = e.target.closest && e.target.closest('[data-tip]');
     if (!t) { tip.style.opacity = 0; return; }
     tip.textContent = t.getAttribute('data-tip'); tip.style.opacity = 1;
-    tip.style.left = Math.min(e.clientX + 14, innerWidth - 240) + 'px'; tip.style.top = (e.clientY + 14) + 'px';
+    tipAt(e.clientX + 14, e.clientY + 14);
   });
+  // 화면 밖으로 나가지 않는 자리에
+  function tipAt(x, y) { tip.style.left = Math.max(8, Math.min(x, innerWidth - tip.offsetWidth - 8)) + 'px'; tip.style.top = Math.max(8, Math.min(y, innerHeight - tip.offsetHeight - 8)) + 'px'; }
+  const tipOn = e => { const t = e.target.closest && e.target.closest('.sk-i'); if (!t) return; const b = t.getBoundingClientRect(); tip.textContent = t.dataset.tip; tip.style.opacity = 1; tipAt(b.right + 6, b.bottom + 6); };
+  document.addEventListener('focusin', tipOn); document.addEventListener('click', tipOn);
+  document.addEventListener('focusout', e => { if (e.target.closest && e.target.closest('.sk-i')) tip.style.opacity = 0; });
 
   /* ── 이 키트가 쓰는 스타일 (모든 크기는 calc(N*var(--u))) ── */
   const css = document.createElement('style');
@@ -514,7 +674,7 @@ window.SK = (function () {
   .sk-tabs{display:flex;align-items:center}
   .sk-tabs button{width:calc(98*var(--u));text-align:center;padding-left:0;padding-right:0}
   .sk-div{display:block;width:1px;height:calc(18*var(--u));background:rgba(255,255,255,.35);margin:0 calc(4*var(--u))}
-  .sk-seg button:focus-visible,.sk-chk:focus-visible,.sk-chips button:focus-visible{outline:2px solid #fff;outline-offset:1px}
+  .sk-seg button:focus-visible,.sk-chk:focus-visible,.sk-ly button:focus-visible{outline:2px solid #fff;outline-offset:1px}
   .sk-row .off{opacity:.38}
   .sk-row button[disabled]{cursor:not-allowed}
   .sk-row button[disabled]:hover{background:none}
@@ -536,6 +696,11 @@ window.SK = (function () {
   .sk-seg button,.sk-chk{border:0;background:none;color:#fff;font:inherit;font-size:calc(13*var(--u));font-weight:600;padding:calc(6*var(--u)) calc(13*var(--u));border-radius:calc(16*var(--u));cursor:pointer;white-space:nowrap}
   .sk-seg button:hover,.sk-chk:hover{background:rgba(255,255,255,.14)}
   .sk-seg button.on{background:rgba(255,255,255,.92);color:#0a2233}
+  .sk-tg{display:inline-flex;align-items:center;gap:calc(7*var(--u));border:0;background:none;color:rgba(255,255,255,.88);font:inherit;font-size:calc(13*var(--u));font-weight:600;padding:calc(4*var(--u)) 0;cursor:pointer;white-space:nowrap}
+  .sk-tg i{position:relative;width:calc(34*var(--u));height:calc(19*var(--u));border-radius:calc(10*var(--u));background:rgba(255,255,255,.2);border:1px solid rgba(255,255,255,.45);transition:background .15s}
+  .sk-tg i::after{content:'';position:absolute;top:calc(2*var(--u));left:calc(2*var(--u));width:calc(13*var(--u));height:calc(13*var(--u));border-radius:50%;background:#fff;transition:transform .15s}
+  .sk-tg.on{color:#fff}.sk-tg.on i{background:var(--accent)}.sk-tg.on i::after{transform:translateX(calc(15*var(--u)))}
+  .sk-tg:focus-visible{outline:2px solid #fff;outline-offset:2px;border-radius:calc(6*var(--u))}
   .sk-seg.sm button{font-size:calc(12*var(--u));padding:calc(4*var(--u)) calc(10*var(--u))}
   .sk-chk{font-size:calc(12*var(--u));border:1px solid rgba(255,255,255,.3);padding:calc(5*var(--u)) calc(10*var(--u))}
   .sk-chk::before{content:"";display:inline-block;width:calc(8*var(--u));height:calc(8*var(--u));border-radius:50%;margin-right:calc(6*var(--u));border:1px solid #fff;vertical-align:middle}
@@ -549,6 +714,33 @@ window.SK = (function () {
   body[data-page="when"] .panel.scroll::-webkit-scrollbar,body[data-page="where"] .panel.scroll::-webkit-scrollbar{width:calc(8*var(--u))}
   body[data-page="when"] .panel.scroll::-webkit-scrollbar-thumb,body[data-page="where"] .panel.scroll::-webkit-scrollbar-thumb{background:rgba(255,255,255,.3);border-radius:calc(4*var(--u))}
   body[data-page="when"] .tiles.long,body[data-page="where"] .tiles.long{height:auto;grid-template-rows:calc(124*var(--u));grid-auto-rows:auto;row-gap:calc(26*var(--u))}
+  /* 한 화면씩 넘기기 (2026-12-23 최글라라): 화면 하나 = 유리 박스 안쪽 높이. 첫 화면은 위의 검색창 줄만큼 낮음 */
+  @media (min-width:861px){
+    body[data-page="when"] .panel.scroll:has(.sk-scr),body[data-page="where"] .panel.scroll:has(.sk-scr){container-type:size;scroll-snap-type:y mandatory;scroll-padding-top:calc(10*var(--u));scrollbar-width:none}
+    body[data-page] .panel.scroll:has(.sk-scr)::-webkit-scrollbar{display:none}
+    body[data-page] .panel.scroll:has(.sk-scr) .page-side{scroll-snap-align:start}
+    body[data-page] .tiles.long:has(.sk-scr){grid-template-rows:none;grid-auto-rows:auto;row-gap:calc(20*var(--u))}
+    .tiles.long .sk-scr{min-height:100cqh;scroll-snap-align:start;scroll-snap-stop:always}
+    .tiles.long .sk-scr:first-child{min-height:calc(100cqh - 71*var(--u));scroll-snap-align:none}
+  }
+  .tiles.long .tile.sk-scr{padding:0;gap:0}
+  .tiles.long .sk-scr::after{display:none}
+  .sk-scg{flex:1;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));grid-template-rows:minmax(0,1fr);column-gap:calc(28*var(--u));row-gap:calc(14*var(--u))}
+  .sk-scg.k{grid-template-rows:calc(94*var(--u)) minmax(0,1fr)}
+  .sk-scg .kpi{padding-top:calc(4*var(--u));padding-bottom:calc(4*var(--u))}
+  .tiles.long .sk-scg .tile.more{padding-top:calc(12*var(--u));padding-bottom:calc(6*var(--u))}
+  .sk-scg.k .tile.more{border-top:1px solid rgba(255,255,255,.22)}
+  .tile-h:has(.sk-vt){align-items:center}
+  .tile-h .sk-vt{order:9;flex:none;margin:0 0 0 auto;padding:calc(3*var(--u))}
+  .tile-h .sk-i~small,.tile-h .sk-vt~small{margin-left:auto}.tile-h:has(small) .sk-vt{margin-left:0}
+  .sk-vt button{font-size:calc(12.5*var(--u))!important;padding:calc(5*var(--u)) calc(11*var(--u))!important}
+  .sk-i{flex:none;align-self:center;margin-right:auto;width:calc(18*var(--u));height:calc(18*var(--u));padding:0;border-radius:50%;border:1px solid rgba(255,255,255,.55);background:rgba(255,255,255,.12);color:#fff;font:italic 700 calc(11*var(--u))/1 Georgia,serif;cursor:help}
+  .sk-i:hover,.sk-i:focus-visible{background:#fff;color:#0a2233;outline:0}
+  .sk-legend{font-size:calc(12*var(--u));color:rgba(255,255,255,.85);display:flex;flex-wrap:wrap;gap:calc(3*var(--u)) calc(14*var(--u))}
+  .sk-pick{display:inline-flex;align-items:center;gap:calc(7*var(--u));font-size:calc(12*var(--u));color:rgba(255,255,255,.85)}
+  .sk-pick select{font:inherit;font-weight:700;color:#fff;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.35);border-radius:calc(14*var(--u));padding:calc(4*var(--u)) calc(10*var(--u));cursor:pointer}
+  .sk-pick option{color:#0a2233}
+  .sk-pick select:focus-visible{outline:2px solid #fff;outline-offset:1px}
   .tiles.long .tile.more{gap:calc(10*var(--u));padding-bottom:calc(16*var(--u))}
   .tiles.long .tile.more svg.ch{flex:none;height:auto}
   .tiles.long .tile .tile-h h3{font-size:calc(16*var(--u))}
@@ -629,15 +821,38 @@ window.SK = (function () {
   .sk-pill{display:inline-block;margin-left:calc(5*var(--u));padding:0 calc(5*var(--u));border-radius:calc(8*var(--u));border:1px solid;font-size:calc(10*var(--u));line-height:1.5;vertical-align:1px}
   .sk-leg{display:flex;flex-wrap:wrap;gap:calc(4*var(--u)) calc(10*var(--u));font-size:calc(11*var(--u));color:rgba(255,255,255,.85)}
   .sk-leg i{display:inline-block;width:calc(9*var(--u));height:calc(9*var(--u));border-radius:calc(2*var(--u));margin-right:calc(4*var(--u));vertical-align:-1px}
-  .sk-chips{display:inline-flex;gap:calc(3*var(--u))}
-  .sk-chips .sk-csep{width:1px;align-self:stretch;margin:0 calc(4*var(--u));background:rgba(255,255,255,.35)}
-  .sk-chips button{border:1px solid rgba(255,255,255,.35);background:none;color:#fff;font:inherit;font-size:calc(11*var(--u));padding:0 calc(8*var(--u));border-radius:calc(10*var(--u));cursor:pointer;line-height:1.7}
-  .sk-chips button.on{background:#fff;color:#0a2233}
   .sk-cols{flex:1;min-height:0;display:grid;grid-template-columns:repeat(4,1fr);gap:calc(10*var(--u))}
   .sk-cols h4{margin:0 0 calc(3*var(--u));font-size:calc(12*var(--u))}
+  .sk-pw{position:absolute;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:rgba(6,18,30,.45)}
+  .sk-pw[hidden]{display:none}
+  .sk-pb{position:relative;display:flex;flex-direction:column;gap:calc(10*var(--u));width:calc(560*var(--u));max-width:94%;max-height:95%;overflow:auto;padding:calc(20*var(--u)) calc(26*var(--u));border-radius:calc(24*var(--u));color:#fff;background:linear-gradient(180deg,rgba(14,38,56,.94),rgba(10,28,42,.96));backdrop-filter:blur(calc(22*var(--u))) saturate(1.2);-webkit-backdrop-filter:blur(calc(22*var(--u))) saturate(1.2);border:1px solid rgba(255,255,255,.28);overscroll-behavior:contain}
+  .sk-pb .tile-h{padding-right:calc(34*var(--u))}
+  .sk-pb svg.ch{display:block;width:100%;height:auto;overflow:visible}
+  .sk-pb svg.ch text{fill:rgba(255,255,255,.88);font-size:12px}
+  .sk-pb .sk-px{position:absolute;top:calc(14*var(--u));right:calc(16*var(--u));width:calc(32*var(--u));height:calc(32*var(--u));border:0;border-radius:50%;background:rgba(255,255,255,.14);color:#fff;font-size:calc(19*var(--u));line-height:1;cursor:pointer}
+  .sk-pb .sk-px:hover{background:rgba(255,255,255,.28)}.sk-pb .sk-px:focus-visible{outline:2px solid #fff}
+  .sk-cmp{width:100%;border-collapse:collapse;font-size:calc(13*var(--u));color:#fff;font-variant-numeric:tabular-nums}
+  .sk-cmp th,.sk-cmp td{padding:calc(6*var(--u)) calc(4*var(--u));text-align:right;border-bottom:1px solid rgba(255,255,255,.16);white-space:nowrap}
+  .sk-cmp th:first-child{text-align:left}
+  .sk-cmp thead th{font-size:calc(11.5*var(--u));font-weight:600;color:rgba(255,255,255,.8)}
+  .sk-more{border:0;padding:0;background:none;color:#fff;font:inherit;font-weight:700;cursor:pointer;text-decoration:underline;text-underline-offset:calc(3*var(--u))}
+  .sk-more:focus-visible{outline:2px solid #fff;outline-offset:2px}
+  .sk-kb{position:absolute;inset:0;border:0;padding:0;background:none;border-radius:calc(12*var(--u));cursor:pointer;transition:background .15s}
+  .sk-kb:hover{background:rgba(255,255,255,.1)}.sk-kb:focus-visible{outline:2px solid #fff;outline-offset:-2px}
+  .sk-eq{display:flex;flex-wrap:wrap;align-items:center;gap:calc(8*var(--u)) calc(14*var(--u));padding:calc(12*var(--u)) 0;border-top:1px solid rgba(255,255,255,.22);border-bottom:1px solid rgba(255,255,255,.22)}
+  .sk-eq div{display:flex;flex-direction:column;gap:calc(2*var(--u))}
+  .sk-eq b{font-size:calc(21*var(--u));font-weight:600;letter-spacing:-.02em;line-height:1.15;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .sk-eq span{font-size:calc(11.5*var(--u));color:rgba(255,255,255,.8)}
+  .sk-eq i{font-style:normal;font-size:calc(18*var(--u));color:rgba(255,255,255,.75)}
+  .sk-eq .on b{color:var(--accent);font-size:calc(26*var(--u))}
+  .sk-bs{display:grid;grid-template-columns:calc(74*var(--u)) minmax(0,1fr);gap:calc(5*var(--u)) calc(12*var(--u));margin:0;font-size:calc(12.5*var(--u));line-height:1.55}
+  .sk-bs dt{color:var(--accent);font-weight:700}.sk-bs dd{margin:0;color:rgba(255,255,255,.9)}
+  .sk-sbar{position:fixed;z-index:20;width:5px;border-radius:3px;background:rgba(255,255,255,.75);opacity:0;pointer-events:none;transition:opacity .35s}
+  .sk-sbar.on{opacity:1;transition-duration:.1s}
   .sk-tip{position:fixed;z-index:60;pointer-events:none;opacity:0;max-width:calc(260*var(--u));padding:calc(6*var(--u)) calc(9*var(--u));border-radius:calc(8*var(--u));
     background:rgba(10,34,51,.88);color:#fff;font-size:calc(12*var(--u));line-height:1.4;white-space:pre-line;transition:opacity .12s}
   @media (max-width:860px){
+    .sk-pw{position:fixed}.sk-pb{padding:calc(18*var(--u)) calc(16*var(--u));max-height:84%}
     .page-meta .sk-ctl{align-items:flex-start;height:auto;max-width:100%}
     .sk-tabs{max-width:100%;overflow-x:auto;scrollbar-width:none}
     .sk-tabs button{flex:0 0 auto}
@@ -648,6 +863,8 @@ window.SK = (function () {
     .sk-cols{grid-template-columns:repeat(2,1fr)}
     .tiles.long .tile.more svg.ch{min-height:0}
     .sk-ages{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .sk-scg{display:flex;flex-direction:column;gap:calc(16*var(--u))}
+    .tile-h:has(.sk-vt){flex-wrap:wrap}.tile-h .sk-vt{flex:1 0 100%}.sk-vt button{flex:1 1 0;padding:calc(8*var(--u)) 0!important}
   }`;
   document.head.appendChild(css);
 
@@ -678,8 +895,9 @@ window.SK = (function () {
       const ev = head + (evs.length ? '<div class="evw">' +
         (used.length ? `<div class="evs">AI가 이 해설에 쓴 근거 ${used.length}개</div>${used.map(e => card(e, true)).join('')}` : '') +
         (rest.length ? (used.length ? `<details class="evr"><summary>나머지 근거 ${rest.length}개</summary>` : `<div class="evs">AI에게 보낸 근거 ${rest.length}개</div>`) + rest.map(e => card(e, false)).join('') + (used.length ? '</details>' : '') : '') + '</div>' : '<p>--</p>');
-      body = `<div class="res"><div><h4>핵심${q ? ' · Q. ' + esc(q) : ''}${d.is_mock ? ' · MOCK 응답' : ''}</h4><p>${esc(res.summary || '')}</p>` +
-        (res.truncated ? '<p class="cut">AI 답이 중간에 끊겨 끝난 문장까지만 보여 줍니다. 다시 누르면 새로 받습니다.</p>' : '') + '</div>' +
+      body = `<div class="res"><div><h4>핵심${q ? ' · Q. ' + esc(q) : ''}${d.is_mock ? ' · MOCK 응답' : ''}</h4><p>${esc(res.summary || '지금은 AI 해설을 받을 수 없습니다. ' + LATER + '.')}</p>` +
+        (res.truncated ? '<p class="cut">AI 답이 중간에 끊겨 끝난 문장까지만 보여 줍니다. 다시 누르면 새로 받습니다.</p>' : '') +
+        ((res.unverified || []).length ? `<p class="cut">확인 필요 · 근거 데이터에서 찾지 못한 숫자: ${esc(res.unverified.join(', '))}</p>` : '') + '</div>' +
         `<div><h4>근거 데이터</h4>${ev}</div><div><h4>지자체·관광공사 제안</h4>${li(res.actions)}</div></div>`;
     }
     return `<div class="sk-aip" data-skai-tab="${tab}" data-skai-season="${ko}"><div class="top"><h3><i>✦</i>AI 인사이트 <small>${ko} · 관광 기관 판단용</small></h3>` +
@@ -691,13 +909,14 @@ window.SK = (function () {
     const k = aiKey(tab, ko, q); aiLast = k; AIS[k] = { loading: true }; aiRefresh();
     const prm = withPK('/api/season/insight', { tab, season: ko, question: q || null });
     JejuAPI.get('/api/season/insight', prm, { timeout: 90000 }).then(d => { AIS[k] = { r: d }; aiRefresh(); }, err => {
-      const msg = err && err.detail ? err.detail : 'API 서버 또는 AI 서버에 연결하지 못했습니다.';
+      const msg = err && typeof err.detail === 'string' ? err.detail : isOff(err) ? `${OFF_TX}. ${LATER}.` : `지금은 AI 해설을 받을 수 없습니다. ${LATER}.`;
       JejuAPI.get('/api/season/insight', Object.assign({}, prm, { preview: true })).then(pv => { AIS[k] = { err: msg, facts: pv.facts }; aiRefresh(); },
         () => { AIS[k] = { err: msg }; aiRefresh(); });
     });
   }
   const aiDrop = (tab, examples) => ({ dropdown: ko => aiHtml(tab, ko, examples), ask: (q, ko) => aiAsk(tab, ko, q) });
   document.addEventListener('click', e => {
+    const go = e.target.closest('[data-skgo]'); if (go) { document.querySelector(`.seg [data-season=${go.dataset.skgo}]`).click(); return; }   // '봄 보기' → 상단 계절 버튼
     const b = e.target.closest('[data-skai-q],[data-skai-go]');
     if (b) {
       const box = b.closest('.sk-aip'), inp = window.JejuSearch && JejuSearch.input ? JejuSearch.input() : null;
@@ -707,14 +926,20 @@ window.SK = (function () {
       return;
     }
     const g = e.target.closest('[data-skai-ev]'); if (!g) return;   // 근거 카드 '그래프 보기' → 제목에 그 글자가 든 칸으로
-    const k = g.dataset.skaiEv, tiles = [...document.querySelectorAll('.tile')];
-    const fl = k === 'kpi' ? [...document.querySelectorAll('.tile.kpi')] : tiles.filter(t => { const h = t.querySelector('h3'); return h && h.textContent.includes(k); }).slice(0, 1);
+    const k = g.dataset.skaiEv;
+    let at = k === 'kpi' ? 'here' : findIn(k);
+    if (!at && Object.values(st.cmp).some(Boolean)) { st.cmp = {}; tilesOf(); at = findIn(k); if (at === 'here') { SK.redraw().then(() => evShow(k)); return; } }   // '종합 비교' 화면에 없는 그래프 → 계절만 보기에서 찾음
+    if (at && at !== 'here') goTab(at).then(() => evShow(k)); else evShow(k);
+  });
+  function evShow(k) {
+    const tiles = [...document.querySelectorAll('.tile:not(.sk-scr)')], fl = k === 'kpi' ? [...document.querySelectorAll('.tile.kpi')] : tiles.filter(t => { const h = t.querySelector('h3'); return h && h.textContent.includes(k); }).slice(0, 1);
     if (!fl.length) return;
     if (window.JejuSearch && JejuSearch.close) JejuSearch.close();
-    fl[0].scrollIntoView({ behavior: 'smooth', block: k === 'kpi' ? 'start' : 'center' });
+    if (innerWidth <= 860) fl[0].scrollIntoView({ behavior: 'smooth', block: k === 'kpi' ? 'start' : 'center' });
+    else goScr(scrs().indexOf(fl[0].closest('.sk-scr')));   // PC 는 그 화면으로만 넘김 (scrollIntoView 는 상단 메뉴까지 밀어 올림)
     fl.forEach(t => { t.classList.remove('sk-flash'); void t.offsetWidth; t.classList.add('sk-flash'); });
     setTimeout(() => fl.forEach(t => t.classList.remove('sk-flash')), 1800);
-  });
+  }
   const aiCss = document.createElement('style');
   aiCss.textContent = `
   .ask-box.ask-wide:has(.sk-aip){max-height:calc(600*var(--u))}
@@ -755,11 +980,12 @@ window.SK = (function () {
   document.head.appendChild(aiCss);
 
   return {
-    SS, YEARS, ptxt, span, spanYear, HEX, VC, KC, UP, DOWN,
+    SS, YEARS, seasonYears, viewSeg, cmpOn, ptxt, span, spanYear, HEX, VC, KC, UP, DOWN,
     fmt, pct, sgn, pp, esc, seasonOf, use, st, vtl, qget, Q, qkey, withPK,
-    lines, stack, groups, gbars, dbars, mlines, svg, tx, gl, hrank, rchip, donut, ring, bump, kp, cell, covidOn, big, band, itable,
-    H, T, K, so, auto, ai, note, none, rail, layout, page, aiDrop,
+    tabCell, info, fitW, lines, stack, groups, gbars, dbars, mlines, svg, tx, gl, hrank, rchip, donut, ring, bump, kp, cell, covidOn, big, band, itable,
+    pops, popShut, kpop, ptable, eq, basis,
+    H, T, K, so, auto, ai, note, none, fail, safe, rail, layout, page, aiDrop,
     corr, wxCorr, rWord, rTxt, wxRead, wxCombo, wxScatter, wxSeg, WXK, WXC,
-    redraw: () => {}
+    redraw: () => Promise.resolve()
   };
 })();

@@ -23,6 +23,7 @@ pip install -r requirements.txt
 | 기온·강수량·바람·습도·일조일사 (월) | 데이터 › 조건별분석 | 지상, 검색구분 **월**, 4개 지점 |
 | 기온·강수량·바람·습도·일조일사 (일) | 데이터 › 조건별분석 | 지상, 검색구분 **일**, 4개 지점 |
 | 폭염일수, 열대야일수, 강수일수, 장마 | 기후통계분석 | 제주 지점 |
+| 한파 (달별 zip, 로그인 필요) | 데이터 › 날씨 이슈별 데이터 › 한파 | 겨울 달, 2020-11부터. `etl_coldwave.py`로 따로 적재 |
 
 ## 2. 실행
 
@@ -47,6 +48,7 @@ python etl_weather.py --src data/raw --upload --note "처음 업로드"
 | weather_station_monthly | 연월 × 관측소 | 520 | 관측소 원래 값 |
 | weather_station_daily | 날짜 × 관측소 | 15,828 | 일별 값 + 보건 지표 |
 | weather_monsoon | 연도 × 관측소 | 44 | 장마 시작·종료일, 강수량 |
+| weather_coldwave_daily | 날짜 (제주 184) | 541 | 겨울 최저체감온도, 한파특보, 영향예보 (마이그레이션 0006) |
 | region_weather_station | 읍면동 | 43 | 읍면동 ↔ 가장 가까운 관측소 연결표 |
 | weather_station | 관측소 | 4 | 관측소 이름·좌표 |
 | data_update_log | 업로드 1회 | - | 수정 이력 |
