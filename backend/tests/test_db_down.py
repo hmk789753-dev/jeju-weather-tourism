@@ -27,8 +27,8 @@ def fresh(monkeypatch):
 def count_probe(monkeypatch, result, wait=0.0):
     calls = []
 
-    def probe(wait):
-        calls.append(wait)
+    def probe(limit):            # limit = 실제 코드가 기다리라고 한 시간. 기록만 하고 진짜로 기다리지는 않음
+        calls.append(limit)
         time.sleep(wait)
         return result
 
