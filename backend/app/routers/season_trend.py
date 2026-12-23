@@ -228,7 +228,8 @@ def weather_kind(db: Db,
 
 
 # ── AI 해설 · 질문 ──
-def season_insight(db: Session, tab: str, season: str, question: str | None, start: str | None, end: str | None, preview: bool, topic: str | None = None) -> dict:
+def season_insight(db: Session, tab: str, season: str, question: str | None, start: str | None, end: str | None, preview: bool, topic: str | None = None,
+                   again: bool = False) -> dict:
     s = insight_svc.season_name(season)
     if s is None:
         raise HTTPException(422, "season 은 봄·여름·가을·겨울·전체 (또는 spring·summer·autumn·winter) 중 하나로 주세요.")
@@ -248,7 +249,7 @@ def season_insight(db: Session, tab: str, season: str, question: str | None, sta
     pairs = insight_svc.pick_topic(tab, topic, pairs)
     if not pairs:
         raise HTTPException(404, "고른 기간에 이 주제의 자료가 없습니다. 기간을 넓혀 보세요.")
-    return insight_svc.insight(tab, s, question, p, pairs, data, preview, before_ai=db.close, topic=topic)   # AI를 기다리는 동안 DB 연결을 잡고 있지 않게
+    return insight_svc.insight(tab, s, question, p, pairs, data, preview, before_ai=db.close, topic=topic, again=again)   # AI를 기다리는 동안 DB 연결을 잡고 있지 않게
 
 
 INSIGHT_DESC = ("화면과 같은 집계값만 숫자 요약(facts)으로 만들어 교육용 AI 서버에 보냅니다(원본 행 X). question 을 주면 그 질문에 답하게 합니다. "
@@ -260,8 +261,9 @@ def insight(db: Db, tab: Annotated[Literal["when", "where"], Query(description="
             season: SeasonAnyParam = "전체", question: QuestionParam = None,
             topic: Annotated[Literal["change", "offpeak", "weather", "region", "spot", "flow", "wkind"] | None,
                              Query(description="AI 창의 주제 탭: 언제 왐서 change·offpeak·weather / 어디 감나 region·spot·flow·wkind. 비우면 모든 주제")] = None,
+            again: Annotated[int | None, Query(description="화면의 '다시 받기': 누른 시각(숫자)을 주면 기억한 답 대신 AI에게 새로 물음. 비우면 같은 질문은 기억한 답")] = None,
             start: StartParam = None, end: EndParam = None, preview: PreviewParam = False):
-    return season_insight(db, tab, season, question, start, end, preview, topic)
+    return season_insight(db, tab, season, question, start, end, preview, topic, again is not None)
 
 
 @router.get("/insight/when", response_model=Insight, summary="'언제 왐서' 질문 API (question · season)", description=INSIGHT_DESC)

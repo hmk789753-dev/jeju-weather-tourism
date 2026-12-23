@@ -305,7 +305,7 @@
           return head +
             C.donut(items.map(function (i) {
               return { name: i.name, v: i.share_pct[ko], tip: i.name + ' · ' + ko + '\n' + DIMS[k] + ' 중 ' + i.share_pct[ko] + '%\n4계절 평균 ' + P.f1(avg(i)) + '%' };
-            }), { center: [top ? Math.round(top.share_pct[ko]) + '%' : '', top ? top.name : ''], w: 500, h: 250 });
+            }), { center: [top ? Math.round(top.share_pct[ko]) + '%' : '', top ? top.name : ''], sel: top ? top.name : null, w: 500, h: 250 });   // 가장 큰 조각만 두껍고 밝게 (뭐에 쓰젠 나라 원그래프와 같은 모양, 12-23)
         });
       } }
     ];

@@ -61,6 +61,28 @@ def test_country_shares_and_per_use():
     assert cn.industry_share_pct["쇼핑"].봄 == 75.0 and cn.spending_krw.여름 is None
 
 
+def test_country_share_default_year_and_etc_last():
+    rows = [
+        {"a": "2024-01", "b": "2024-12", "c": "기타", "v": 60.0}, {"a": "2024-01", "b": "2024-12", "c": "중국", "v": 40.0},
+        {"a": "2025-01", "b": "2025-12", "c": "대만", "v": 100.0},
+    ]
+    out = svc.country_share("2023-03", "2025-06", rows)
+    assert out.default_year == 2024 and [i.country for i in out.years[0].items] == ["중국", "그 외 나라"]
+    assert svc.country_share("2025-03", "2025-05", rows[2:]).default_year == 2025   # 다 들어가는 해가 없으면 겹치는 마지막 해
+
+
+def test_country_standouts_compare_with_foreign_average():
+    rows = [
+        {"c": "대만", "ind": "소매업", "season": "봄", "v": 80.0, "n": 1.0}, {"c": "대만", "ind": "숙박업", "season": "봄", "v": 20.0, "n": 1.0},
+        {"c": "미국", "ind": "소매업", "season": "봄", "v": 20.0, "n": 1.0}, {"c": "미국", "ind": "숙박업", "season": "봄", "v": 80.0, "n": 1.0},
+        {"c": "그 외 나라", "ind": "숙박업", "season": "봄", "v": 1.0, "n": 1.0},
+    ]
+    d = svc.country("2024-03", "2024-05", rows, {"봄": 3}, {"봄": 92})
+    out = svc.country_standouts(d, "봄")
+    assert [(x["country"], x["industry"], x["times"]) for x in out] == [("대만", "소매업", 1.6), ("미국", "숙박업", 1.6)]
+    assert svc.country_standouts(d, "여름") == []   # 자료 없는 계절
+
+
 def test_decompose_splits_people_and_per_capita():
     rows = month_rows(2023, 3, 12, dv=100.0, fv=10.0, ds=1000.0, fs=100.0, price=10.0, price_n=8)
     rows += month_rows(2024, 3, 12, dv=110.0, fv=10.0, ds=1320.0, fs=100.0, price=11.0, price_n=8)

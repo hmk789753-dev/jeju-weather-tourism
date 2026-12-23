@@ -20,6 +20,7 @@ window.JejuAPI = (function () {
   var TIMEOUT_MS = 8000;
   var cache = {};
   var AI_PATH = /\/insights?(\/|$)/;   // AI 해설 주소. AI가 안 될 때도 503 이라 'DB 꺼짐'으로 보지 않음
+  var DB_OFF = '현재 서버가 켜져 있지 않습니다. 잠시 후 다시 이용해 주세요.';   // 서버가 DB 꺼짐일 때 주는 문구 (backend/app/logging_setup.py DB_UNAVAILABLE 과 같아야 함)
   var DOWN_MS = 30000;                 // DB가 꺼졌다고 보고 바로 저장본을 쓰는 시간. 지나면 다시 물어봄 (DB가 켜지면 실제 값으로 돌아오게)
   var DOWN_KEY = 'jeju-db-down';       // 메뉴를 옮기거나 화면이 다시 열려도 같은 탭이면 이어서 앎 (새로고침하면 바로 다시 물어봄)
   var downUntil = 0, downErr = null;
@@ -40,7 +41,7 @@ window.JejuAPI = (function () {
         if (window.JEJU_API_EXAMPLE) return ok(window.JEJU_API_EXAMPLE);
         var me = document.querySelector('script[src*="assets/js/api.js"]');
         var s = document.createElement('script');
-        s.src = (me ? me.src.replace(/api\.js.*$/, '') : 'assets/js/') + 'api_example.js?v=20261223h';
+        s.src = (me ? me.src.replace(/api\.js.*$/, '') : 'assets/js/') + 'api_example.js?v=20261223i';
         s.onload = s.onerror = function () { ok(window.JEJU_API_EXAMPLE || {}); };
         document.head.appendChild(s);
       });
@@ -161,7 +162,7 @@ window.JejuAPI = (function () {
             // 서버가 준 이유(detail)를 오류에 담아 둠 (예: AI 토큰이 비어 있음)
             return res.json().catch(function () { return {}; }).then(function (b) {
               var e = new Error(res.status + ' ' + u); e.status = res.status; e.detail = b && b.detail;
-              if (e.status === 503 && !isAi) dbDown(u, e);
+              if (e.status === 503 && !isAi && e.detail === DB_OFF) dbDown(u, e);   // '예측할 자료가 부족함'도 503 이라 문구까지 봄 (2026-12-23 리뷰)
               throw e;
             });
           }
@@ -179,7 +180,7 @@ window.JejuAPI = (function () {
   // 화면에 보여 줄 실패 이유: 백엔드가 준 짧은 문구 → 없으면(연결 안 됨) 서버 안내. 주소·파일 이름은 쓰지 않음
   function why(err) {
     if (err && typeof err.detail === 'string' && err.detail) return err.detail;
-    return !err || !err.status || err.status === 503 ? '현재 서버가 켜져 있지 않습니다. 잠시 후 다시 이용해 주세요.' : '자료를 불러오지 못했습니다. 잠시 후 다시 이용해 주세요.';
+    return !err || !err.status || err.status === 503 ? DB_OFF : '자료를 불러오지 못했습니다. 잠시 후 다시 이용해 주세요.';
   }
 
   return {

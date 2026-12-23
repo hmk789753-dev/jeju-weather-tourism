@@ -5,10 +5,12 @@
 > 같은 날 정리: 옛 읍면동 테이블 2개(`region_weather_station`, `marine_region_coastal_type`)도 `dim_region`에 연결 → **외래키 총 27개**.
 > **2026-12-16 추가:** 데이터랩 일별 관광 소비 테이블 6개(2018~2023 김경철 3개, 2024~2026 최글라라 3개) 반영 → 테이블 36개 모두 기본키 있음, **외래키 총 33개**.
 > **2026-12-16 오후 추가:** 제주관광빅데이터플랫폼 자료 21개 테이블(`ijto_*` 20개, `skt_floating_population_monthly`) 신설. 모두 `dim_month`, 읍면동이 있는 3개는 `dim_region`에도 연결 → **테이블 57개 모두 기본키 있음, 외래키 총 57개**.
-> 같은 날 11:14 홍미경이 인기관광지 테이블 2개(`popular_spot`, `popular_spot_monthly`)를 올림 (`dim_month`·`dim_region`·`popular_spot` 외래키 6개) → **현재 테이블 59개, 외래키 63개** (2026-12-16 DB에서 확인). 이 2개의 관계도·분류는 홍미경이 추가 예정.
+> 같은 날 11:14 홍미경이 인기관광지 테이블 2개(`popular_spot`, `popular_spot_monthly`)를 올림 (`dim_month`·`dim_region`·`popular_spot` 외래키 6개) → **현재 테이블 59개, 외래키 63개** (2026-12-16 DB에서 확인). 이 2개의 관계도·분류는 2026-12-23에 넣음.
 > **2026-12-17 추가 (최글라라):** 한국관광 데이터랩 인기관광지 테이블 2개(`datalab_popular_spot_monthly` 32,100행 2018-01~2026-11, `datalab_paid_attraction_monthly` 7,527행 2018-01~2025-12 → **2026-12-21 삭제**) 적재. 둘 다 `dim_month` 외래키 1개씩 → **테이블 61개 모두 기본키 있음, 외래키 총 65개** (2026-12-17 DB에서 확인).
 > **2026-12-21 삭제 (홍미경, 최글라라 동의):** 렌터카 표 `rentcar_operation_monthly`를 쓰지 않기로 해서 마이그레이션 `0002_drop_rentcar`로 지움 → **테이블 60개, 외래키 64개**. 아래 본문의 렌터카 언급은 당시 기록입니다.
 > **2026-12-21 ~ 22 (마이그레이션 0003 · 0004):** 김경철 `0003_region_gender_age` — 읍면동 성·연령 구성비 표 2개(`datalab_region_gender_age_visitor_share`, `..._spending_share`, 외래키 3개씩). 최글라라 `0004_existing_tables` — 이미 팀 DB에 있던 표 6개(`datalab_center_spot_monthly` 중심 관광지, `datalab_foreign_*` 외국인 방문·소비 5개)를 기록에 넣고, 중심 관광지로 바꾸며 지운 `datalab_paid_attraction_monthly`를 기록에서도 삭제 → **표 67개, 외래키 70개** (2026-12-22 DB에서 확인, Alembic 기록표 `alembic_version` 제외). `check_baseline.py`로 팀 DB와 차이 0.
+> **2026-12-22 ~ 23 (마이그레이션 0005 · 0006):** 김경철 `0005_industry_demand` — 업종별 성·연령 소비 구성비(`datalab_industry_gender_age_spending_share`)와 관광수요 지수 2개(`datalab_demand_index_monthly`, `datalab_demand_indicator_monthly`), 외래키 1개씩. 최글라라 `0006_weather_coldwave` — 한파 날짜별 표 `weather_coldwave_daily`, 외래키 2개 → **표 71개, 외래키 75개** (2026-12-23 DB에서 확인, `alembic_version` 제외).
+> **2026-12-23 (마이그레이션 0007, 팀 DB 적용 전):** 김경철 `0007_foreign_country_monthly` — 외국인 관광소비 국가별 비율 월별(`datalab_foreign_spending_country_share_monthly`, 외래키 `year_month` → `dim_month`)
 > 적용 전 백업: DB 관리자 PC `C:\Users\ICT01\jeju_db_backup\jeju_db_before_fk_20261215.dump` (pg_dump). 이력은 `data_update_log`에 기록.
 
 ## 1. 설계 방향
@@ -67,10 +69,16 @@ erDiagram
     dim_month ||--o{ ijto_island_visitor_monthly : "year_month"
     dim_month ||--o{ datalab_night_visitor_monthly : "year_month"
     dim_month ||--o{ datalab_night_spending_ratio_monthly : "year_month"
+    dim_month ||--o{ popular_spot_monthly : "year_month"
     dim_month ||--o{ datalab_popular_spot_monthly : "year_month"
     dim_month ||--o{ datalab_center_spot_monthly : "year_month"
     dim_month ||--o{ datalab_region_gender_age_visitor_share : "year_month"
     dim_month ||--o{ datalab_region_gender_age_spending_share : "year_month"
+    dim_month ||--o{ datalab_industry_gender_age_spending_share : "year_month"
+    dim_month ||--o{ datalab_demand_index_monthly : "year_month"
+    dim_month ||--o{ datalab_foreign_spending_country_share_monthly : "year_month"
+    dim_month ||--o{ datalab_demand_indicator_monthly : "year_month"
+    dim_month ||--o{ weather_coldwave_daily : "year_month"
     dim_month ||--o{ marine_visitor_monthly : "year_month"
 
     dim_region ||--o{ weather_region_monthly : "adm_cd"
@@ -85,11 +93,15 @@ erDiagram
     dim_region ||--o{ datalab_region_gender_age_spending_share : "region_name, adm_cd"
     dim_region ||--o{ ijto_ri_visitor_monthly : "adm_cd"
     dim_region |o--o{ visitjeju_place : "region_name"
+    dim_region ||--o{ popular_spot : "region_name, adm_cd"
+    dim_region ||--o{ popular_spot_monthly : "region_name, adm_cd"
+    popular_spot ||--o{ popular_spot_monthly : "spot_name"
 
     weather_station ||--o{ dim_region : "가장 가까운 관측소"
     weather_station ||--o{ weather_station_monthly : "station_id"
     weather_station ||--o{ weather_station_daily : "station_id"
     weather_station ||--o{ weather_monsoon : "station_id"
+    weather_station ||--o{ weather_coldwave_daily : "station_id"
 
     beach_info ||--o{ beach_visitor_yearly : "beach_name"
 
@@ -210,6 +222,16 @@ erDiagram
         char7 year_month PK
         text visitor_type PK
     }
+    popular_spot {
+        text spot_name PK
+        text region_name FK
+    }
+    popular_spot_monthly {
+        char7 year_month PK
+        text age_group PK
+        text spot_name_raw PK
+        text spot_name FK
+    }
     datalab_popular_spot_monthly {
         char7 year_month PK
         text visitor_type PK
@@ -230,6 +252,26 @@ erDiagram
         text region_name PK
         text gender PK
         text age_group PK
+    }
+    datalab_industry_gender_age_spending_share {
+        char7 year_month PK
+        text sigungu_name PK
+        text industry_mid PK
+        text gender PK
+        text age_group PK
+    }
+    datalab_demand_index_monthly {
+        char7 year_month PK
+        text category_large PK
+    }
+    datalab_demand_indicator_monthly {
+        char7 year_month PK
+        text indicator_name PK
+    }
+    weather_coldwave_daily {
+        int station_id PK
+        date obs_date PK
+        char7 year_month FK
     }
     marine_visitor_monthly {
         char7 year_month PK
@@ -306,6 +348,7 @@ erDiagram
 | | `card_region_industry_sales` | 읍면동·구분·업종의 한 달 카드 매출 (원본 행 그대로) | `id` | 김경철 |
 | **월 × 읍면동 (12-21 추가)** | `datalab_region_gender_age_visitor_share` | 읍면동 한 곳의 한 달 방문자 성·연령 구성비(%) 2020-01 ~ 2026-10 | `year_month, region_name, gender, age_group` | 김경철 |
 | | `datalab_region_gender_age_spending_share` | 읍면동 한 곳의 한 달 관광 소비 성·연령 구성비(%) 2020-01 ~ 2026-10 | 위와 같음 | 김경철 |
+| **월 × 시 (12-22 추가)** | `datalab_industry_gender_age_spending_share` | 제주시·서귀포시 한 곳의 한 달·업종별 관광 소비 성·연령 구성비(%) 2020-01 ~ 2026-10 | `year_month, sigungu_name, industry_mid, gender, age_group` | 김경철 |
 | **월 × 관측소** | `weather_station_monthly` | 관측소 한 곳의 한 달 날씨 | `station_id, year_month` | 최글라라 |
 | **월 (제주 전체)** | `visitor_island_monthly` | 한 달 입도객 | `year_month` | 홍미경 |
 | | `bccard_industry_spending_monthly` | 한 달·소비자 구분·업종 소비 | `year_month, consumer_type, industry_name` | 김경철 |
@@ -313,16 +356,20 @@ erDiagram
 | | `datalab_tour_spending_industry_monthly` | 한 달·방문자 구분·업종(대·중분류) 소비 | `year_month, visitor_type, industry_large, industry_mid` | 김경철 |
 | | `datalab_night_visitor_monthly` | 한 달·방문자 구분 야간 방문자 | `year_month, visitor_type` | 김경철 |
 | | `datalab_night_spending_ratio_monthly` | 한 달·방문자 구분 야간 소비 비율 | `year_month, visitor_type` | 김경철 |
+| | `popular_spot_monthly` | 한 달·연령대별 인기관광지 검색 순위 30위 (2018-01 ~ 2026-10) | `year_month, age_group, spot_name_raw` | 홍미경 |
 | | `datalab_popular_spot_monthly` | 한 달·구분(전체·현지인·외지인)·장소 인기관광지 검색 수 Top 100 | `year_month, visitor_type, poi_id` | 최글라라 |
 | | `datalab_center_spot_monthly` | 한 달 중심 관광지 Top 100 (내비게이션 동선 연결 중심성 `centrality`, 2020-01 ~ 2026-10, 12-21 유료관광지 입장객 대신) | `year_month, poi_id` | 최글라라 |
 | | `datalab_foreign_visitor_monthly` | 한 달 외국인 방문자 수 (데이터랩 집계, 2020-01 ~ 2026-10) | `year_month` | 최글라라 |
 | | `datalab_foreign_easypay_industry_monthly` | 한 달·업종(대분류) 외국인 간편결제 소비 (2024-01 ~ 2026-10) | 없음 | 최글라라 |
+| | `datalab_demand_index_monthly` | 한 달 관광수요 지수: 종합과 대분류 4개, 전국평균 포함 (2020-01 ~ 2026-10, 사람 수·금액이 아닌 지수) | `year_month, category_large` | 김경철 |
+| | `datalab_demand_indicator_monthly` | 한 달 관광수요 지수의 세부지표 43개 (2020-01 ~ 2026-10) | `year_month, indicator_name` | 김경철 |
 | | `marine_visitor_monthly` | 한 달·연안 구분 방문자 | `year_month, visitor_group` | 홍미경 |
 | | `datalab_tour_spending_industry_share_monthly` | 한 달·방문자 구분·업종(대·중분류) 지출 비율(%) (2018-01 ~ 2023-12) | `year_month, visitor_type, industry_large, industry_mid` | 김경철 (확인 필요) |
 | | `datalab_tour_spending_sigungu_share_monthly` | 한 달·방문자 구분 제주시/서귀포시 지출 비율(%) (2018-01 ~ 2023-12) | `year_month, visitor_type, sigungu_name` | 김경철 (확인 필요) |
 | | `datalab_tour_spending_industry_share_2024_2026` | 한 달·방문자 구분·업종(대·중분류) 지출 비율(%) (2024-01 ~ 2026-10) | `year_month, visitor_type, industry_large, industry_mid` | 최글라라 |
 | | `datalab_tour_spending_sigungu_share_2024_2026` | 한 달·방문자 구분 제주시/서귀포시 지출 비율(%) (2024-01 ~ 2026-10) | `year_month, visitor_type, sigungu_name` | 최글라라 |
 | **일** | `weather_station_daily` | 관측소 한 곳의 하루 날씨 | `station_id, obs_date` | 최글라라 |
+| | `weather_coldwave_daily` | 제주 관측소의 겨울 하루 체감온도·한파특보·영향예보 (2020-12 ~ 2026-02, 12·1·2월만) | `station_id, obs_date` | 최글라라 |
 | | `visitor_island_daily` | 하루 입도객 | `visit_date` | 홍미경 |
 | | `datalab_tour_spending_industry_daily` | 하루·방문자 구분·업종(대·중분류) 관광 소비액, 원 단위 (2018-01-01 ~ 2026-10-31, 2024년 이후는 12-16에 합친 행). 원본에 없던 날은 0원으로 채우고 `is_filled = true` | `base_date, visitor_type, industry_large, industry_mid` | 김경철 (확인 필요) |
 | | `datalab_tour_spending_daily_2024_2026` | 하루·방문자 구분(내국인/외국인)·항목(관광총소비 또는 업종 중분류) 관광 소비액, 원 단위 (2024-01-01 ~ 2026-10-31) | `spend_date, visitor_type, category` | 최글라라 |
@@ -357,7 +404,8 @@ erDiagram
 | | `datalab_night_poi_rank` | 기간별 야간 인기 관광지 순위 | 자연키 없음 → `id` 추가 | 김경철 |
 | | `datalab_night_poi_category_rank` | 기간·카테고리별 야간 인기 관광지 순위 | 자연키 없음 → `id` 추가 | 김경철 |
 | | `datalab_foreign_visitor_country_share`, `datalab_foreign_spending_country_share`, `datalab_foreign_easypay_country_share` | 연 단위 기간별 외국인 방문 · 소비 · 간편결제 국가 비율 | 없음 | 최글라라 |
-| **장소·기준** | `visitjeju_place` | 장소 하나 (언급 수, 좌표) | `place_name` | 홍미경 |
+| **장소·기준** | `popular_spot` | 인기관광지 하나 (189곳, 읍면동·좌표) | `spot_name` | 홍미경 |
+| | `visitjeju_place` | 장소 하나 (언급 수, 좌표) | `place_name` | 홍미경 |
 | | `region_weather_station` | 읍면동 → 가장 가까운 관측소 | `adm_cd` | 최글라라 |
 | | `marine_region_coastal_type` | 읍면동 → 연안 유형 | `region_name` | 홍미경 |
 | | `weather_station`, `beach_info` | 기준표 | `station_id`, `beach_name` | 최글라라, 홍미경 |

@@ -50,7 +50,8 @@ def visitors_forecast(db: Db, ahead: Annotated[int, Query(ge=1, le=3, descriptio
     try:
         result = forecast_service.visitors_forecast(rows, ahead)
     except forecast_service.NotEnoughData as e:
-        raise HTTPException(status_code=503, detail=str(e)) from e
+        # 자료 부족은 '자료 없음'(422). 503 은 DB 꺼짐에만 씀 — 화면 api.js 가 503 을 받으면 30초 동안 모든 메뉴를 예시값으로 바꾸기 때문 (12-23)
+        raise HTTPException(status_code=422, detail=str(e)) from e
     try:
         return forecast_weather.attach(result, rows, weather_repository.list_monthly(db), observe=kma_client.month_weather)
     except Exception as e:   # 날씨는 덤 — 실패해도 예측은 보여 줌

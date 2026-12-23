@@ -37,7 +37,7 @@ from app.models import IjtoForeignSpendingCountryMonthly as ForeignCard
 from app.repositories import spending_season_repository as spend_repo
 from app.repositories import visitor_season_repository as visitor_repo
 from app.schemas.season import (
-    AgeSpendResponse, ConsumerResponse, CountrySpendResponse, DecomposeResponse, FlowResponse, IndustryAgeResponse, IndustrySeasonResponse, NationalResponse, PerVisitorResponse, SeasonAnalysisResponse,
+    AgeSpendResponse, ConsumerResponse, CountryShareResponse, CountrySpendResponse, DecomposeResponse, FlowResponse, IndustryAgeResponse, IndustrySeasonResponse, NationalResponse, PerVisitorResponse, SeasonAnalysisResponse,
     SeasonPoint, SegmentsResponse, SpendingSeasonPoint, VisitorSeasonPoint,
 )
 from app.services import season_analysis_service as analysis_svc
@@ -214,6 +214,23 @@ def spending_season_country(db: Db, start: SeasonStart = DEFAULT_START, end: Sea
     months = spend_repo.months_per_season(db, ForeignCard, start, end)
     days = spend_repo.country_days(db, start, end)
     return spend_svc.country(start, end, rows, months, days)
+
+
+@router.get(
+    "/api/spending/season/country-share",
+    response_model=CountryShareResponse,
+    summary="외국인 관광 소비: 나라별 비중 (연 단위, 30여 개 나라)",
+    description=(
+        "한국관광 데이터랩의 외국인 관광 소비 나라별 비율(%)을 고른 기간과 겹치는 해마다 돌려줍니다. '어디에 쓰나' 업종 비중과 같은 출처입니다. "
+        "연 단위 자료라 계절·업종으로 나눌 수 없고, 2026년은 1~10월입니다. `default_year` = 고른 기간 안에 다 들어가는 마지막 해."
+    ),
+)
+def spending_season_country_share(db: Db, start: SeasonStart = DEFAULT_START, end: SeasonEnd = DEFAULT_END):
+    check_season_period(start, end)
+    rows = spend_repo.country_share_rows(db, start, end)
+    if not rows:
+        raise HTTPException(404, f"{start}~{end} 기간에 외국인 소비 나라별 비율이 없습니다.")
+    return spend_svc.country_share(start, end, rows)
 
 
 @router.get(
@@ -564,21 +581,22 @@ _EV_RULES = {
     "what": [
         ("④", "kpi", "숫자 카드", None, None),
         ("평소와 다른 달", "monthly", "달마다 관광 소비 · 막대", {"trView": "month"}, None),
-        ("내국인 업종별 추세(", "ind", "어디에 쓰나 · 트리맵", {"vt": "dom"}, None),
-        ("외국인 업종별 추세(", "ind", "어디에 쓰나 · 트리맵", {"vt": "fo"}, None),
+        ("내국인 업종별 추세(", "ind", "어디에 쓰나 · 원그래프", {"vt": "dom"}, None),
+        ("외국인 업종별 추세(", "ind", "어디에 쓰나 · 원그래프", {"vt": "fo"}, None),
         ("추세(", "wf", "늘고 있나 줄고 있나 · 막대", {"trView": "year"}, None),
         ("업종마다 많이 쓰는 연령대", "who", "연령대 지도 · 칸을 누르면 나오는 창", None, None),
         ("하루 평균 관광 소비", "kpi", "숫자 카드", None, None),
-        ("내국인 업종 계절 차이", "ind", "어디에 쓰나 · 트리맵", {"vt": "dom"}, ("standouts.내국인", "industry")),
-        ("외국인 업종 계절 차이", "ind", "어디에 쓰나 · 트리맵", {"vt": "fo"}, ("standouts.외국인", "industry")),
-        ("내국인 업종 중분류", "ind", "어디에 쓰나 · 트리맵", {"vt": "dom"}, None),
-        ("외국인 업종 중분류", "ind", "어디에 쓰나 · 트리맵", {"vt": "fo"}, None),
-        ("내국인 업종별", "ind", "어디에 쓰나 · 트리맵", {"vt": "dom"}, ("industries.내국인", "industry")),
-        ("외국인 업종별", "ind", "어디에 쓰나 · 트리맵", {"vt": "fo"}, ("industries.외국인", "industry")),
+        ("내국인 업종 계절 차이", "ind", "어디에 쓰나 · 원그래프", {"vt": "dom"}, ("standouts.내국인", "industry")),
+        ("외국인 업종 계절 차이", "ind", "어디에 쓰나 · 원그래프", {"vt": "fo"}, ("standouts.외국인", "industry")),
+        ("내국인 업종 중분류", "ind", "어디에 쓰나 · 원그래프", {"vt": "dom"}, None),
+        ("외국인 업종 중분류", "ind", "어디에 쓰나 · 원그래프", {"vt": "fo"}, None),
+        ("내국인 업종별", "ind", "어디에 쓰나 · 원그래프", {"vt": "dom"}, ("industries.내국인", "industry")),
+        ("외국인 업종별", "ind", "어디에 쓰나 · 원그래프", {"vt": "fo"}, ("industries.외국인", "industry")),
         ("관광지·맛집 찾는 정도", "sum", "한눈에 · 요약", None, None),
         ("연령대별 소비 흐름", "who", "연령대 지도 · 칸을 누르면 나오는 창", None, None),
         ("관광객 소비가 차지하는 정도", "sum", "한눈에 · 요약", None, None),
-        ("국가별 비중", "cty", "나라별 원그래프", None, ("country", "country")),
+        ("국가별 비중", "ind", "어디에 쓰나 · 나라별 국기 카드", {"vt": "fo"}, ("country", "country")),
+        ("나라마다 더 쓰는 업종", "ind", "어디에 쓰나 · 국기를 누르면 나오는 창", {"vt": "fo"}, None),
         ("③", "wf", "늘고 있나 줄고 있나 · 막대", None, None),
         ("", "monthly", "달마다 관광 소비 · 막대", {"trView": "month"}, None),
     ],
@@ -851,18 +869,24 @@ def _what_facts(db: Session, s: str, start: str = DEFAULT_START, end: str = DEFA
             + " / ".join(f"{k} {v:.1f}" for k, v in share["avg"].items() if v is not None) + (f", {span(w)} {w['text']}" if w else "")
         )
         data["tourist_share"] = share["avg"]
-    # ② 외국인 카드 소비: 카드 발급 국가별 비중·결제 1건 평균 — 화면과 같게 고른 기간의 이 계절 평균(기간 합계 기준)
+    # ② 외국인 소비 나라별 비중 (데이터랩, 연 단위) — 화면 국기 카드가 처음 보여 주는 해와 같게
     try:
-        cn = _plain(spending_season_country(db, start, end))["items"]
+        cs = spending_season_country_share(db, start, end)
+        yr = next(y for y in cs.years if y.year == cs.default_year)
+        top = [i for i in yr.items if i.country != "그 외 나라"][:6]
+        span_txt = f"{yr.year}년" + ("" if yr.end.endswith("-12") else f" 1~{int(yr.end[5:])}월")
+        facts.append(f"② 외국인 소비 국가별 비중({span_txt} 전체, 계절 구분 없음): " + ", ".join(f"{i.country} {i.share_pct}%" for i in top))
+        data["country"] = [{"country": i.country, "share": i.share_pct} for i in top]
     except HTTPException:
-        cn = []
-    top = sorted((i for i in cn if i["share_pct"][s] is not None and i["country"] != "그 외 나라"), key=lambda i: -i["share_pct"][s])[:6]
-    if top:
-        facts.append(
-            f"② 외국인 카드 소비 국가별 비중({_plab(start, end)} {s} 평균, 카드 발급 국가 기준, 괄호 = 결제 1건 평균): "
-            + ", ".join(f"{i['country']} {i['share_pct'][s]}%({(i['per_use_krw'][s] or 0) / 1e4:.1f}만 원)" for i in top)
-        )
-        data["country"] = [{"country": i["country"], "share": i["share_pct"][s], "per_use_krw": i["per_use_krw"][s]} for i in top]
+        pass
+    # ② 나라마다 외국인 평균보다 비중이 큰 업종 (제주관광공사 카드 자료 안에서만 비교, 화면 나라 창과 같은 값)
+    try:
+        so = spend_svc.country_standouts(spending_season_country(db, start, end), s)
+    except HTTPException:
+        so = []
+    if so:
+        facts.append(f"② 나라마다 더 쓰는 업종({_plab(start, end)} {s}, 카드 발급 국가 기준, 그 업종 비중이 외국인 평균의 몇 배인지): "
+                     + ", ".join(f"{x['country']} {x['industry']} {x['times']}배" for x in so))
     # ③ 실제로 늘었나: 비교 기준 계절(기간 처음) → 마지막 계절 소비 변화 = 사람 수 × 1인당 ÷ 물가
     ds = []
     if lp and prev:

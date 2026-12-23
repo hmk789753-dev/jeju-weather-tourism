@@ -127,6 +127,7 @@
 /api/spending/season/age?start=2023-03&end=2026-02&sigungu=서귀포시
 /api/spending/season/age?start=2023-03&end=2026-02&sigungu=제주시
 /api/spending/season/country?start=2023-03&end=2026-02
+/api/spending/season/country-share?start=2023-03&end=2026-02
 /api/spending/season/decompose?base_year=2023&target_year=2024
 /api/spending/season/decompose?base_year=2023&target_year=2025
 /api/spending/season/flow?start=2023-03&end=2026-02

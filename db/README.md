@@ -35,6 +35,7 @@
 | `0004_existing_tables` | **기록 맞추기** (2026-12-22 최글라라): 0001 뒤에 적재 스크립트가 만든 표 6개(`datalab_center_spot_monthly`, `datalab_foreign_*` 5개)를 팀 DB 구조 그대로 기록 (`IF NOT EXISTS` → 팀 DB 는 그대로), 2026-12-21에 지운 `datalab_paid_attraction_monthly`를 기록에서도 지움. `check_baseline.py` 차이 0 · downgrade 막음 |
 | `0005_industry_demand` | 데이터랩 표 3개 추가 (2026-12-22 김경철): `datalab_industry_gender_age_spending_share`(업종별 성·연령 소비 구성비) · `datalab_demand_index_monthly`(관광수요 지수) · `datalab_demand_indicator_monthly`(세부지표 43개) (2020-01~2026-10, 기본키 + `dim_month` 외래키). 데이터는 upgrade 후 `spending/load_cleaned_industry_gender_age.py` · `load_cleaned_demand_index.py`로 적재 |
 | `0006_weather_coldwave` | 한파 날짜별 표 `weather_coldwave_daily` 추가 (2026-12-22 최글라라): 체감온도 · 한파특보 · 영향예보 (기상청, 제주 지점, 2020-12~2026-02 겨울 달, 기본키 + `weather_station`·`dim_month` 외래키). 데이터는 upgrade 후 `weather/etl_coldwave.py`로 적재 (541행) |
+| `0007_foreign_country_monthly` | 외국인 관광소비 국가별 비율 월별 표 `datalab_foreign_spending_country_share_monthly` 추가 (2026-12-23 김경철): 한국관광 데이터랩, 2020-01~2026-10, 2,733행, 기본키 `year_month, country`. 연 단위 표는 그대로 둠 |
 
 - 기준점은 팀 DB 구조를 읽어서 만들었습니다.
 - [`check_baseline.py`](check_baseline.py)로 확인한 결과, 이 파일로 만든 구조가 팀 DB와 **차이 0**입니다.
@@ -84,7 +85,9 @@ cd ..\db
    ```
 
 3. `alembic upgrade head --sql`로 SQL을 확인
-4. PR로 올려 리뷰받기 → 병합 후 DB 관리자가 팀 DB에 `alembic upgrade head`
+4. PR로 올려 리뷰받기 → 병합 후 DB 관리자가 팀 DB에 적용
+   - 먼저 `alembic current`로 지금 번호를 보고, `pg_dump -Fc jeju_db -f before_<번호>.dump`로 백업 (백업 파일은 GitHub에 올리지 않음)
+   - 그다음 `alembic upgrade head`. 이미 적용한 마이그레이션 파일은 고치지 않고 새 번호를 추가
 5. 적재 스크립트도 새 열에 맞게 고치기
 
 ## 파일
@@ -103,5 +106,6 @@ db/
       ├─ 0003_region_gender_age.py # 읍면동 성·연령 구성비 표 2개 추가 → 62개
       ├─ 0004_existing_tables.py   # 이미 있던 표 6개 기록 · 지운 표 1개 기록에서 지움 → 67개
       ├─ 0005_industry_demand.py   # 업종별 성·연령 구성비 · 관광수요 지수 표 3개 추가 → 70개
-      └─ 0006_weather_coldwave.py  # 한파 날짜별 표 1개 추가 → 71개
+      ├─ 0006_weather_coldwave.py  # 한파 날짜별 표 1개 추가 → 71개
+      └─ 0007_foreign_country_monthly.py  # 외국인 소비 국가별 비율 월별 표 1개 추가 → 72개
 ```

@@ -153,6 +153,16 @@ def test_same_question_reuses_full_answer(monkeypatch):
         ai_client.generate("cut")                                 # 잘린 답은 기억하지 않음
 
 
+def test_again_asks_new_answer(monkeypatch):
+    # 화면의 '다시 받기': 기억한 답이 있어도 새로 묻고, 그 뒤로는 새 답을 기억함
+    answers = [f'{{"summary": "{n} 답이에요.", "actions": []}}' for n in ("첫", "새")]
+    monkeypatch.setattr(ai_client, "_ask", lambda prompt: answers.pop(0))
+    first = ai_client.generate("a")
+    assert ai_client.generate("a") == first and len(answers) == 1
+    new = ai_client.generate("a", again=True)
+    assert new != first and answers == [] and ai_client.generate("a") == new
+
+
 def test_unverified_numbers():
     facts = ["겨울 월평균 1,020,345명, 전년 대비 -17.2%", "외국인 비중 11.0%", "카드 매출 35.4억 원", "비 오는 달 r -0.60, 2024 → 2025"]
     ok = {"summary": "2025년 겨울 월평균 102만 명으로 17% 줄었고 외국인은 11%예요.", "risks": ["매출 35억 원"], "actions": ["2가지를 하세요"]}
@@ -179,6 +189,9 @@ def test_unverified_numbers():
     ("비 온 날 12일", "12시간 내렸어요", ["12시간"]),
     ("비 온 날 10→12일", "10일에서 12일로", []),
     ("입도객 3만 명", "1일 평균 3만 명, 3월 5일부터 2박 3일 상품", []),   # 날짜 · 여행 일정 · '1일 평균' 은 자료의 날 수가 아님
+    ("입도객 3만 명", "24시간 운영, 주 5일 개방, 7일 전 예약, 3시간 코스, 3일 이내 안내", []),   # 할 일 제안에 쓰는 말
+    ("비 온 날 12일", "비가 15일 왔고 제주 20일 전체, 99시간", ["15일", "20일", "99시간"]),        # 자료를 말하는 날 수·시간은 그대로 확인
+    ("봄 5~10 일교차", "비 온 날 5일", ["5일"]),              # '~10 일교차' 의 '일' 은 날 수가 아님 (PAIR 도 같은 기준)
 ])
 def test_unverified_checks_unit(fact, answer, want):
     # 2026-12-23 강사 피드백 2-4: 숫자만 보지 말고 단위까지

@@ -241,3 +241,20 @@ def test_visitors_forecast_api():
         assert -10 < m["normal"]["temp_c"] < 35 and m["normal"]["rain_days"] > 0
         for s in m["scenarios"]:
             assert abs(s["effect_pct"]) < 10 and 0 < s["chance_pct"] <= 50
+
+
+def test_not_enough_data_is_422_not_503(monkeypatch):
+    """자료 부족은 422 — 503 이면 화면(api.js)이 'DB 꺼짐'으로 보고 다른 메뉴까지 예시값으로 바꿈 (12-23)"""
+    from app.database import get_db
+    from app.main import app
+    from app.repositories import visitor_repository
+    def boom(rows, ahead):
+        raise forecast_service.NotEnoughData("예측에 필요한 입도객 자료가 부족합니다")
+    monkeypatch.setattr(visitor_repository, "list_monthly", lambda db: [])
+    monkeypatch.setattr(forecast_service, "visitors_forecast", boom)
+    app.dependency_overrides[get_db] = lambda: None
+    try:
+        r = TestClient(app).get("/api/forecast/visitors")
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+    assert r.status_code == 422 and "부족" in r.json()["detail"]

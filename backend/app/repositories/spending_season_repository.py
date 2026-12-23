@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from app.models import BccardIndustrySpendingMonthly as Bc
 from app.models import CardRegionIndustrySales as Card
 from app.models import DatalabDemandIndicatorMonthly as Indicator
+from app.models import DatalabForeignSpendingCountryShare as CtyShare
 from app.models import DatalabIndustryGenderAgeSpendingShare as IndAge
 from app.models import DatalabRegionGenderAgeSpendingShare as AgeShare
 from app.models import DatalabTourSpendingIndustryMonthly as Dl
@@ -92,6 +93,17 @@ def country_rows(db: Session, start: str, end: str) -> list[dict]:
         .join(DimMonth, DimMonth.year_month == Fc.year_month)
         .where(Fc.year_month.between(start, end))
         .group_by(c, Fc.industry, DimMonth.season)
+    )
+    return _rows(db, stmt)
+
+
+def country_share_rows(db: Session, start: str, end: str) -> list[dict]:
+    """고른 기간과 겹치는 해의 외국인 소비 나라별 비율 {a 시작, b 끝, c 나라, v %} (데이터랩, 연 단위)."""
+    stmt = (
+        select(CtyShare.year_month_start.label("a"), CtyShare.year_month_end.label("b"), CtyShare.country.label("c"),
+               cast(CtyShare.spending_share_pct, Float).label("v"))
+        .where(CtyShare.year_month_start <= end, CtyShare.year_month_end >= start, CtyShare.spending_share_pct.is_not(None))
+        .order_by(CtyShare.year_month_start, CtyShare.spending_share_pct.desc(), CtyShare.country)
     )
     return _rows(db, stmt)
 

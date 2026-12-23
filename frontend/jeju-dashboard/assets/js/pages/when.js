@@ -30,7 +30,7 @@
   (function next(i) {
     if (i === files.length) return start();
     const s = document.createElement('script');
-    s.src = dir + files[i] + '?v=20261223r12'; s.onload = s.onerror = () => next(i + 1);
+    s.src = dir + files[i] + '?v=20261223r13'; s.onload = s.onerror = () => next(i + 1);
     document.head.appendChild(s);
   })(0);
 
@@ -414,7 +414,7 @@
       const PT = ptxt(M), C = Q('/api/season/correlation', {}), c = change(M, S), c1 = cmpOn(S, 'mon'), c2 = cmpOn(S, 'wx'), c3 = cmpOn(S, 'plan');   // 화면마다 따로
       if (ctx && ctx.S !== S) SK.popShut(true);
       ctx = C && { S, M, C };
-      if (!C) return { screens: [{ t: '무슨 일이 있었나', cells: [cell(12, none(`${S} 입도객과 날씨`))] }] };
+      if (!C || !M.MON.some(r => r.s === S)) return { screens: [{ t: '무슨 일이 있었나', cells: [cell(12, none(`${S} 입도객과 날씨`))] }] };
       const mon = M.MON.filter(r => r.s === S), n = mon.length, avg = mean(mon.map(r => r.pd)), avA = mean(M.MON.map(r => r.pd)), dA = 100 * (avg / avA - 1), many = M.MON.length > n;
       const by = {}; mon.forEach(r => { const m = +r.ym.slice(5); (by[m] = by[m] || []).push(r.pd); });
       const ms = Object.entries(by).map(([m, a]) => ({ m: +m, v: mean(a) })).sort((x, y) => x.v - y.v), low = ms[0];
