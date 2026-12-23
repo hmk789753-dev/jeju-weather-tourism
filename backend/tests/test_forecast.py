@@ -148,6 +148,42 @@ def test_kma_client_skips_without_key_or_future(monkeypatch):
     assert kma_client.month_weather("2026-12", today=date(2026, 12, 1)) is None    # 어제 자료가 이 달에 없음
 
 
+
+def test_kma_client_short_timeout_and_remembers_failure(monkeypatch):
+    """기상청이 느리거나 실패해도 오래 기다리지 않음 (12-23 리뷰): 3초 제한 + 실패를 10분 기억."""
+    assert kma_client.TIMEOUT <= 3
+    monkeypatch.setenv("DATA_GO_KR_KEY", "x")
+    kma_client._cache.clear()
+    calls = []
+
+    def fail(*a, **k):
+        calls.append(1)
+        raise kma_client.httpx.ConnectTimeout("느림")
+    monkeypatch.setattr(kma_client.httpx, "get", fail)
+    today = date(2026, 12, 22)
+    assert kma_client.month_weather("2026-11", today=today) is None
+    first = len(calls)
+    assert kma_client.month_weather("2026-11", today=today) is None   # 두 번째는 부르지 않음
+    assert len(calls) == first
+    kma_client._cache.clear()
+
+
+def test_attach_observes_months_at_once():
+    """여러 달 실제 날씨를 한꺼번에 부름: 달마다 0.3초 걸려도 전체가 달 수만큼 늘지 않음."""
+    import time as _t
+    seen = []
+
+    def slow(ym):
+        seen.append(ym)
+        _t.sleep(0.3)
+        return None
+    rows = _rows(years=4, grow=1.05, start=2023)
+    d = forecast_service.visitors_forecast(rows, today=DEC15)
+    t0 = _t.time()
+    forecast_weather.attach(d, rows, _weather(), observe=slow, outlook={})
+    assert len(seen) == 3                 # 3개월 모두 물어봄
+    assert _t.time() - t0 < 0.8           # 차례로면 0.9초 이상
+
 # ── 3·4. 리포지토리 · API (팀 DB) ──
 from app.database import SessionLocal  # noqa: E402
 from app.main import app  # noqa: E402

@@ -5,7 +5,8 @@ API: 기상청_지상(종관, ASOS) 일자료 조회서비스 — https://apis.d
 DB(weather_station_monthly)와 2025-01 · 2026-08 · 2026-10 × 관측소 4곳을 비교해 평균기온·강수량·강수일·순간풍속·폭염일이 모두 같음을 확인.
 
 예측하는 달이 이미 시작됐으면(예: 오늘 12-22 → 11월 전부 · 12월 1~21일) 그 달 실제 날씨를 받아 옵니다.
-같은 달은 6시간 동안 다시 부르지 않습니다(메모리 캐시).
+같은 달은 6시간 동안 다시 부르지 않습니다(메모리 캐시). 실패도 10분 동안 기억해 상자를 열 때마다 다시 기다리지 않습니다.
+한 번 호출은 3초까지만 기다립니다 — 화면(api.js)은 8초면 포기하므로, 기상청이 느려도 예측은 먼저 나오게 (12-23 리뷰 반영).
 """
 import calendar
 import logging
@@ -21,6 +22,8 @@ log = logging.getLogger(__name__)
 URL = "https://apis.data.go.kr/1360000/AsosDalyInfoService/getWthrDataList"
 STATIONS = (184, 185, 188, 189)   # 제주 · 고산 · 성산 · 서귀포 (DB 와 같은 4곳)
 CACHE_SEC = 6 * 3600
+FAIL_SEC = 10 * 60   # 실패(None)를 기억하는 시간
+TIMEOUT = 3          # 초. 관측소 4곳 · 여러 달을 한꺼번에 부르므로 최악이어도 약 3초
 _cache: dict[tuple, tuple[float, dict | None]] = {}
 
 
@@ -34,7 +37,7 @@ def _num(v) -> float | None:
 def _days(key: str, stn: int, a: date, b: date) -> list[dict]:
     params = {"serviceKey": key, "pageNo": 1, "numOfRows": 40, "dataType": "JSON", "dataCd": "ASOS", "dateCd": "DAY",
               "startDt": a.strftime("%Y%m%d"), "endDt": b.strftime("%Y%m%d"), "stnIds": stn}
-    r = httpx.get(URL, params=params, timeout=10)
+    r = httpx.get(URL, params=params, timeout=TIMEOUT)
     r.raise_for_status()
     body = r.json()["response"]
     if body["header"]["resultCode"] != "00":
@@ -60,15 +63,17 @@ def month_weather(ym: str, today: date | None = None) -> dict | None:
         return None
     ck = (ym, end)
     hit = _cache.get(ck)
-    if hit and time.time() - hit[0] < CACHE_SEC:
+    if hit and time.time() - hit[0] < (CACHE_SEC if hit[1] is not None else FAIL_SEC):
         return hit[1]
     try:
         with ThreadPoolExecutor(len(STATIONS)) as ex:
             per = list(ex.map(lambda s: _days(key, s, first, end), STATIONS))
-    except Exception as e:   # 네트워크·키 문제 → 관측 없이 예측만
+    except Exception as e:   # 네트워크·키 문제 → 관측 없이 예측만 (오류 종류만 남김: 주소에 키가 있음)
         log.warning("기상청 ASOS 호출 실패 (%s): %s", ym, type(e).__name__)
+        _cache[ck] = (time.time(), None)
         return None
     if any(not d for d in per):
+        _cache[ck] = (time.time(), None)
         return None
     st = []
     for d in per:

@@ -14,6 +14,7 @@ import json
 import statistics as st
 from collections import defaultdict
 from collections.abc import Callable, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from app.models import VisitorIslandMonthly, WeatherStationMonthly
@@ -102,6 +103,13 @@ def attach(result: dict, visitors: Sequence[VisitorIslandMonthly], weather: Sequ
     eff = effects(visitors, wm)
     outlook = outlook if outlook is not None else load_outlook()
     total = result["items"][0]["months"]          # 전체
+    # 실제 날씨는 달마다 차례로 부르지 않고 한꺼번에 (기상청이 느려도 기다림이 달 수만큼 늘지 않게)
+    yms_all = [p["year_month"] for p in total]
+    if observe and yms_all:
+        with ThreadPoolExecutor(len(yms_all)) as ex:
+            observed = dict(zip(yms_all, ex.map(observe, yms_all)))
+    else:
+        observed = {}
     months = []
     for p in total:
         ym, m = p["year_month"], int(p["year_month"][5:])
@@ -123,7 +131,7 @@ def attach(result: dict, visitors: Sequence[VisitorIslandMonthly], weather: Sequ
                          "effect_pct": e["effect_pct"], "effect_months": e["months"],
                          "chance": f"{len(yms)}년 중 {k}번", "chance_pct": round(100 * k / len(yms)),
                          "predicted": round(p["predicted"] * (1 + e["effect_pct"] / 100))})
-        obs = observe(ym) if observe else None
+        obs = observed.get(ym)
         happened = adjusted = None
         if obs and obs.get("complete"):
             w = {"rd": obs["rain_days"], "rn": obs["rain_mm"], "gust": obs["max_gust_ms"], "heat": obs["heatwave_days"]}
