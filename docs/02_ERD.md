@@ -359,8 +359,8 @@ erDiagram
 | | `popular_spot_monthly` | 한 달·연령대별 인기관광지 검색 순위 30위 (2018-01 ~ 2026-10) | `year_month, age_group, spot_name_raw` | 홍미경 |
 | | `datalab_popular_spot_monthly` | 한 달·구분(전체·현지인·외지인)·장소 인기관광지 검색 수 Top 100 | `year_month, visitor_type, poi_id` | 최글라라 |
 | | `datalab_center_spot_monthly` | 한 달 중심 관광지 Top 100 (내비게이션 동선 연결 중심성 `centrality`, 2020-01 ~ 2026-10, 12-21 유료관광지 입장객 대신) | `year_month, poi_id` | 최글라라 |
-| | `datalab_foreign_visitor_monthly` | 한 달 외국인 방문자 수 (데이터랩 집계, 2020-01 ~ 2026-10) | `year_month` | 최글라라 |
-| | `datalab_foreign_easypay_industry_monthly` | 한 달·업종(대분류) 외국인 간편결제 소비 (2024-01 ~ 2026-10) | 없음 | 최글라라 |
+| | `datalab_foreign_visitor_monthly` | 한 달 외국인 방문자 수 (데이터랩 집계, 2020-01 ~ 2026-10) | `year_month` | 김경철 |
+| | `datalab_foreign_easypay_industry_monthly` | 한 달·업종(대분류) 외국인 간편결제 소비 (2024-01 ~ 2026-10) | 없음 | 김경철 |
 | | `datalab_demand_index_monthly` | 한 달 관광수요 지수: 종합과 대분류 4개, 전국평균 포함 (2020-01 ~ 2026-10, 사람 수·금액이 아닌 지수) | `year_month, category_large` | 김경철 |
 | | `datalab_demand_indicator_monthly` | 한 달 관광수요 지수의 세부지표 43개 (2020-01 ~ 2026-10) | `year_month, indicator_name` | 김경철 |
 | | `marine_visitor_monthly` | 한 달·연안 구분 방문자 | `year_month, visitor_group` | 홍미경 |
@@ -403,7 +403,7 @@ erDiagram
 | | `datalab_tour_spending_sigungu_share` | 기간·방문자 구분별 시군 비중 | `year_month_start, year_month_end, visitor_type, sigungu_name` | 김경철 |
 | | `datalab_night_poi_rank` | 기간별 야간 인기 관광지 순위 | 자연키 없음 → `id` 추가 | 김경철 |
 | | `datalab_night_poi_category_rank` | 기간·카테고리별 야간 인기 관광지 순위 | 자연키 없음 → `id` 추가 | 김경철 |
-| | `datalab_foreign_visitor_country_share`, `datalab_foreign_spending_country_share`, `datalab_foreign_easypay_country_share` | 연 단위 기간별 외국인 방문 · 소비 · 간편결제 국가 비율 | 없음 | 최글라라 |
+| | `datalab_foreign_visitor_country_share`, `datalab_foreign_spending_country_share`, `datalab_foreign_easypay_country_share` | 연 단위 기간별 외국인 방문 · 소비 · 간편결제 국가 비율 | 없음 | 김경철 |
 | **장소·기준** | `popular_spot` | 인기관광지 하나 (189곳, 읍면동·좌표) | `spot_name` | 홍미경 |
 | | `visitjeju_place` | 장소 하나 (언급 수, 좌표) | `place_name` | 홍미경 |
 | | `region_weather_station` | 읍면동 → 가장 가까운 관측소 | `adm_cd` | 최글라라 |
