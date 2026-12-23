@@ -173,6 +173,8 @@
 > **계절 지수:** 계절 1일 평균 ÷ 기간 평균 × 100 (100 = 평소). 계절마다 날수(89~92일)가 달라 1일 평균으로 비교합니다. **쏠림 지수(`spread`)** = 가장 강한 계절 − 가장 약한 계절.
 >
 > **기간:** 지수 API는 2020-01 ~ 2026-10 안에서 아무 달이나 받습니다(범위 밖·`start`>`end`면 422 "자료 없음", 2026-12-21). 기본 2023-03 ~ 2026-02 (최근 3년). 추이·분해 API도 2020-01 ~ 2026-10 자료만 씁니다(2019 비교 없음, 코로나 = 2020-01 ~ 2023-12). 추이 API는 `is_complete=false`(석 달이 안 찬 계절)를 함께 돌려주니 비교에서 빼세요.
+>
+> **관광 소비 총액은 항공운송(항공권 결제)을 뺀 값입니다 (2026-12-23).** 해마다 잡히는 금액이 크게 달라 추세를 흐리기 때문입니다. `per-visitor`, `trend`(업종을 비웠을 때), `decompose`, `cruise`의 1인당 소비, 계절 AI 인사이트에 적용되고, 업종별 비중을 보는 `GET /api/spending/season`에는 항공운송이 들어 있습니다. 그래서 데이터랩의 관광 총소비보다 작습니다.
 
 ### 집단별 계절 지수 (입도객)
 | 항목 | 내용 |
@@ -198,6 +200,22 @@
 | 설명 | 계절연도 × 계절별 내·외국인 1일 평균, 외국인 비율, 전년 같은 계절 대비(`total_yoy_pct`, `foreign_ratio_yoy_pp`), 그 계절연도 안의 계절 몫(`share_pct`·`domestic_share_pct`·`foreign_share_pct`, 네 계절이 다 찬 해만) |
 | 요청 파라미터 | `start`, `end` (선택, 그 연월이 걸친 계절까지. 대비 값은 전체 데이터로 계산) |
 | 사용 테이블 | `visitor_island_monthly` |
+
+### 전국과 비교한 제주 (관광수요 지수)
+| 항목 | 내용 |
+|---|---|
+| 담당 | 김경철 |
+| Method / URL | `GET /api/visitors/season/national` |
+| 설명 | 계절마다 제주 지수(`jeju`), 전국평균(`national`), 차이(`diff` = 제주 − 전국평균)와 계절연도별 값(`trend`). 항목은 관광 이동거리·관광 다양성·관광자원수요 3개. 한국관광 데이터랩이 여러 자료를 합쳐 만든 점수라 사람 수·금액·km가 아님. '관광 수요 강도'는 숙박 자료가 2023-07~2024-03에 끊겨 넣지 않음 |
+| 요청 파라미터 | `start`, `end` (기본 2023-03 ~ 2026-02) |
+| 오류 | 기간에 자료가 없으면 404 |
+| 사용 테이블 | `datalab_demand_index_monthly` |
+
+```json
+{ "items": [ { "name": "관광 이동거리", "jeju": { "봄": 83.6, "여름": 85.5, "가을": 83.0, "겨울": 80.8 },
+               "national": { "봄": 77.1, "여름": 77.5, "가을": 77.7, "겨울": 75.8 }, "diff": { "봄": 6.5, "여름": 8.0, "가을": 5.3, "겨울": 5.0 },
+               "trend": [ { "season_year": 2023, "season": "봄", "is_complete": true, "jeju": 86.6, "national": 77.8, "diff": 8.7 } ] } ] }
+```
 
 ### 업종별 관광 소비 계절 지수
 | 항목 | 내용 |
@@ -233,17 +251,66 @@
 | 요청 파라미터 | `start`, `end` (2020-01 ~ 2026-10, 아무 달이나) |
 | 사용 테이블 | `ijto_foreign_spending_country_monthly` |
 
+### 연령별 관광 소비 비중
+| 항목 | 내용 |
+|---|---|
+| 담당 | 김경철 |
+| Method / URL | `GET /api/spending/season/age` |
+| 설명 | 계절마다 관광 소비 중 연령대(20대 이하·30대·40대·50대·60대 이상) 몫(`share_pct`)과 자료 있는 계절 평균(`avg_pct`)과의 차이(`diff_pp`, %p). 읍면동별 비율을 그 달 내국인 관광객 카드 매출로 가중해 합침. 내국인 카드 결제 기준(외국인은 연령 정보 없음)이고 현지인 소비가 약 5% 섞여 있음. 금액이 아닌 비율 |
+| 요청 파라미터 | `start`, `end` (기본 2023-03 ~ 2026-02), `sigungu`(`제주시`·`서귀포시`, 비우면 제주 전체) |
+| 오류 | 기간에 자료가 없으면 404 |
+| 사용 테이블 | `datalab_region_gender_age_spending_share`, `card_region_industry_sales` |
+
+```json
+// GET /api/spending/season/age?sigungu=제주시
+{ "items": [ { "age_group": "20대 이하", "share_pct": { "봄": 13.8, "여름": 17.1, "가을": 14.1, "겨울": 15.3 }, "avg_pct": 15.1,
+               "diff_pp": { "봄": -1.2, "여름": 2.0, "가을": -1.0, "겨울": 0.2 } } ] }
+```
+
+### 업종마다 누가 쓰나 (시별 업종 × 연령대)
+| 항목 | 내용 |
+|---|---|
+| 담당 | 김경철 |
+| Method / URL | `GET /api/spending/season/industry-age` |
+| 설명 | 제주시·서귀포시마다 업종 8개의 소비 중 연령대 몫(`share_pct`)과 그 시 관광소비 전체의 같은 연령대 몫(`total_pct`)과의 차이(`diff_pp`, %p). 고른 기간 월별 비율의 평균이며 계절로 나누지 않음. 내국인·외국인 구분이 없고 금액이 아닌 비율이라, 한 연령대가 어느 업종에 돈을 가장 많이 쓰는지는 알 수 없음 |
+| 요청 파라미터 | `start`, `end` (기본 2023-03 ~ 2026-02) |
+| 오류 | 기간에 자료가 없으면 404 |
+| 사용 테이블 | `datalab_industry_gender_age_spending_share` |
+
+```json
+{ "months": 36, "regions": [ { "sigungu_name": "제주시",
+    "total_pct": { "20대 이하": 14.9, "30대": 25.0, "40대": 25.1, "50대": 21.9, "60대 이상": 13.0 },
+    "items": [ { "industry_mid": "제과음료업", "share_pct": { "20대 이하": 23.2, "30대": 30.6, "40대": 22.4, "50대": 16.6, "60대 이상": 7.2 },
+                 "diff_pp": { "20대 이하": 8.3, "30대": 5.6, "40대": -2.7, "50대": -5.3, "60대 이상": -5.9 } } ] } ] }
+```
+
+### 연령대 소비가 늘고 있나, 줄고 있나
+| 항목 | 내용 |
+|---|---|
+| 담당 | 김경철 |
+| Method / URL | `GET /api/spending/season/flow` |
+| 설명 | 계절마다 20~70대 소비와 전체 소비 중 외지인 소비 비중이 고른 기간에 늘고 있는지 줄고 있는지 한 마디(`flow.text`, `direction` 1·0·-1)와 해마다 값(`trend`). 관광수요 지수 세부지표라 금액·%가 아니고, 제주 전체 값만 있으며(시별 없음), 물가가 오른 몫이 들어 있음. 석 달이 다 찬 계절끼리 비교 |
+| 요청 파라미터 | `start`, `end` (기본 2023-03 ~ 2026-02) |
+| 오류 | 기간에 자료가 없으면 404 |
+| 사용 테이블 | `datalab_demand_indicator_monthly` |
+
+```json
+{ "items": [ { "name": "20대 소비", "avg": { "봄": 66.6, "여름": 67.2, "가을": 66.6, "겨울": 66.5 },
+               "flow": { "봄": { "text": "줄고 있어요", "direction": -1, "base_year": 2023, "target_year": 2025 } },
+               "trend": [ { "season_year": 2023, "season": "봄", "is_complete": true, "value": 66.95 } ] } ] }
+```
+
 ### 1인당 관광 소비
 | 항목 | 내용 |
 |---|---|
 | 담당 | 김경철 |
 | Method / URL | `GET /api/spending/season/per-visitor` |
-| 설명 | 관광총소비(카드) ÷ 입도객, 내·외국인. `seasons`(기간 합산 4계절), `trend`(계절연도별). 카드 소비 기준이라 실제 지출보다 작음 |
+| 설명 | 관광 소비(카드, 항공운송 제외) ÷ 입도객, 내·외국인. `seasons`(기간 합산 4계절), `trend`(계절연도별). 카드 소비 기준이라 실제 지출보다 작음 |
 | 요청 파라미터 | `start`, `end` |
-| 사용 테이블 | `datalab_tour_spending_industry_monthly`(전체 행), `visitor_island_monthly` |
+| 사용 테이블 | `datalab_tour_spending_industry_monthly`, `visitor_island_monthly` |
 
 ```json
-{ "seasons": [ { "season": "여름", "domestic_krw": 262552, "foreign_krw": 158784 }, { "season": "가을", "domestic_krw": 245931, "foreign_krw": 179035 } ] }
+{ "seasons": [ { "season": "여름", "domestic_krw": 244899, "foreign_krw": 158572 }, { "season": "가을", "domestic_krw": 228254, "foreign_krw": 178634 } ] }
 ```
 
 ### 계절연도별 관광 소비·계절 비중
@@ -252,7 +319,7 @@
 | 담당 | 김경철 |
 | Method / URL | `GET /api/spending/season/trend` |
 | 설명 | 계절연도 × 계절별 소비 합계·1일 평균·그해 안 계절 비중(`share_pct`, 네 계절이 다 찬 해만)·전년 대비 |
-| 요청 파라미터 | `visitor_type`(`내국인`·`외국인`·`전체`, 기본 전체), `industry_large` 또는 `industry_mid`(비우면 관광총소비), `start`, `end` |
+| 요청 파라미터 | `visitor_type`(`내국인`·`외국인`·`전체`, 기본 전체), `industry_large` 또는 `industry_mid`(비우면 항공운송을 뺀 전체), `start`, `end` |
 | 사용 테이블 | `datalab_tour_spending_industry_monthly` |
 
 ### 관광 소비 변화 분해 (사람 수 × 1인당 × 물가)
@@ -260,14 +327,14 @@
 |---|---|
 | 담당 | 김경철 |
 | Method / URL | `GET /api/spending/season/decompose` |
-| 설명 | 기준·비교 계절연도의 같은 계절끼리 관광 소비 변화를 입도객 수 변화와 1인당 소비 변화로 나눔 ((1+소비) = (1+사람) × (1+1인당)). 물가(제주 외식 메뉴 8개 평균 가격)로 나눈 실질 1인당·실질 소비도 함께 |
+| 설명 | 기준·비교 계절연도의 같은 계절끼리 관광 소비(항공운송 제외) 변화를 입도객 수 변화와 1인당 소비 변화로 나눔 ((1+소비) = (1+사람) × (1+1인당)). 물가(제주 외식 메뉴 8개 평균 가격)로 나눈 실질 1인당·실질 소비도 함께 |
 | 요청 파라미터 | `base_year`(기본 2023, 2020~), `target_year`(기본 2025 = 2025.03~2026.02) |
 | 사용 테이블 | `visitor_island_monthly`, `datalab_tour_spending_industry_monthly`, `ijto_dining_price_monthly` |
 
 ```json
 { "base_year": 2023, "target_year": 2025, "items": [
-  { "season": "여름", "visitor_type": "외국인", "spending_change_pct": -0.0, "visitors_change_pct": 51.9, "per_capita_change_pct": -34.2,
-    "price_change_pct": 27.7, "real_per_capita_change_pct": -48.5, "real_spending_change_pct": -21.7 } ] }
+  { "season": "여름", "visitor_type": "외국인", "spending_change_pct": 52.6, "visitors_change_pct": 208.9, "per_capita_change_pct": -50.6,
+    "price_change_pct": 6.3, "real_per_capita_change_pct": -53.5, "real_spending_change_pct": 43.5 } ] }
 ```
 
 > 데이터랩 외국인 소비는 2026-03부터 전월의 약 1.8배로 뛰어(같은 기간 입도객 1.2배) 집계 변화가 의심되므로, 비교 기준 해는 2025 계절연도까지 쓰는 것을 권합니다.
@@ -277,7 +344,7 @@
 |---|---|
 | 담당 | 김경철 |
 | Method / URL | `GET /api/visitors/season/cruise` |
-| 설명 | 계절연도 × 계절별 외국인 입도객, 크루즈 외국인 승객, 크루즈 몫(%), 외국인 1인당 카드 관광 소비. 크루즈 국가별 승객은 2024-01부터 값이 있음 (그 전은 0으로 적재돼 있어 제외) |
+| 설명 | 계절연도 × 계절별 외국인 입도객, 크루즈 외국인 승객, 크루즈 몫(%), 외국인 1인당 카드 관광 소비(항공운송 제외). 크루즈 국가별 승객은 2024-01부터 값이 있음 (그 전은 0으로 적재돼 있어 제외) |
 | 요청 파라미터 | 없음 |
 | 사용 테이블 | `ijto_cruise_foreign_country_monthly`, `visitor_island_monthly`, `datalab_tour_spending_industry_monthly` |
 
@@ -299,9 +366,28 @@
 | 담당 | 김경철 |
 | Method / URL | `GET /api/insights/season` |
 | 설명 | 선택한 계절의 집계값을 숫자 요약(`facts`)으로 만들어 교육용 AI 서버에 해설을 요청. `who`는 누게 오맨 화면과 같은 기준·순서(① 국적 비교 기준 계절 vs 마지막 계절·출발 권역 비중 ② 비교 기준 대비(+연평균)·월별 추이 ③ 방문 목적·여행 형태·연령 비중), `what`은 뭐에 쓰젠 화면과 같은 기준·순서(① 마지막 계절 하루 평균 관광 소비·비교 기준 대비(+연평균)·월별 추이 ② 업종별 소비 비중·나라별 외국인 카드 소비 ③ 비교 기준→마지막 계절 소비 변화를 입도객·1인당·물가로 분해), 화면과 같은 고른 기간(`start`~`end`, 기본 최근 3년) 안에서 계산. **비교 기준 = 고른 기간 안 석 달이 다 찬 그 계절의 처음 → 끝**(기간 안에 하나뿐이면 기간 밖 전년, 기준이 코로나 기간이면 근거에 표시). 원본 행은 보내지 않음. 호출·응답 정리는 팀 공통 `ai_client`·`insights.answer` 재사용 |
-| 요청 파라미터 | `tab`(who·what), `season`(봄·여름·가을·겨울), `question`(선택, 200자 이내), `preview`(true 면 AI 없이 근거 숫자와 프롬프트만), `start`·`end`(기간, 계절 단위 · 기본 2023-03~2026-02) |
-| 응답 | 공통 인사이트 형식(`topic`, `params`, `data`, `prompt`, `result{summary, risks, actions, parsed}`, `is_mock`) + `facts`(AI에게 보낸 근거 숫자 줄) |
-| 오류 | 고른 기간에 석 달이 다 찬 그 계절이 없으면 404 '해당 기간의 데이터는 없습니다', 토큰이 없거나 AI 서버가 꺼져 있으면 503, 토큰 오류·답 오류는 502 |
+| 요청 파라미터 | `tab`(who·what), `season`(봄·여름·가을·겨울), `question`(선택, 200자 이내), `preview`(true 면 AI 없이 근거 숫자와 프롬프트만), `start`·`end`(기간, 계절 단위 · 기본 2023-03~2026-02), `mode`(`summary` 요약·`trend` 추세 해설·`anomaly` 평소와 다른 달·`compare` 두 해 비교, 기본 `summary`, `question`이 있으면 무시), `base`·`target`(`compare`에서 비교할 계절연도, 비우면 고른 기간의 처음·마지막 해) |
+| 응답 | 공통 인사이트 형식(`topic`, `params`, `data`, `prompt`, `result{summary, risks, actions, parsed}`, `is_mock`) + `facts`(AI에게 보낸 근거 숫자 줄), `result.unverified`(근거에 없는 숫자, 화면에 '확인 필요'로 표시), `evidence`(근거 데이터 카드), `period` |
+| 오류 | 고른 기간에 석 달이 다 찬 그 계절이 없으면 404 '해당 기간의 데이터는 없습니다', `compare`인데 비교할 해가 하나뿐이면 404, 토큰이 없거나 AI 서버가 꺼져 있으면 503, 토큰 오류·답 오류는 502 |
+
+### 계절 데이터 분석 (AI 없음)
+| 항목 | 내용 |
+|---|---|
+| 담당 | 김경철 |
+| Method / URL | `GET /api/insights/season/analysis` |
+| 설명 | AI를 부르지 않고 계산만 함. `headlines` 자동 요약 문장, `trend` 해마다 하루 평균과 흐름 한 마디, `unusual` 그해 수준과 계절 높낮이로 예상한 값과 10% 넘게 다른 달과 그 달에 함께 나타난 것(`together`: 명절·항공편·크루즈·비 온 날·국적·업종, **원인이 아님**), `compare` 같은 계절 두 해 비교. 같은 달이 기간 안에 3번 이상 있어야 '평소와 다른 달'을 판단. AI 서버가 꺼져도 화면에 이 값은 나옴 |
+| 요청 파라미터 | `tab`(who·what), `season`(봄·여름·가을·겨울), `start`, `end`, `base`·`target`(비교할 계절연도, 비우면 고른 기간의 처음·마지막 해) |
+| 오류 | 고른 기간에 그 계절 자료가 없거나, 고른 두 해에 석 달이 다 찬 자료가 없으면 404 |
+| 사용 테이블 | `visitor_island_monthly`, `datalab_tour_spending_industry_monthly`, `ijto_dining_price_monthly`, `ijto_foreign_visitor_country_monthly`, `weather_station_monthly`, `ijto_air_monthly`, `ijto_cruise_ship_monthly` 등 |
+
+```json
+// GET /api/insights/season/analysis?tab=what&season=가을
+{ "headlines": [ { "kind": "trend", "text": "2023→2025 가을 관광 소비: 내국인 줄다가 다시 늘고 있어요 (79.4억 원 → 78.0억 원) · 외국인 늘고 있어요 (6.3억 원 → 11.1억 원)" } ],
+  "trend": [ { "name": "내국인", "text": "줄다가 다시 늘고 있어요", "direction": 1, "points": [ { "season_year": 2023, "text": "79.4억 원", "covid": true } ] } ],
+  "unusual": { "judged_months": 9, "items": [ { "year_month": "2025-11", "who": "내국인", "value": "2,352억 원", "expected": "1,958억 원", "diff_pct": 20.1,
+                                               "together": [ "내국인 방문객도 예상보다 +11.7%" ] } ] },
+  "compare": { "base": 2023, "target": 2025, "rows": [ { "name": "내국인 하루 소비", "base": "79.4억 원", "target": "78.0억 원", "change": -1.8 } ] } }
+```
 
 ## 날씨 (최글라라)
 

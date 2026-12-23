@@ -37,3 +37,19 @@ def test_segments_index_and_share():
     assert out.items[0].name == "A" and a.peak_season == "여름" and a.share_pct.여름 == 75.0
     assert out.months_per_season == {"봄": 3, "여름": 3, "가을": 0, "겨울": 0}
     assert out.description == svc.SEGMENT_DESC["purpose"]
+
+
+def test_national_diff_and_trend():
+    """전국 비교: 계절마다 달 평균 · 차이 = 제주 − 전국 · 계절연도별 값 · 정한 지수만."""
+    from app.services import visitor_season_service as svc
+    rows = []
+    for y in (2024, 2025):
+        for m in (6, 7, 8, 9):
+            rows.append({"k": "관광 다양성", "year_month": f"{y}-{m:02d}", "year": y, "month": m, "days_in_month": 30,
+                         "jeju": 60.0 + (y - 2024) * 2 + (m - 7), "national": 70.0})
+    d = svc.national("2024-06", "2025-09", rows)
+    assert [i.name for i in d.items] == ["관광 다양성"] and d.months_per_season == {"봄": 0, "여름": 6, "가을": 2, "겨울": 0}
+    i = d.items[0]
+    assert (i.jeju.여름, i.national.여름, i.diff.여름, i.diff.봄) == (61.0, 70.0, -9.0, None)
+    assert [(t.season_year, t.season, t.diff, t.is_complete) for t in i.trend] == [
+        (2024, "여름", -10.0, True), (2024, "가을", -8.0, False), (2025, "여름", -8.0, True), (2025, "가을", -6.0, False)]

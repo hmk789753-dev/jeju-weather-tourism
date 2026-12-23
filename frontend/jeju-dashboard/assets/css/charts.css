@@ -92,6 +92,32 @@ details.jc-t{min-width:0;max-width:100%}
 .jc-ai .evr summary{font-size:calc(11*var(--u));color:rgba(255,255,255,.65);cursor:pointer;margin:calc(4*var(--u)) 0}
 .tile.jc-flash{animation:jcflash 1.8s ease}
 @keyframes jcflash{0%,60%{box-shadow:0 0 0 2px var(--accent) inset;border-radius:calc(12*var(--u))}100%{box-shadow:0 0 0 0 transparent inset}}
+/* AI 인사이트 분석 종류(요약·추세·평소와 다른 달·두 해 비교): 데이터로 바로 계산한 칸 — 2026-12-23 */
+.jc-ai .res.two{grid-template-columns:1.6fr 1fr}
+.jc-ai .jc-chips .lab{align-self:center;font-size:calc(11.5*var(--u));color:rgba(255,255,255,.65)}
+.jc-ai .jc-chips button:disabled{opacity:.35;cursor:default}
+.jc-ai .dbox{margin-bottom:calc(12*var(--u));padding:calc(12*var(--u)) calc(14*var(--u));border-radius:calc(12*var(--u));background:rgba(255,255,255,.07)}
+.jc-ai .dbox h4{margin:0 0 calc(8*var(--u));font-size:calc(12.5*var(--u));font-weight:600;color:var(--accent)}
+.jc-ai .dbox p{margin:0;font-size:calc(12.5*var(--u));line-height:1.6}
+.jc-ai .dbox p.nt{margin-top:calc(8*var(--u));font-size:calc(11*var(--u));color:rgba(255,255,255,.65)}
+.jc-ai .hl{list-style:none;margin:0;padding:0;display:grid;gap:calc(8*var(--u))}
+.jc-ai .hl li{display:grid;grid-template-columns:calc(96*var(--u)) 1fr;gap:calc(10*var(--u));align-items:start;font-size:calc(13*var(--u));line-height:1.55}
+.jc-ai .hl button{padding:calc(3*var(--u)) 0;border:1px solid rgba(255,255,255,.3);border-radius:calc(10*var(--u));background:none;color:#fff;font:inherit;font-size:calc(11*var(--u));cursor:pointer}
+.jc-ai .hl button:hover{background:rgba(255,255,255,.14)}
+.jc-ai .tr3{display:grid;grid-template-columns:repeat(auto-fit,minmax(calc(220*var(--u)),1fr));gap:calc(20*var(--u))}
+.jc-ai .tn{font-size:calc(12.5*var(--u))}
+.jc-ai .tr3 .eb{grid-template-columns:calc(68*var(--u)) 1fr calc(66*var(--u));font-size:calc(11.5*var(--u))}
+.jc-ai .odd{display:grid;grid-template-columns:repeat(auto-fit,minmax(calc(230*var(--u)),1fr));gap:calc(10*var(--u))}
+.jc-ai .odd .evc{margin:0}
+.jc-ai .oh{display:flex;gap:calc(6*var(--u));align-items:baseline;font-size:calc(12.5*var(--u))}
+.jc-ai .oh em{margin-left:auto;font-style:normal;font-weight:700;font-size:calc(15*var(--u))}
+.jc-ai .tg{margin-top:calc(6*var(--u));font-size:calc(11.5*var(--u));line-height:1.5;color:rgba(255,255,255,.8)}
+.jc-ai .tg ul{margin:calc(2*var(--u)) 0 0;padding-left:calc(16*var(--u))}
+.jc-ai .pk{display:flex;flex-wrap:wrap;gap:0 calc(24*var(--u))}
+.jc-ai .cmp{display:grid;font-size:calc(12.5*var(--u));font-variant-numeric:tabular-nums}
+.jc-ai .cmp>div{display:grid;grid-template-columns:1.7fr 1fr 1fr .9fr;gap:calc(8*var(--u));padding:calc(5*var(--u)) 0;border-top:1px solid rgba(255,255,255,.12)}
+.jc-ai .cmp>.h{border:0;color:rgba(255,255,255,.65);font-size:calc(11.5*var(--u))}
+.jc-ai .cmp span:not(:first-child){text-align:right}
 .jc-ai .res p.cut{margin-top:calc(6*var(--u));font-size:calc(11.5*var(--u));color:rgba(255,255,255,.6)}
 .jc-ai pre{white-space:pre-wrap;margin:calc(6*var(--u)) 0 0;font:inherit;font-size:calc(11.5*var(--u));color:rgba(255,255,255,.75)}
 .jc-spin{display:inline-block;width:calc(12*var(--u));height:calc(12*var(--u));border:2px solid rgba(255,255,255,.3);border-top-color:#fff;border-radius:50%;animation:jcspin .8s linear infinite;vertical-align:-2px;margin-right:calc(6*var(--u))}
@@ -102,7 +128,9 @@ details.jc-t{min-width:0;max-width:100%}
 .jc-note b{color:#fff}
 
 @media (max-width:860px){
-  .jc-ai .res{grid-template-columns:1fr}
+  .jc-ai .res,.jc-ai .res.two{grid-template-columns:1fr}
+  .jc-ai .hl li{grid-template-columns:1fr;justify-items:start}
+  .jc-ai .hl button{padding:calc(3*var(--u)) calc(10*var(--u))}
 }
 
 /* 한눈에 요약 (누게 오맨) */
@@ -126,3 +154,5 @@ details.jc-t{min-width:0;max-width:100%}
 @keyframes jcgrow{from{transform:scaleX(0)}}
 @media (prefers-reduced-motion:reduce){.jc-ib .tr i,.tile.jc-flash{animation:none}}
 @media (max-width:860px){.jc-two{grid-template-columns:1fr}}
+/* 휴대폰: 긴 타일 설명이 잘리지 않게 제목 아래 줄로 (누게 오맨·뭐에 쓰젠만) */
+@media (max-width:860px){[data-page="spend"] .tile-h,[data-page="who"] .tile-h{flex-wrap:wrap}[data-page="spend"] .tile-h small,[data-page="who"] .tile-h small{white-space:normal;text-align:left}}

@@ -2,7 +2,7 @@
    누게 오맨 · 뭐에 쓰젠 — 아래로 스크롤하는 자세한 분석용 차트 부품 (김경철)
    · 원래 화면: frontend/who_what/index.html (2019 비교 기준이라 2026-12-22 삭제, git 149ded1). 이 파일은 유리 디자인에 맞춰 색만 다시 칠한 것
    · 색: 흰색(강조) · 반투명 흰색(나머지) · 계절 강조색 var(--accent)(외국인·고른 것)
-   · 누게 오맨: flowMap(+flag) / 뭐에 쓰젠: treemap · waterfall / 둘 다: donut(+flag) · seasonBars · aiPanel
+   · 누게 오맨: flowMap(+flag) / 뭐에 쓰젠: treemap / 둘 다: donut(+flag) · seasonBars · aiPanel
    · 모든 차트는 SVG 글자열을 돌려줌 → 타일 html 안에 그대로 넣음
    · 마우스를 올리면 data-tip 글자를 보여 줌 (.jc-tip)
    · 고르기 버튼(JejuCharts.chips) → JejuCharts.state[키] 를 바꾸고 같은 키의 live 영역만 다시 그림
@@ -85,35 +85,6 @@ window.JejuCharts = (function () {
     var y = e.clientY + 16 + tipEl.offsetHeight > innerHeight ? e.clientY - tipEl.offsetHeight - 10 : e.clientY + 16;
     tipEl.style.left = x + 'px'; tipEl.style.top = y + 'px';
   });
-
-  /* ── 1. 폭포: 기준 해 = 0 → 입도객 효과 → 1인당 효과 = 결제액 변화 → 물가 효과 = 실질 ── x = decompose 항목 (물가 자료가 없으면 앞 세 칸만) */
-  function waterfall(x, dom, o) {
-    o = o || {};
-    var v = x.visitors_change_pct, s = x.spending_change_pct, r = x.real_spending_change_pct;
-    var man = function (k) { return (k / 1e4).toFixed(1) + '만 원'; };
-    var steps = [
-      { l: ['입도객 수', '효과'], a: 0, b: v, t: '입도객 ' + pct(v) },
-      { l: ['1인당 소비', '효과'], a: v, b: s, t: '1인당 ' + man(x.base_per_capita_krw) + ' → ' + man(x.target_per_capita_krw) + ' (' + pct(x.per_capita_change_pct) + ')' },
-      { l: ['= 결제액', '변화'], a: 0, b: s, tot: 'rgba(255,255,255,.62)', t: '카드 결제액 그대로 ' + pct(s) }
-    ].concat(r == null ? [] : [
-      { l: ['물가', '효과'], a: s, b: r, t: '제주 외식 물가 ' + pct(x.price_change_pct) + '만큼 깎음' },
-      { l: ['= 물가 뺀', '변화'], a: 0, b: r, tot: ACC, t: '물가를 뺀 관광 소비 ' + pct(r) }
-    ]);
-    var w = o.w || 600, h = o.h || 260, L = 44, R = 8, T = 20, B = 40, ih = h - T - B, cw = (w - L - R) / steps.length, bw = Math.min(60, cw * 0.62);
-    var Y = function (q) { return T + (dom[1] - q) / (dom[1] - dom[0]) * ih; };
-    var g = svg(w, h);
-    nice(dom[0], dom[1], 5).forEach(function (t) { var y = Y(t); g += line(L, w - R, y, y, t ? GRID : AX, t ? 1 : 1.5) + text(L - 6, y + 4, (t > 0 ? '+' : '') + t + '%', { a: 'end', fs: 11, c: t ? T3 : W }); });
-    steps.forEach(function (p, i) {
-      var cx = L + i * cw + cw / 2, x0 = cx - bw / 2, d = p.b - p.a, up = d >= 0;
-      var col = p.tot || (up ? W : 'rgba(255,255,255,.3)'), y1 = Math.min(Y(p.a), Y(p.b)), hh = Math.max(Math.abs(Y(p.a) - Y(p.b)), 2);
-      g += '<rect class="hit" x="' + x0 + '" y="' + y1 + '" width="' + bw + '" height="' + hh + '" rx="4" style="fill:' + col + (!p.tot && !up ? ';stroke:rgba(255,255,255,.75)' : '') + '"' + (!p.tot && !up ? ' stroke-dasharray="3 2"' : '') + ' ' + tip(p.t) + '/>';
-      if (i < steps.length - 1) g += line(x0 + bw, x0 + cw, Y(p.b), Y(p.b), T3, 1, '2 2');
-      var lab = p.tot ? pct(p.b) : pp(d), ly = (p.tot ? p.b >= 0 : up) ? y1 - 6 : y1 + hh + 14;
-      g += text(cx, ly, lab, { fs: 12, fw: p.tot ? 700 : 500, c: p.tot === ACC ? ACC : W });
-      g += text(cx, h - 22, p.l[0], { fs: 11.5, fw: p.tot ? 700 : 400, c: p.tot ? W : T2 }) + text(cx, h - 7, p.l[1], { fs: 11.5, fw: p.tot ? 700 : 400, c: p.tot ? W : T2 });
-    });
-    return g + '</svg>';
-  }
 
   /* ── 2-1. 계절 달 막대: 고른 계절의 달만, 해(계절연도)마다 묶어 쌓은 막대 (아래 a + 위 b = 합계) ──
      groups: [{label, dim(코로나 등 옅게), months: [{m, a, b, open(점선 = 주의 구간), tip, label(막대 위 글자, 없으면 합계)}]}]
@@ -287,7 +258,7 @@ window.JejuCharts = (function () {
   /* ── 5. 흐름 지도: 어디서 제주로 오나 · 화살표 굵기 = 비중 ──
      한눈에 보이도록 납작하게: 왼쪽 = 본토(축소) · 가운데 = 제주(크게 확대) · 오른쪽 = 국기 한 줄
      map = window.JEJU_MAP · dom: [{name, lon, lat, share, tip, bend, dx, dy, anchor}] (흰 화살표, 왼쪽에서)
-     fr: [{name, share, sub, up, tip}] (강조색 화살표, 오른쪽 국기에서) */
+     fr: [{name, share, sub, up, tip, key}] (강조색 화살표, 오른쪽 국기에서) */
   function flowMap(map, dom, fr, o) {
     o = o || {};
     var W0 = 1180, H0 = 330, pr = map.meta.proj;
@@ -312,7 +283,7 @@ window.JejuCharts = (function () {
         (JI ? JI.svg(jd, { u: 1 / SJ }) : '<path d="' + jd + '" style="fill:' + ACC + ';fill-opacity:.8;stroke:#fff" stroke-width="' + (1.4 / SJ) + '"/>') + '</g>';
     }
     // 화살표: from → 제주 둘레(타원)까지 휘어진 선 + 끝 삼각형
-    function arrow(a, col, s, bend, t) {
+    function arrow(a, col, s, bend, t, at) {
       var w = wOf(s), dx = J[0] - a[0], dy = J[1] - a[1], L = Math.hypot(dx, dy);
       var cx = (a[0] + J[0]) / 2 - dy / L * bend, cy = (a[1] + J[1]) / 2 + dx / L * bend;
       var ex = J[0] - cx, ey = J[1] - cy, eL = Math.hypot(ex, ey), ux = ex / eL, uy = ey / eL;
@@ -320,18 +291,19 @@ window.JejuCharts = (function () {
       var hl = 6 + w * 0.55, hw = 4 + w * 0.55, bx = J[0] - ux * R, by = J[1] - uy * R, sx = bx - ux * hl, sy = by - uy * hl;
       return '<path d="M' + a[0].toFixed(1) + ',' + a[1].toFixed(1) + 'Q' + cx.toFixed(1) + ',' + cy.toFixed(1) + ' ' + sx.toFixed(1) + ',' + sy.toFixed(1) + '" style="fill:none;stroke:' + col + ';stroke-opacity:.85" stroke-width="' + w.toFixed(1) + '" stroke-linecap="round"/>' +
         '<polygon points="' + bx.toFixed(1) + ',' + by.toFixed(1) + ' ' + (sx - uy * hw).toFixed(1) + ',' + (sy + ux * hw).toFixed(1) + ' ' + (sx + uy * hw).toFixed(1) + ',' + (sy - ux * hw).toFixed(1) + '" style="fill:' + col + '"/>' +
-        '<path class="hit" d="M' + a[0].toFixed(1) + ',' + a[1].toFixed(1) + 'Q' + cx.toFixed(1) + ',' + cy.toFixed(1) + ' ' + bx.toFixed(1) + ',' + by.toFixed(1) + '" style="fill:none;stroke:transparent" stroke-width="' + Math.max(w + 10, 16) + '" ' + tip(t) + '/>';
+        '<path class="hit" d="M' + a[0].toFixed(1) + ',' + a[1].toFixed(1) + 'Q' + cx.toFixed(1) + ',' + cy.toFixed(1) + ' ' + bx.toFixed(1) + ',' + by.toFixed(1) + '" style="fill:none;stroke:transparent" stroke-width="' + Math.max(w + 10, 16) + '" ' + tip(t) + (at || '') + '/>';
     }
     // 외국인: 오른쪽 한 줄에 국기를 비중 큰 순으로 (이름·비중·변화를 한 줄에)
     var fl = '', gapY = Math.min(40, (H0 - 24) / Math.max(fr.length, 1)), top0 = (H0 - gapY * (fr.length - 1)) / 2 - 10, FX = 905;
     fr.forEach(function (f, i) {
       var y = top0 + i * gapY, mid = (fr.length - 1) / 2;
-      g += arrow([FX - 12, y + 10], ACC, f.share, (i - mid) * 6, f.tip);
+      var at = f.key ? ' data-cty="' + esc(f.key) + '"' : '';   // key 를 주면 누를 수 있음 (누게 오맨 나라 창)
+      g += arrow([FX - 12, y + 10], ACC, f.share, (i - mid) * 6, f.tip, at);
       fl += flag(f.name, FX, y, 30, 20) +
         '<text x="' + (FX + 40) + '" y="' + (y + 15) + '" font-size="13"><tspan font-weight="700" style="fill:#fff">' + esc(f.name) + '</tspan>' +
         '<tspan dx="8" font-weight="700" style="fill:' + ACC + '">' + f.share.toFixed(1) + '%</tspan>' +
         (f.sub ? '<tspan dx="6" font-size="11.5" style="fill:' + (f.up ? UP : DOWN) + '">' + f.sub + '</tspan>' : '') + '</text>' +
-        '<rect class="hit" x="' + FX + '" y="' + (y - 6) + '" width="' + (W0 - FX) + '" height="' + gapY + '" style="fill:transparent" ' + tip(f.tip) + '/>';
+        '<rect class="hit" x="' + FX + '" y="' + (y - 6) + '" width="' + (W0 - FX) + '" height="' + gapY + '" style="fill:transparent" ' + tip(f.tip) + at + (at ? ' tabindex="0" role="button" aria-label="' + esc(f.name) + ' 자세히 보기"' : '') + '/>';
     });
     // 내국인: 권역 중심 → 제주
     var dl = '';
@@ -348,10 +320,8 @@ window.JejuCharts = (function () {
   /* ── AI 인사이트 (탭·계절별) ── /api/insights/season */
   var AI = {};
   function aiPanel(tab, season, examples) {
-    var key = tab + '|' + season, cur = state.aiLast && state.aiLast.indexOf(key + '|') === 0 ? AI[state.aiLast] : null;
-    var q = cur ? state.aiLast.split('|').slice(2).join('|') : '';
+    var q = questionOf(tab, season), mode = modeOf(), cur = AI[aiKey(tab, season, q)];
     var li = function (a) { return a && a.length ? '<ul>' + a.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : '<p>--</p>'; };
-    var what = tab === 'who' ? '국적·출발 권역 비중, 기간 처음→끝 변화·월별 추이, 방문 목적·여행 형태·연령 비중' : '기간 처음→끝 변화·월별 소비, 업종 비중, 나라별 외국인 소비, 사람 수·1인당·물가로 나눈 변화';
     // 가운데 칸 = 근거 데이터 (2026-12-21 '주의할 점' 대신)
     //   머리: 분석 기간 · 비교 계절 → AI가 쓴 근거(basis)를 먼저, 카드마다 번호·수치 문장·작은 막대·'그래프 보기' → 나머지는 접어 둠
     var evBars = function (e) {
@@ -384,39 +354,130 @@ window.JejuCharts = (function () {
         (rest.length ? (used.length ? '<details class="evr"><summary>나머지 근거 ' + rest.length + '개</summary>' : '<div class="evs">AI에게 보낸 근거 ' + rest.length + '개</div>') +
           rest.map(function (e) { return evCard(e, false); }).join('') + (used.length ? '</details>' : '') : '') + '</div>';
     };
-    var body = '<div class="msg">검색창에 질문을 쓰거나 예시 질문을 누르세요. 비워 두고 \'인사이트 생성\'을 누르면 이 화면의 ' + season + ' 집계값(' + what + ')을 AI가 읽고 핵심과 할 일을 정리합니다. 원본 데이터는 보내지 않습니다.</div>';
-    if (cur && cur.loading) body = '<div class="msg"><span class="jc-spin"></span>AI가 ' + season + ' 데이터를 읽는 중… (최대 1분)</div>';
-    else if (cur && cur.error) body = '<div class="msg"><b>AI 해설을 받지 못했습니다.</b> ' + esc(cur.error) + '</div>';
-    else if (cur && cur.result) body = '<div class="res"><div><h4>핵심' + (q ? ' · Q. ' + esc(q) : '') + (cur.is_mock ? ' · MOCK 응답' : '') + '</h4><p>' + esc(cur.result.summary) + '</p>' +
-        (cur.result.truncated ? '<p class="cut">AI 답이 중간에 끊겨 끝난 문장까지만 보여 줍니다. 다시 누르면 새로 받습니다.</p>' : '') +
-        ((cur.result.unverified || []).length ? '<p class="cut">확인 필요 · 근거 데이터에서 찾지 못한 숫자: ' + esc(cur.result.unverified.join(', ')) + '</p>' : '') + '</div>' +
-      '<div><h4>근거 데이터</h4>' + evBox(cur) + '</div><div><h4>지자체·관광공사 제안</h4>' + li(cur.result.actions) + '</div></div>';
+    // 분석 종류마다 위 = 데이터로 바로 계산한 것(AI 없이 바로 나옴), 아래 = AI 해설 (2026-12-23)
+    var an = AN[anKey(tab, season)], data = '';
+    if (!q) data = !an || an.loading ? '<div class="msg"><span class="jc-spin"></span>데이터를 계산하는 중…</div>' : an.error ? '<div class="msg">' + esc(an.error) + '</div>' : DATA_BOX[mode](an.d);
+    var body = '', cut = cur && cur.result && cur.result.truncated ? '<p class="cut">AI 답이 중간에 끊겨 끝난 문장까지만 보여 줍니다. 다시 누르면 새로 받습니다.</p>' : '';
+    if (cur && cur.result && (cur.result.unverified || []).length) cut += '<p class="cut">확인 필요 · 근거 데이터에서 찾지 못한 숫자: ' + esc(cur.result.unverified.join(', ')) + '</p>';
+    if (cur && cur.loading) body = '<div class="msg"><span class="jc-spin"></span>AI가 ' + season + ' 데이터를 읽고 ' + (q ? '답' : '해설') + '을 쓰는 중… (최대 1분)</div>';
+    else if (cur && cur.error) body = '<div class="msg"><b>AI 해설을 받지 못했습니다.</b> ' + esc(cur.error) + (q ? '' : ' 위 숫자는 AI 없이 계산한 것이라 그대로 볼 수 있습니다.') + '</div>';
+    else if (cur && cur.result) body = '<div class="res' + (q || mode === 'summary' ? '' : ' two') + '"><div><h4>' + (q ? 'Q. ' + esc(q) : 'AI ' + MODES[mode]) + (cur.is_mock ? ' · MOCK 응답' : '') + '</h4><p>' + esc(cur.result.summary) + '</p>' + cut + '</div>' +
+      (q || mode === 'summary' ? '<div><h4>근거 데이터</h4>' + evBox(cur) + '</div>' : '') + '<div><h4>지자체·관광공사 제안</h4>' + li(cur.result.actions) + '</div></div>';
+    else if (!q && an && an.d) body = '<div class="msg">' + (mode === 'summary' ? '잠시 뒤 AI가 이 숫자를 읽고 해설을 씁니다.' : '\'AI 해설 받기\'를 누르면 AI가 이 숫자를 풀어 씁니다.') + ' 집계값만 보내고 원본 데이터는 보내지 않습니다.</div>';
     if (cur && cur.error && cur.facts) body += '<details class="jc-t"><summary>이 화면의 근거 숫자 ' + cur.facts.length + '줄</summary><pre>' + cur.facts.map(function (f) { return '· ' + esc(f); }).join('\n') + '</pre></details>';
+    ensure(tab, season);
     return '<div class="jc-ai" data-ai-tab="' + tab + '" data-ai-season="' + season + '"><div class="top"><h3><i>✦</i>AI 인사이트 <small style="font-weight:400;color:' + T3 + '">' + season + '</small></h3>' +
-      // 질문 입력은 상단 검색창(search.js 드롭다운)이 맡음 → 여기엔 '인사이트 생성' 버튼만 (2026-12-21 타일에서 드롭다운으로 옮김)
-      '<button type="button" class="go" data-aigo' + (cur && cur.loading ? ' disabled' : '') + '>인사이트 생성</button></div>' +
-      '<div class="jc-chips">' + (examples || []).map(function (x) { return '<button type="button" data-aiq="' + esc(x) + '">' + x + '</button>'; }).join('') + '</div>' + body + '</div>';
+      // 질문 입력은 상단 검색창(search.js 드롭다운)이 맡음 → 여기엔 분석 종류와 'AI 해설 받기' 버튼만
+      '<button type="button" class="go" data-aigo' + (cur && cur.loading ? ' disabled' : '') + '>' + (cur && (cur.result || cur.error) ? '다시 받기' : 'AI 해설 받기') + '</button></div>' +
+      '<div class="jc-chips modes">' + Object.keys(MODES).map(function (m) { return '<button type="button" class="' + (!q && m === mode ? 'on' : '') + '" data-aimode="' + m + '">' + MODES[m] + '</button>'; }).join('') + '</div>' +
+      '<div class="jc-chips"><span class="lab">질문 예시</span>' + (examples || []).map(function (x) { return '<button type="button" data-aiq="' + esc(x) + '">' + esc(x) + '</button>'; }).join('') + '</div>' +
+      (data ? '<div class="dbox">' + data + '</div>' : '') + body + '</div>';
+  }
+
+  /* 분석 종류: 숫자는 /api/insights/season/analysis 가 계산 (AI 서버가 꺼져 있어도 나옴), AI는 글로 풀기만 — 2026-12-23 */
+  var MODES = { summary: '요약', trend: '추세 해설', anomaly: '평소와 다른 달', compare: '두 해 비교' };
+  var AN = {}, autoT = null;
+  var ymKo = function (ym) { return ym.slice(0, 4) + '년 ' + (+ym.slice(5)) + '월'; };
+  var diffC = function (v) { return v == null || !v ? '#fff' : v > 0 ? UP : DOWN; };
+  function cmpOf(tab, season) { return (state.aiCmp || {})[tab + '|' + season] || {}; }   // 두 해 비교에서 고른 해 {base, target}
+  function anKey(tab, season) { var c = cmpOf(tab, season); return [tab, season, c.base || '', c.target || ''].join('|'); }
+  function modeOf() { return state.aiMode || 'summary'; }
+  function questionOf(tab, season) { var a = state.aiQ; return a && a.k === tab + '|' + season ? a.q : ''; }
+  function aiKey(tab, season, q) { return q ? tab + '|' + season + '|q|' + q : [tab, season, modeOf(), modeOf() === 'compare' ? anKey(tab, season) : ''].join('|'); }
+  function periodQ() { var R = window.JejuPeriod && JejuPeriod.range; return R ? { start: R.start, end: R.end } : {}; }
+  var graphBtn = function (k, opt, t) { return '<button type="button" class="eg" data-evgo="' + k + '" data-opt="' + esc(JSON.stringify(opt || {})) + '">' + t + ' 보기 →</button>'; };
+  var DATA_BOX = {
+    summary: function (d) {
+      return '<h4>데이터로 바로 본 핵심</h4>' + (d.headlines.length ? '<ul class="hl">' + d.headlines.map(function (h) {
+        return '<li><button type="button" data-aimode="' + h.kind + '">' + MODES[h.kind] + '</button><span>' + esc(h.text) + '</span></li>';
+      }).join('') + '</ul>' : '<p>고른 기간에 ' + d.season + '이 하나뿐이라 추세와 비교를 낼 수 없습니다.</p>');
+    },
+    trend: function (d) {
+      return '<h4>해마다 ' + d.season + ' 하루 평균 ' + (d.tab === 'who' ? '방문객' : '관광 소비') + '</h4><div class="tr3">' + d.trend.map(function (t) {
+        var mx = Math.max.apply(null, t.points.map(function (p) { return p.value; })) || 1;
+        return '<div><div class="tn">' + t.name + ' <b style="color:' + diffC(t.direction) + '">' + (t.text || '해가 하나뿐이라 추세 없음') + '</b></div><div class="ebs">' + t.points.map(function (p) {
+          return '<div class="eb"><span>' + p.season_year + (p.covid ? ' 코로나' : '') + '</span><i><b style="width:' + (p.value / mx * 100) + '%;opacity:' + (p.covid ? .5 : 1) + '"></b></i><em>' + p.text + '</em></div>';
+        }).join('') + '</div></div>';
+      }).join('') + '</div><p class="nt">막대 길이는 칸마다 따로 잡았습니다. 옅은 막대 = 코로나 기간(2020~2023년)에 든 해.' + (d.tab === 'what' ? ' 항공운송(항공권 결제)은 뺀 금액입니다. 외국인 소비는 2026년 3월부터 집계 기준 변화가 의심되어 뺐습니다.' : '') + ' ' + graphBtn('monthly', d.tab === 'what' ? { trView: 'month' } : {}, '달마다 그래프') + '</p>';
+    },
+    anomaly: function (d) {
+      var u = d.unusual;
+      return '<h4>' + d.season + '에 평소와 크게 달랐던 달</h4>' + (u.items.length ? '<div class="odd">' + u.items.map(function (i) {
+        return '<div class="evc"><div class="oh"><b>' + ymKo(i.year_month) + '</b> ' + i.who + '<em style="color:' + diffC(i.diff_pct) + '">' + pct(i.diff_pct) + '</em></div>' +
+          '<div class="et">실제 <b>' + i.value + '</b> · 평소대로라면 약 ' + i.expected + '</div>' +
+          '<div class="tg">함께 나타난 것' + (i.together.length ? '<ul>' + i.together.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : ': 팀 자료에서 찾지 못했습니다') + '</div></div>';
+      }).join('') + '</div>' : '') + '<p class="nt">' + (u.note ? esc(u.note) + ' ' : '') + (u.more ? '이 밖에 ' + u.more + '달이 더 있습니다. ' : '') +
+        (u.items.length ? '\'평소\' = 그 해의 수준 × 그 달의 계절 높낮이로 예상한 값(10% 넘게 다르면 표시). 함께 나타난 것은 원인이라는 뜻이 아닙니다. ' : '') + graphBtn('monthly', d.tab === 'what' ? { trView: 'month' } : {}, '달마다 그래프') + '</p>';
+    },
+    compare: function (d) {
+      var c = d.compare; if (!c) return '<p>고른 기간에 ' + d.season + '이 하나뿐이라 두 해를 비교할 수 없습니다. 기간을 넓혀 보세요.</p>';
+      var pick = function (side) {
+        return '<div class="jc-chips"><span class="lab">' + (side === 'base' ? '기준' : '비교') + '</span>' + c.years.map(function (y) {
+          var off = side === 'base' ? y >= c.target : y <= c.base;
+          return '<button type="button" class="' + (y === c[side] ? 'on' : '') + '" data-aicmp="' + side + '" data-v="' + y + '"' + (off ? ' disabled' : '') + '>' + y + '</button>';
+        }).join('') + '</div>';
+      };
+      return '<h4>같은 ' + d.season + ' 두 해 비교</h4>' + (c.years.length > 2 ? '<div class="pk">' + pick('base') + pick('target') + '</div>' : '') +
+        '<div class="cmp"><div class="h"><span></span><span>' + c.base + ' ' + d.season + '</span><span>' + c.target + ' ' + d.season + '</span><span>변화</span></div>' + c.rows.map(function (r) {
+          return '<div><span>' + esc(r.name) + '</span><span>' + r.base + '</span><span>' + r.target + '</span><span style="color:' + (/일$/.test(r.change_text) ? '#fff' : diffC(r.change)) + '"' + (r.note ? ' title="' + esc(r.note) + '"' : '') + '>' + r.change_text + '</span></div>';
+        }).join('') + '</div><p class="nt">비중(%p)은 분류마다 가장 늘고 줄어든 것만 적었습니다.' + (c.covid.length ? ' ' + c.covid.join('·') + '년은 코로나 기간이라 변화가 크게 튈 수 있습니다.' : '') +
+        (c.rows.some(function (r) { return r.note; }) ? ' 외국인 소비는 2026년 3월부터 집계 기준 변화가 의심되어 비교하지 않습니다.' : '') + (c.note ? ' ' + esc(c.note) : '') + '</p>';
+    }
+  };
+  // 드롭다운이 그려질 때: 계산값을 받고, 요약은 1.5초 뒤 AI 해설을 스스로 받음 (탭·계절마다 한 번 · 그 사이 질문하면 하지 않음)
+  function ensure(tab, season) {
+    var k = anKey(tab, season), c = cmpOf(tab, season);
+    if (!AN[k]) {
+      AN[k] = { loading: true };
+      JejuAPI.get('/api/insights/season/analysis', Object.assign({ tab: tab, season: season, base: c.base || null, target: c.target || null }, periodQ())).then(function (d) {
+        AN[k] = { d: d }; redraw('ai');
+      }, function (err) { AN[k] = { error: err && err.detail ? err.detail : 'API 서버에 연결하지 못했습니다.' }; redraw('ai'); setTimeout(function () { delete AN[k]; }, 3000); });
+    }
+    clearTimeout(autoT);
+    if (modeOf() !== 'summary' || questionOf(tab, season) || AI[aiKey(tab, season, '')] || !AN[k].d) return;
+    autoT = setTimeout(function () {
+      var box = document.querySelector('.jc-ai'), inp = searchInput();
+      if (!box || !box.offsetParent || box.dataset.aiSeason !== season || (inp && inp.value.trim())) return;   // 닫았거나 질문을 쓰는 중
+      if (modeOf() === 'summary' && !questionOf(tab, season) && !AI[aiKey(tab, season, '')]) askAI(tab, season, '');
+    }, 1500);
   }
   function askAI(tab, season, q) {
-    var k = tab + '|' + season + '|' + (q || ''); state.aiLast = k; AI[k] = { loading: true }; redraw('ai');
+    clearTimeout(autoT);
+    q = q || ''; state.aiQ = q ? { k: tab + '|' + season, q: q } : null;
+    var k = aiKey(tab, season, q), c = !q && modeOf() === 'compare' ? cmpOf(tab, season) : {};
+    if (AI[k] && AI[k].loading) { redraw('ai'); return; }   // 이미 묻는 중
+    var again = AI[k] && AI[k].result ? Date.now() : null;   // '다시 받기': 브라우저가 기억한 답 대신 새로 받음
+    AI[k] = { loading: true }; redraw('ai');
     // 화면과 같은 기간으로 (기간 달력에서 고른 기간 · 안 고르면 서버 기본 최근 3년)
-    var R = window.JejuPeriod && JejuPeriod.range, per = R ? { start: R.start, end: R.end } : {};
-    var params = Object.assign({ tab: tab, season: season, question: q || null }, per);
+    var params = Object.assign({ tab: tab, season: season, question: q || null, mode: q ? null : modeOf(), base: c.base || null, target: c.target || null, again: again }, periodQ());
     JejuAPI.get('/api/insights/season', params, { timeout: 90000 }).then(function (d) {
       AI[k] = { result: d.result, is_mock: d.is_mock, facts: d.facts, evidence: d.evidence, period: d.period }; redraw('ai');
     }, function (err) {
       var msg = JejuAPI.why(err);
-      JejuAPI.get('/api/insights/season', Object.assign({ tab: tab, season: season, question: q || null, preview: true }, per)).then(function (pv) {
+      JejuAPI.get('/api/insights/season', Object.assign({}, params, { preview: true })).then(function (pv) {
         AI[k] = { error: msg, facts: pv.facts }; redraw('ai');
       }, function () { AI[k] = { error: msg }; redraw('ai'); });
     });
   }
+  document.addEventListener('click', function (e) {
+    var m = e.target.closest('[data-aimode]'), y = e.target.closest('[data-aicmp]'); if (!m && !y) return;
+    var box = (m || y).closest('.jc-ai'), tab = box.dataset.aiTab, season = box.dataset.aiSeason, inp = searchInput();
+    if (m) {
+      state.aiMode = m.dataset.aimode; state.aiQ = null; if (inp) inp.value = '';
+      redraw('ai'); return;
+    }
+    var an = AN[anKey(tab, season)], c = an && an.d && an.d.compare; if (!c) return;
+    var pick = { base: c.base, target: c.target }; pick[y.dataset.aicmp] = +y.dataset.v;
+    state.aiCmp = state.aiCmp || {}; state.aiCmp[tab + '|' + season] = pick;
+    redraw('ai');
+  });
   // 근거 카드의 '그래프 보기' → 그 그래프 타일로 스크롤 + 잠깐 빛남 (분류·전체/내국인/외국인 버튼도 근거에 맞게 바꿈)
-  var EV_FIND = { map: '어디서 제주로 오나', monthly: '달마다', dim: '이 계절엔 누가 오나', ind: '어디에 쓰나', cty: '어느 나라 관광객', wf: '실제로 늘었나' };
+  var EV_FIND = { nat: '전국과 비교한 제주', map: '어디서 제주로 오나', monthly: '달마다', dim: '이 계절엔 누가 오나', ind: '어디에 쓰나', cty: '어느 나라 관광객', wf: '늘고 있나', sum: '한눈에', who: '어느 연령대가 쓰나' };
   document.addEventListener('click', function (e) {
     var b = e.target.closest('[data-evgo]'); if (!b) return;
     var k = b.dataset.evgo, opt = {}; try { opt = JSON.parse(b.dataset.opt || '{}'); } catch (x) {}
     if (opt.dim) { state.dim = opt.dim; redraw('dim'); }
+    if (opt.trView) { state.trView = opt.trView; redraw('trView'); }   // 뭐에 쓰젠 첫 타일: 해마다/달마다
     if (opt.vt) { state.vt = opt.vt; redraw('vt'); }
     var tiles = [].slice.call(document.querySelectorAll('.tile'));
     var t = k === 'kpi' ? document.querySelector('.tile.kpi') : tiles.filter(function (x) { var h = x.querySelector('h2,h3,.head,.hd'); return (h ? h.textContent : x.textContent.slice(0, 80)).indexOf(EV_FIND[k]) >= 0; })[0];
@@ -431,9 +492,8 @@ window.JejuCharts = (function () {
   var searchInput = function () { return window.JejuSearch && JejuSearch.input ? JejuSearch.input() : null; };
   document.addEventListener('click', function (e) {
     var b = e.target.closest('[data-aiq]'), g = e.target.closest('[data-aigo]'); if (!b && !g) return;
-    var box = (b || g).closest('.jc-ai'), inp = searchInput(), q = b ? b.dataset.aiq : (inp ? inp.value.trim() : '');
+    var box = (b || g).closest('.jc-ai'), inp = searchInput(), q = b ? b.dataset.aiq : questionOf(box.dataset.aiTab, box.dataset.aiSeason);
     if (b && inp) inp.value = q;
-    state.aiInput = q;
     askAI(box.dataset.aiTab, box.dataset.aiSeason, q);
   });
 
@@ -483,7 +543,7 @@ window.JejuCharts = (function () {
     esc: esc, n0: n0, pct: pct, pp: pp, nice: nice,
     legend: legend, how: how, chips: chips, table: table,
     state: state, live: live, redraw: redraw, lazy: lazy,
-    waterfall: waterfall, aiPanel: aiPanel, askAI: askAI, seasonBars: seasonBars,
+    aiPanel: aiPanel, askAI: askAI, seasonBars: seasonBars,
     fill: fill, FILL: DONUT_FILL, treemap: treemap,
     donut: donut, flowMap: flowMap, flag: flag
   };

@@ -2,6 +2,14 @@
 # 기본 기간으로 5개 페이지 × 4계절을 열었을 때 화면이 부르는 주소. 화면이 새 API 를 쓰면 여기에 한 줄 추가
 # make_api_example.py 가 이 주소들의 응답을 assets/js/api_example.js 로 저장
 /api/forecast/visitors?ahead=3
+/api/insights/season/analysis?tab=what&season=가을
+/api/insights/season/analysis?tab=what&season=겨울
+/api/insights/season/analysis?tab=what&season=봄
+/api/insights/season/analysis?tab=what&season=여름
+/api/insights/season/analysis?tab=who&season=가을
+/api/insights/season/analysis?tab=who&season=겨울
+/api/insights/season/analysis?tab=who&season=봄
+/api/insights/season/analysis?tab=who&season=여름
 /api/region/marine/monthly?start=2023-01&end=2025-12
 /api/season/card-region?season=가을&limit=5
 /api/season/card-region?season=겨울&limit=5
@@ -45,17 +53,26 @@
 /api/season/weather-kind?weather=rain_mm
 /api/season/when
 /api/season/where
+/api/spending/season/age?start=2023-03&end=2026-02
+/api/spending/season/age?start=2023-03&end=2026-02&sigungu=서귀포시
+/api/spending/season/age?start=2023-03&end=2026-02&sigungu=제주시
 /api/spending/season/country?start=2023-03&end=2026-02
+/api/spending/season/decompose?base_year=2023&target_year=2024
 /api/spending/season/decompose?base_year=2023&target_year=2025
+/api/spending/season/flow?start=2023-03&end=2026-02
+/api/spending/season/industry-age?start=2023-03&end=2026-02
 /api/spending/season/trend?start=2023-03&end=2026-02
 /api/spending/season?visitor_type=내국인
 /api/spending/season?visitor_type=내국인&by=mid
 /api/spending/season?visitor_type=외국인
 /api/spending/season?visitor_type=외국인&by=mid
+/api/spending/tour/industry/monthly?industry_large=운송업&industry_mid=항공운송&start=2023-03&end=2026-02
 /api/spending/tour/industry/monthly?industry_large=전체&start=2023-03&end=2026-02
 /api/visitors/monthly?start=2023-03&end=2026-02
+/api/visitors/season/national?start=2023-03&end=2026-02
 /api/visitors/season/segments?dim=age
 /api/visitors/season/segments?dim=country&start=2023-03&end=2023-05
+/api/visitors/season/segments?dim=country&start=2023-03&end=2026-02
 /api/visitors/season/segments?dim=country&start=2023-06&end=2023-08
 /api/visitors/season/segments?dim=country&start=2023-09&end=2023-11
 /api/visitors/season/segments?dim=country&start=2023-12&end=2024-02
