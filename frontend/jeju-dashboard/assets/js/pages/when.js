@@ -31,7 +31,7 @@
   (function next(i) {
     if (i === files.length) return start();
     const s = document.createElement('script');
-    s.src = dir + files[i] + '?v=20261223m2'; s.onload = s.onerror = () => next(i + 1);
+    s.src = dir + files[i] + '?v=20261223r9'; s.onload = s.onerror = () => next(i + 1);
     document.head.appendChild(s);
   })(0);
 
@@ -203,7 +203,7 @@
       const head = B.all ? blk('가장 붐비는 달 · 가장 한산한 달', [`<b>${hi.lab} ${man(hi.v)} 명</b> (${sgn(hi.dev)}) ↔ <b>${lo.lab} ${man(lo.v)} 명</b> (${sgn(lo.dev)})`, `두 달의 차이는 한 달에 <b>${man(hi.v - lo.v)} 명</b>이에요.`])
           + blk(`${S}은 1년 중 어디쯤`, [B.cols.filter(c => c.mine).sort((a, b) => a.m % 12 - b.m % 12).map(c => `${c.lab} <b>${q.indexOf(c) + 1}번째</b>`).join(' · ') + ` <small>(많이 온 순서, ${q.length}달 중)</small>`])
         : hi === lo ? one(hi, '이 달은') : one(hi, '평소보다 가장 많이 온 달') + one(lo, '평소보다 가장 적게 온 달');
-      return `<div class="sk-ex${B.cols.length > 12 ? ' sm' : ''}">${head}${blk('날씨 때문일까?', wxT)}${blk('그래서 할 일', (top === low ? [low] : [low, top]).map(x => act(x.m)))}</div>`;
+      return `<div class="sk-ex${B.cols.length > 12 ? ' sm' : ''}">${head}${blk('날씨 때문일까?', wxT)}${SK.aiPart('mon', S, { cmp: B.all, hd: b => `<div class="sk-aph"><h4>그래서 할 일</h4>${b}</div>` }, (top === low ? [low] : [low, top]).map(x => `<p>${act(x.m)}</p>`).join(''))}</div>`;
     }
     const more = (id, t) => ` <button type="button" class="sk-more" data-skpop="${id}">${t}</button>`;
     const ymK = ym => `${ym.slice(0, 4)}년 ${+ym.slice(5)}월`;
@@ -296,8 +296,8 @@
       const say = top && `많이 온 ${S} 달은 적게 온 달보다 <b>${top[0].f.label}${iga(top[0].f.label)} ${W(top[0].f)[up(top[0]) ? 0 : 1]}고</b>, <b>${top[1].f.label}${iga(top[1].f.label)} ${W(top[1].f)[up(top[1]) ? 0 : 1]}${{ 높: '았', 낮: '았', 많: '았', 적: '었' }[W(top[1].f)[up(top[1]) ? 0 : 1]]}어요</b>.`;
       return H(T, '', `입도객이 많았던 절반 달과 적었던 절반 달의 날씨 평균을 겹쳐 그림 · 흰 점선 = 평균 · 바깥으로 갈수록 평균보다 큰 값 · 두 모양이 많이 벌어진 날씨일수록 입도객과 관계가 커요 · 숫자 = 많이 온 달 / 적게 온 달${(a && a.out) || (b && b.out) ? ' · 이 그래프는 코로나 기간(2020~2023) 달을 뺌' : ''}`)
         + `<div class="sk-legend"><span><i class="sk-sw" style="background:${POS}"></i>많이 온 달</span><span><i class="sk-sw" style="background:${NEG}"></i>적게 온 달 (끊긴 선)</span></div>`
-        + (cmp ? (a ? radar(A, cw_(W5), small() ? 230 : 262, `${S} ${a.n}달`) : note(`${S} 달이 모자라 종합만 보여요`)) + (b ? radar(b.ax(fs), cw_(W5), small() ? 230 : 262, `종합 ${b.n}달`) : '') : radar(A, cw_(W5), small() ? 270 : 440))
-        + (say ? so(`${say}${a.n < 12 ? ` ${a.n}달뿐이라 참고만 하세요.` : ''}`) : '') + bad;
+        + (cmp ? (a ? radar(A, cw_(W5), small() ? 230 : 222, `${S} ${a.n}달`) : note(`${S} 달이 모자라 종합만 보여요`)) + (b ? radar(b.ax(fs), cw_(W5), small() ? 230 : 222, `종합 ${b.n}달`) : '') : radar(A, cw_(W5), small() ? 270 : 418))
+        + SK.soAi('wx', S, { cmp, after: bad }, say ? `${say}${a.n < 12 ? ` ${a.n}달뿐이라 참고만 하세요.` : ''}` : '많이 온 달과 적게 온 달의 날씨를 비교해 보세요.');
     }
 
     // 화면 3: 달마다 판단표. 붐빔·한산 = 종합 월평균보다 5% 넘게 많고 적음
@@ -339,7 +339,7 @@
     // 화면 3: 달마다 한 칸 — 해마다 꺾은선 + 그해 날씨 · 붐빔/한산 · 조심할 날씨 · 할 일 한 줄. 누르면 팝업
     function plan(S, M, C) {
       const ms = { 봄: [3, 4, 5], 여름: [6, 7, 8], 가을: [9, 10, 11], 겨울: [12, 1, 2] }[S].map(m => monthInfo(m, M, C)).filter(Boolean), all = ms.flatMap(x => x.q.map(p => p.v)).concat(ms[0].avA), lo = Math.min(...all), hi = Math.max(...all), pad = (hi - lo) * .08;
-      return `<div class="sk-mg">${ms.map(x => `<button type="button" class="sk-mc on" data-skpop="m:${x.m}" aria-label="${x.m}월 자세히"><span class="hd">${x.m}월 <span class="sk-tier ${x.tier.c}">${x.tier.t}</span><small>${sgn(x.d)}</small></span>${yRows(byYr(x.q), small() ? 330 : cw_(W12) / 3 - 40, small() ? 240 : 470, HEX[S], x.avA, x.rk.map(k => ({ f: k.f, vals: x.q.map(p => k.f.values[p.i]) })), [lo - pad, hi + pad])}`
+      return `<div class="sk-mg">${ms.map(x => `<button type="button" class="sk-mc on" data-skpop="m:${x.m}" aria-label="${x.m}월 자세히"><span class="hd">${x.m}월 <span class="sk-tier ${x.tier.c}">${x.tier.t}</span><small>${sgn(x.d)}</small></span>${yRows(byYr(x.q), small() ? 330 : cw_(W12) / 3 - 40, small() ? 240 : 345, HEX[S], x.avA, x.rk.map(k => ({ f: k.f, vals: x.q.map(p => k.f.values[p.i]) })), [lo - pad, hi + pad])}`
         + `<span class="ln"><b>조심할 날씨</b> ${x.wx ? `${x.wx.f.label} ${num(x.wx.a)}${x.wx.f.unit}` : '특별히 없음'}</span><span class="ln"><b>할 일</b> ${x.tier.a}${x.wx ? `, ${WACT[x.wx.f.key]}` : ''}</span></button>`).join('')}</div>`;
     }
     // 화면 3 종합 비교: 12달 원형. 고리(종합 평균)보다 바깥 = 붐빔, 안쪽 = 한산. 달을 누르면 팝업
@@ -441,12 +441,14 @@
           + `<div class="sk-legend"><span><i class="sk-sw" style="background:#fff"></i>그 날씨가 약한 달</span><span><i class="sk-sw" style="background:${NEG}"></i>강한 달 (덜 옴)</span><span><i class="sk-sw" style="background:${POS}"></i>강한 달 (더 옴)</span><span>◆ 평균</span>${c2 ? `<span><i class="sk-sw" style="background:${HEX[S]};border-radius:50%"></i>${S} 달 (상자는 종합 ${M.MON.length}달)</span>` : ''}</div>` + boxes(list, S, cw_(W7), small() ? 480 : 620, c2)),
         cell(5, radarCell(S, C, c2))
       ] });
+      const lh = q => `<b>${q[0].m}월</b>이 가장 한산하고 <b>${q[q.length - 1].m}월</b>이 가장 붐벼요`, all12 = [...Array(12)].map((_, i) => monthInfo(i + 1, M, C)).filter(Boolean).sort((x, y) => x.v - y.v);
+      const planAi = SK.soAi('plan', S, { cmp: c3 }, c3 ? `1년 중 ${lh(all12)}.` : ms.length > 1 ? `${S} 중 ${lh(ms)}.` : `${S}은 ${low.m}월 자료만 있어요.`);
       const T3 = `붐비는 달·한산한 달 = 종합보다 5% 넘게 많고 적은 달 · 조심할 날씨 = 그 계절 평균보다 심한 날씨 · 할 일은 자료를 보고 만든 제안이에요 · 월별 자료라 하루하루 날씨의 영향은 보이지 않아요${S === '겨울' ? ' · 제주에는 한파일(최저 -12℃ 이하)이 없어 영하인 날로 추위를 봐요' : ''} · 달을 누르면 팝업으로 자세히`;
       // 종합 비교 스위치는 켜도 꺼도 화면 오른쪽 끝 같은 자리 (켜면 오른쪽 칸 제목 줄에)
       screens.push({ t: '어느 달에 무엇을', cells: c3 ? [
         cell(7, H('1년 열두 달, 언제 붐비고 언제 비나', small() ? viewSeg(S, 'plan') : '', `흰 점선 고리 = 종합 월평균 ${man(avA)} 명 · 고리보다 바깥 = 붐빔, 안쪽 = 한산 · 숫자 = 종합보다 몇 % · 달 옆 글자 = 조심할 날씨 · 색 = ${S} · ${T3}`) + clock(S, M, C, cw_(W7), small() ? 330 : 640)),
-        cell(5, H('그래서 달마다 무엇을 할까', small() ? '' : viewSeg(S, 'plan'), T3) + groups(M, C))
-      ] : [cell(12, H(`그래서 ${S} 어느 달에 무엇을 할까`, viewSeg(S, 'plan'), `꺾은선 = 해마다 그 달 입도객 (세로축은 0부터가 아니에요) · 흰 점선 = 종합 월평균 ${man(avA)} 명 · 빈 점 = 코로나 기간 · 주황 칸 = 그 날씨가 가장 심했던 해 · ${T3}`) + plan(S, M, C))] });
+        cell(5, H('그래서 달마다 무엇을 할까', small() ? '' : viewSeg(S, 'plan'), T3) + groups(M, C) + planAi)
+      ] : [cell(12, H(`그래서 ${S} 어느 달에 무엇을 할까`, viewSeg(S, 'plan'), `꺾은선 = 해마다 그 달 입도객 (세로축은 0부터가 아니에요) · 흰 점선 = 종합 월평균 ${man(avA)} 명 · 빈 점 = 코로나 기간 · 주황 칸 = 그 날씨가 가장 심했던 해 · ${T3}`) + plan(S, M, C) + planAi)] });
       return { meta: '숫자·달·날씨를 누르면 자세히 · 아래로 내리면 다음 화면', screens };
     }
     if (!document.getElementById('sk-when-css')) {
@@ -473,6 +475,8 @@
         .sk-ex{flex:1;display:flex;flex-direction:column;justify-content:space-between;gap:calc(10*var(--u))}
         .sk-ex>div{border-top:1px solid rgba(255,255,255,.25);padding-top:calc(9*var(--u))}
         .sk-ex h4{margin:0 0 calc(4*var(--u));font-size:calc(16*var(--u));color:var(--accent)}
+        .sk-ex .sk-aph{margin-bottom:calc(4*var(--u))}.sk-ex .sk-aph h4{margin:0}
+        .sk-ex .sk-ap{--afs:14.5;--ans:38}
         .sk-ex p{margin:0;font-size:calc(15.5*var(--u));line-height:1.6;color:rgba(255,255,255,.92)}
         .sk-ex.sm{gap:calc(6*var(--u))}.sk-ex.sm>div{padding-top:calc(7*var(--u))}.sk-ex.sm h4{font-size:calc(14.5*var(--u));margin-bottom:calc(2*var(--u))}.sk-ex.sm p{font-size:calc(14*var(--u));line-height:1.48}
         .sk-ex b{color:#fff}.sk-ex small{font-size:calc(12.5*var(--u));color:rgba(255,255,255,.8)}
@@ -481,7 +485,6 @@
         .sk-gp .hd{display:flex;flex-wrap:wrap;align-items:center;gap:calc(8*var(--u)) calc(12*var(--u));font-size:calc(17*var(--u))}
         .sk-gp ul{margin:calc(10*var(--u)) 0 0;padding-left:calc(18*var(--u));font-size:calc(15*var(--u));line-height:1.65}
         @media (max-width:860px){.sk-mg{grid-template-columns:minmax(0,1fr)}.sk-lead p{font-size:calc(14*var(--u))}}
-        .sk-sub{margin-top:calc(8*var(--u));font-size:calc(13*var(--u));font-weight:700;color:var(--accent)}
         .sk-mo{border:0;padding:0;background:none;color:#fff;font:inherit;font-weight:700;cursor:pointer;text-decoration:underline;text-underline-offset:calc(3*var(--u))}
         .sk-mo.on,.sk-me{color:var(--accent)}
         .sk-mo:focus-visible{outline:2px solid #fff;outline-offset:2px}
