@@ -98,9 +98,8 @@ window.JejuSub = (function () {
       }
       placePins();
       if (def.load && foot) {
-        foot.textContent = data
-          ? '실제 데이터 · 팀 DB'
-          : '서버에 연결되지 않아 예시값을 보여 줍니다';
+        foot.hidden = !!data;   // 출처·내부 정보는 화면에 쓰지 않음 (2026-12-23 강사 피드백)
+        foot.textContent = data ? '' : '서버에 연결되지 않아 예시값을 보여 줍니다';
       }
     }
 

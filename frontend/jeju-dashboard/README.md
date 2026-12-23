@@ -55,7 +55,7 @@ jeju-dashboard/
 ## 실제 데이터(API) 보기
 
 1. 백엔드 서버 켜기 (저장소의 `backend/` 폴더에서): `uvicorn app.main:app --reload` → http://127.0.0.1:8000/docs 에서 API 확인
-2. Live Server로 `when.html` 열기 → 화면 아래에 **"실제 데이터 · 팀 DB"**라고 나오면 연결된 것
+2. Live Server로 `when.html` 열기 → 아래에 "서버에 연결되지 않아 …" 안내가 없으면 연결된 것
 3. 서버가 꺼져 있으면 `data.js` 예시값으로 그리고, 아래에 "서버에 연결되지 않아 예시값을 보여 줍니다"라고 나옴
 4. 서버 주소가 다르면 페이지 주소 뒤에 `?api=http://주소:포트`를 붙임
 

@@ -87,7 +87,7 @@ AI_TEAM_TOKEN=       # 강사님이 준 팀 토큰 (AI 인사이트)
 AI_BASE_URL=         # AI 서버 주소 (디스코드에서 확인, 비우면 AI 해설만 안 나옴)
 ```
 
-- 화면 왼쪽 아래에 **"실제 데이터 · 팀 DB"**가 보이면 API에 연결된 것입니다. 서버가 꺼져 있으면 예시값이 나옵니다. 자세한 오류 원인은 화면이 아니라 `backend/logs/app.log`에 남습니다.
+- 서버가 꺼져 있으면 예시값이 나옵니다. API가 켜져 있는지는 http://127.0.0.1:8000/docs 가 열리는지로 확인합니다 (출처 문구는 화면에 쓰지 않음). 자세한 오류 원인은 화면이 아니라 `backend/logs/app.log`에 남습니다.
 - 테스트: `backend/`에서 `python -m pytest tests -q` (130개 이상, DB가 없으면 DB가 필요한 테스트만 건너뜀)
 - DB 구조(테이블 67개 = 기준점 61 − 렌터카 1 + 성·연령 2 + 이미 있던 표 기록 6 − 지운 표 1)는 Alembic 마이그레이션으로 관리: `pip install -r db/requirements.txt` → `db/`에서 `alembic history` · `python check_baseline.py` ([db/README.md](db/README.md))
 - 자주 나는 오류와 해결은 [이슈 관리 · 트러블슈팅](docs/07_이슈_관리.md)

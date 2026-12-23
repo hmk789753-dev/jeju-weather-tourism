@@ -18,6 +18,11 @@ def test_screen_uses_safe_dom_only():
     assert found(r"\.(innerHTML|outerHTML)\b|insertAdjacentHTML|document\.write|\bon(click|error|load)=[\"']", files) == []
 
 
+def test_no_source_label_on_screen():
+    # 2026-12-23 강사 피드백: 출처·내부 정보 문구는 화면에 쓰지 않음
+    assert found(r"실제 데이터 · 팀 DB", (ROOT / "frontend").rglob("*.js")) == []
+
+
 def test_no_request_url_in_backend():
     assert found(r"request\.url", (ROOT / "backend" / "app").rglob("*.py")) == []
 

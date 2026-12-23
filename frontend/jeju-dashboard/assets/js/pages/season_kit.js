@@ -499,8 +499,9 @@ window.SK = (function () {
   function afterDraw() {
     setTimeout(() => {
       const foot = document.querySelector('.sub-foot');
+      if (foot) foot.hidden = false;   // 공통 코드(sub.js)가 숨겨도, 검색 수 주의와 자료 출처는 보여 줌
       if (foot) foot.textContent = SRC === 'api'
-        ? `실제 데이터 · 팀 DB · 검색 수는 실제 방문객 수가 아님`
+        ? '검색 수는 실제 방문객 수가 아님'
         : `${OFF_TX}. 저장해 둔 2026-12-16 자료를 보여 줍니다`
       if (foot && def && def.foot) foot.textContent += ' · ' + def.foot;
       if (def && def.after) def.after();
