@@ -65,8 +65,15 @@ window.JejuAPI = (function () {
     return cache[u];
   }
 
+  // 화면에 보여 줄 실패 이유: 백엔드가 준 짧은 문구 → 없으면(연결 안 됨) 서버 안내. 주소·파일 이름은 쓰지 않음
+  function why(err) {
+    if (err && typeof err.detail === 'string' && err.detail) return err.detail;
+    return !err || !err.status || err.status === 503 ? '현재 서버가 켜져 있지 않습니다. 잠시 후 다시 이용해 주세요.' : '자료를 불러오지 못했습니다. 잠시 후 다시 이용해 주세요.';
+  }
+
   return {
     base: BASE,
+    why: why,
     get: get,
     // 대시보드 계절 키 → API 계절 이름 (spring → 봄)
     ko: function (key) { return JEJU.seasons[key].ko; }

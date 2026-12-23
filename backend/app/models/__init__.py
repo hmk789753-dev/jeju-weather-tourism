@@ -11,6 +11,7 @@ from app.models.visitor_segment import (
     VisitorGenderAgeMonthly,
     VisitorOriginSigunguMonthly,
 )
+from app.models.weather import WeatherColdwaveDaily, WeatherMonsoon, WeatherStationDaily, WeatherStationMonthly
 
 __all__ = [
     "CardRegionIndustrySales", "DimMonth", "DomesticVisitorPurposeMonthly", "DomesticVisitorTypeMonthly",
@@ -19,4 +20,6 @@ __all__ = [
     # 2026-12-22 최글라라: 관광지 창 · 지역 창 보강
     "DatalabCenterSpotMonthly", "DimRegion", "NavigationArrivalRegionMonthly", "PopularSpot", "PopularSpotMonthly",
     "VisitjejuPlace", "WeatherRegionMonthly",
+    # 2026-12-22 최글라라: 날씨 × 입도객 상관분석
+    "WeatherColdwaveDaily", "WeatherMonsoon", "WeatherStationDaily", "WeatherStationMonthly",
 ]

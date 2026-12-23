@@ -160,7 +160,7 @@ def region_monthly(
         {"start": start, "end": end, "region": region_name, "sigungu": sigungu},
     ).fetchall()
     if region_name and not rows:
-        raise HTTPException(status_code=404, detail=f"읍면동 '{region_name}' 이(가) 없습니다. /api/weather/regions 참고")
+        raise HTTPException(status_code=404, detail=f"읍면동 '{region_name}' 이(가) 없습니다.")
     return rows
 
 

@@ -15,7 +15,7 @@
   var f1 = function (n) { return n.toFixed(1); };
   var KIND_ICON = { '해변·바다': 'wave', '오름·산': 'mount', '숲·정원·자연': 'leaf', '테마·실내': 'grid' };
   var foot = document.querySelector('.foot'), fhead = document.querySelector('.fhead span');
-  var FOOT_DEMO = foot.innerHTML, FHEAD_DEMO = fhead.textContent;
+  var FOOT_DEMO = foot.textContent, FHEAD_DEMO = fhead.textContent;
 
   /* ── API → 화면용 숫자 (계절과 무관한 부분: 한 번만 계산) ── */
   var base = null;   // { live, MV, temp, recent, seasons: { key: {...} } }
@@ -122,18 +122,18 @@
       t += '<div class="t" style="--i:' + k + '">' + use(D.monthlyIcon[k]) + '<b>' + Math.round(B.temp[k]) + '°</b></div>';
       m += '<span style="--i:' + k + '" data-m="' + (k + 1) + '">' + (k + 1) + '월</span>';
     }
-    $('temps').innerHTML = t; $('days').innerHTML = m;
+    JejuDom.set($('temps'), t); JejuDom.set($('days'), m);
 
     if (B.live) {
       var yr = JejuPeriod.range ? JejuPeriod.text() : B.recent[0] + '–' + B.recent[1];
       fhead.textContent = '위: 월평균기온 · 아래: ' + yr + ' 월평균 입도객';
       var gap = (B.filled || []).map(function (ym) { return +ym.slice(5) + '월'; }).join('·');
-      foot.textContent = '실제 데이터 · 팀 DB (API ' + JejuAPI.base + ') · ' + (JejuPeriod.range ? '기간 ' : '최근 3년 ') + yr + ' 평균' +
+      foot.textContent = (JejuPeriod.range ? '기간 ' : '최근 3년 ') + yr + ' 평균' +
         (gap ? ' · ' + gap + '은 기간 안에 자료가 없어 ' + B.filled.map(function (ym) { return ym.replace('-', '.'); }).join('·') + ' 값' : '') +
         ' · 관광지는 검색 수 기준(방문객 수 아님)';
     } else {
       fhead.textContent = FHEAD_DEMO;
-      foot.innerHTML = FOOT_DEMO + ' · 서버에 연결되지 않아 예시값을 보여 줍니다';
+      JejuDom.set(foot, FOOT_DEMO + ' · 서버에 연결되지 않아 예시값을 보여 줍니다');
     }
   }
 
@@ -153,15 +153,15 @@
 
     if (B.live) {
       var kind = x.vsAvg >= 5 ? ' 많은 성수기' : x.vsAvg <= -5 ? ' 적은 비수기' : (x.vsAvg >= 0 ? ' 많은' : ' 적은') + ' 편';
-      $('blurb').innerHTML = (JejuPeriod.range ? JejuPeriod.text() + ' ' : '최근 3년 ') + '월평균 입도객 <b>' + f1(x.visitors) + '만 명</b>, 연평균보다 ' + f1(Math.abs(x.vsAvg)) + '%' + kind + '입니다. ' +
-        (spots && spots[0] ? '검색 1위는 <b>' + spots[0].name + '</b>이고, ' : '') + '평균기온은 ' + f1(x.temp) + '℃입니다.';
+      JejuDom.set($('blurb'), (JejuPeriod.range ? JejuPeriod.text() + ' ' : '최근 3년 ') + '월평균 입도객 <b>' + f1(x.visitors) + '만 명</b>, 연평균보다 ' + f1(Math.abs(x.vsAvg)) + '%' + kind + '입니다. ' +
+        (spots && spots[0] ? '검색 1위는 <b>' + JejuDom.esc(spots[0].name) + '</b>이고, ' : '') + '평균기온은 ' + f1(x.temp) + '℃입니다.');
     } else {
-      $('blurb').innerHTML = s.blurb;
+      JejuDom.set($('blurb'), s.blurb);
     }
 
     $('kLabel').textContent = '제주 · ' + s.ko + ' 평균';
     $('kTrend').textContent = vs;
-    $('kVis').innerHTML = f1(x.visitors) + '<i>만 명</i>';
+    JejuDom.set($('kVis'), f1(x.visitors) + '<i>만 명</i>');
     $('kFor').textContent = f1(x.foreign) + '%'; $('kForN').textContent = '외국인 월 ' + f1(x.foreignN) + '만';
     $('kCoast').textContent = fmt(x.coastal) + '만'; $('kIn').textContent = fmt(x.inland) + '만';
 
@@ -185,10 +185,10 @@
       card.dataset.name = spots ? t.name : ''; card.dataset.kind = spots ? t.kind : '';
     });
 
-    $('bands').innerHTML = bandsFor(s.months);
-    $('dots').innerHTML = s.months.map(function (m, k) {
+    JejuDom.set($('bands'), bandsFor(s.months));
+    JejuDom.set($('dots'), s.months.map(function (m, k) {
       return '<div class="dot" style="left:' + ((m - .5) / 12 * 100) + '%;top:' + (MY[m - 1] / 230 * 100) + '%;--k:' + k + '"><span>' + f1(B.MV[m - 1]) + '</span></div>';
-    }).join('');
+    }).join(''));
     document.querySelectorAll('#days span').forEach(function (el) {
       el.classList.toggle('on', s.months.indexOf(+el.dataset.m) > -1);
     });
