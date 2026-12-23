@@ -3,14 +3,12 @@
    · 2026-12-17 최글라라: 홍미경 님 와이어프레임 톤(유리 패널·흰 글자·한 화면 고정)은 그대로 두고,
      내용을 최글라라 v3 기관용 '언제 오나'(dashboard/season/v3.html)의 구성·문장으로 바꿈.
      (12-17 밤) '보기' 탭 → 누게 오맨처럼 한 페이지 스크롤: 1줄 숫자 카드 4개, 2줄부터 한 줄에 칸 1~2개
-       흐름 → 1년 중 몫·내국인/외국인 → 요일·달 → 날씨가 나쁜 날(Q11) → 4계절 비교(Q1·Q2) → 1년 달력·겨울 비중 → AI 인사이트 자리
+       흐름 → 1년 중 몫·내국인/외국인 → 요일·달 → 날씨가 나쁜 날(Q11) → 4계절 비교(Q1·Q2) → 1년 달력·겨울 비중
      방문객 버튼은 두지 않고 항상 전체 (내국인·외국인은 칸 안에 따로 표시)
-     AI 인사이트 = 자리만 (팀 토큰 규칙 정한 뒤 /api/season/insight 연결)
    · 2026-12-17 최글라라 (1차 회의 수정사항 반영):
      - 분석 기간 = 상단 기간 달력(홍미경 period.js). 비교는 '코로나 전 대비' 대신 '기간 첫해 → 마지막 해'
      - 코로나 내용 축소: 회복률·코로나 3구간 비교·'코로나 구간 표시' 버튼을 빼고,
        추이 그래프의 2020~23에 '코로나' 띠만 남김 (2026-12-21 팀 결정으로 2023 포함)
-     오른쪽 칸 맨 아래 = AI 인사이트 자리 (표시만, 팀 토큰 규칙 정한 뒤 /api/season/insight 연결)
    · 데이터: 팀 백엔드 /api/season/*  (backend/app/routers/season_trend.py, 명세 docs/04_API_명세.md)
        /when · /correlation · /weather-impact(Q11)
    · 2026-12-22 최글라라: 고른 계절의 달만으로 '날씨 × 입도객 상관' 보기로 다시 구성 (/api/season/correlation 의 by_season)
@@ -22,16 +20,17 @@
    · 2026-12-23 최글라라: 긴 스크롤 → 한 화면씩 넘기는 3개 화면 (① 날씨와 관계 ② 입도객 변화 ③ 나쁜 날씨·할 일). 겹치던 숫자·문장은 빼고, 비슷한 그래프는 탭, 설명은 ⓘ 툴팁, 주의는 팝업 대신 ⓘ. 틀은 season_kit.js
    · 2026-12-23 최글라라 (다시 구성): 그래프를 하나씩 따로 두지 않고 질문 순서로 비교 — ① 무슨 일이 있었나(입도객·날씨 여러 개를 달마다 줄 맞춰, 달·날씨를 누르면 팝업으로 이유)
        ② 어떤 날씨가 흔드나(날씨마다 한 줄) ③ 어느 달에 무엇을(달마다 한 칸, 종합은 12달 원형). 막대만 있어 단조로워 ②는 상자 수염·방사형, ③은 꺾은선·원형으로 바꿈. '종합 비교' 스위치는 화면마다 따로 켜짐 · 자세한 숫자와 표는 팝업
-   · 계산·차트·스타일은 season_kit.js (이 파일이 불러옴). 서버가 꺼지면 season_sd*.js 값으로 그림
+   · 계산·차트·스타일은 season_kit.js (이 파일이 불러옴). 서버가 꺼지면 api.js 가 저장된 예시값(api_example.js)을 줌
+   · AI 해설은 버튼을 눌렀을 때만: /api/season/insight(AI 창) · /insight/part('그래서' 자리)
    ───────────────────────────────────────────────────────────── */
 (function () {
-  // 필요한 내 파일 3개를 차례로 불러온 뒤 시작 (HTML 은 고치지 않음)
+  // 필요한 내 파일을 불러온 뒤 시작 (HTML 은 고치지 않음)
   const dir = document.currentScript.src.replace(/[^/]*$/, '');
-  const files = ['season_sd.js', 'season_sd3.js', 'season_kit.js'];
+  const files = ['season_kit.js'];
   (function next(i) {
     if (i === files.length) return start();
     const s = document.createElement('script');
-    s.src = dir + files[i] + '?v=20261223r11'; s.onload = s.onerror = () => next(i + 1);
+    s.src = dir + files[i] + '?v=20261223r12'; s.onload = s.onerror = () => next(i + 1);
     document.head.appendChild(s);
   })(0);
 

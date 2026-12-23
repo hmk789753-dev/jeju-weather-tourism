@@ -4,7 +4,7 @@
      내용을 최글라라 v3 기관용 '어디 가나'(dashboard/season/v3.html)의 구성·문장으로 바꿈.
      (12-17 밤) '보기' 탭 → 누게 오맨처럼 한 페이지 스크롤: 1줄 숫자 카드 4개, 2줄부터 한 줄에 칸 1~2개
        지도 + 검색 Top 5(순위 막대) → 순위 흐름(bump) → 관심 지역 변화(Q7) → 이 계절에만 뜨는 곳·유형(도넛)
-       → 연령대별 Top 3 → 중심 관광지(내비 동선, 2026-12-21 유료관광지 입장객 대신) → 날씨 × 유형(Q12) → 4계절 한눈에 → AI 인사이트 자리
+       → 연령대별 Top 3 → 중심 관광지(내비 동선, 2026-12-21 유료관광지 입장객 대신) → 날씨 × 유형(Q12) → 4계절 한눈에
      지도 핀·읍면 이름을 누르면 오른쪽에 지역 살펴보기(/api/season/region)가 열림
    · 2026-12-17 최글라라 (1차 회의 수정사항 반영):
      - 분석 기간 = 상단 기간 달력(홍미경 period.js, api.js 가 start·end 를 붙임). 비교는 '코로나 전' 대신 '기간 첫해 → 마지막 해'
@@ -14,15 +14,16 @@
        /where · /region-change(Q7) · /weather-kind(Q12) · /region · /center-spots · /card-region
    · 2026-12-23 최글라라: 긴 스크롤 → 한 화면씩 넘기는 3개 화면 (① 어디로 가나 ② 관심과 소비 ③ 관광지 유형·할 일). 지도 옆 칸은 탭 3개(검색·동선 / 이 계절에만 / 연령대), 숫자 카드는 첫 화면에 안 보이는 내용만(누르면 그 그래프로). 틀은 season_kit.js
    · 인기관광지는 '검색 수' 기준 관심도이며 실제 방문객 수가 아님
-   · 계산·차트·스타일은 season_kit.js (이 파일이 불러옴). 서버가 꺼지면 season_sd*.js 값으로 그림
+   · 계산·차트·스타일은 season_kit.js (이 파일이 불러옴). 서버가 꺼지면 api.js 가 저장된 예시값(api_example.js)을 줌
+   · AI 해설은 버튼을 눌렀을 때만: /api/season/insight(AI 창) · /insight/part('그래서' 자리)
    ───────────────────────────────────────────────────────────── */
 (function () {
   const dir = document.currentScript.src.replace(/[^/]*$/, '');
-  const files = ['jeju_coast.js', 'jeju_emd.js', 'season_sd.js', 'season_sd3.js', 'season_kit.js'];   // jeju_emd.js = 읍면동 경계 (2026-12-22 홍미경)
+  const files = ['jeju_coast.js', 'jeju_emd.js', 'season_kit.js'];   // jeju_emd.js = 읍면동 경계 (2026-12-22 홍미경)
   (function next(i) {
     if (i === files.length) return start();
     const s = document.createElement('script');
-    s.src = dir + files[i] + '?v=20261223r11'; s.onload = s.onerror = () => next(i + 1);
+    s.src = dir + files[i] + '?v=20261223r12'; s.onload = s.onerror = () => next(i + 1);
     document.head.appendChild(s);
   })(0);
 

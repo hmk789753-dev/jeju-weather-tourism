@@ -7,8 +7,8 @@
    · 2026-12-17 최글라라: '보기' 탭 대신 한 페이지를 스크롤하며 보는 구성으로 바꿈 (sub.js long 모드)
        KPI 4개 → 섹션(번호·제목·질문 + 칸) 여러 개. 오른쪽 위 목차 칩을 누르면 그 섹션으로 이동
        순위·비중은 표 대신 그래프: 순위 막대(hrank) · 순위 흐름(bump) · 도넛(donut) · 링(ring)
-   · 서버가 꺼져 있으면 season_sd.js · season_sd3.js (v3 와 같은 DB 추출값)로 그림
-   · AI 인사이트(교육용 AI 서버) 버튼은 넣지 않음 — 팀 토큰 사용 규칙을 정한 뒤 붙임
+   · 서버가 꺼져 있으면 api.js 가 저장된 예시값(api_example.js)을 대신 줌
+   · AI 는 버튼을 눌렀을 때만 부름: 검색창 아래 AI 창(aiDrop) · 칸마다 '그래서' 해석(aiPart)
    ───────────────────────────────────────────────────────────── */
 window.SK = (function () {
   /* ── 기준 (v3 와 같음) ── */
@@ -43,7 +43,6 @@ window.SK = (function () {
 
   /* ── 데이터: 기관 질문 API (필터 조합마다) ── */
   const QD = {};
-  let SRC = 'api';
   /* 2026-12-21 최글라라: 기간 = 고른 날짜의 달 그대로 (9월만 고르면 9월만)
      · 공용 기간 달력(period.js)은 계절 단위·최소 1년으로 늘려 JejuPeriod.range 에 담음 → 팀 API(누게 오맨·뭐에 쓰젠)는 그대로 그걸 씀
      · 내 화면(언제 왐서·어디 감나)의 /api/season/* 호출에만 고른 달(JejuPeriod.picked)을 직접 붙임 (api.js 는 직접 준 start·end 를 건드리지 않음) */
@@ -62,11 +61,7 @@ window.SK = (function () {
   function qget(p, o) {
     const k = qkey(p, o);
     if (QD[k]) return Promise.resolve(QD[k]);
-    return JejuAPI.get(p, withPK(p, o)).then(j => (QD[k] = safe(j)), () => {
-      const v = (window.SD3 || {})[k];
-      if (v) { SRC = 'file'; QD[k] = v; }
-      return v || null;
-    });
+    return JejuAPI.get(p, withPK(p, o)).then(j => (QD[k] = safe(j)), () => null);
   }
   const Q = (p, o) => QD[qkey(p, o)] || null;
 
@@ -74,18 +69,16 @@ window.SK = (function () {
   let baseP = null, baseErr = null;
   function base() {
     if (baseP) return baseP;
-    const off = window.SD;
     baseP = Promise.all([JejuAPI.get('/api/season/when', withPK('/api/season/when')), JejuAPI.get('/api/season/where', withPK('/api/season/where'))]).then(safe).then(([w, h]) => {
       const where = Object.assign({}, h); delete where.season; delete where.recent;
-      // 해안선은 DB 에 없는 지도 모양 → jeju_coast.js (없으면 로컬 season_sd.js)
-      const C = window.JEJU_COAST || (off && off.where) || {};
+      // 해안선은 DB 에 없는 지도 모양 → jeju_coast.js
+      const C = window.JEJU_COAST || {};
       where.coast = C.coast; where.islets = C.islets;
-      return prep({ monthly: w.monthly, weather: w.weather, meta: { recent: w.recent }, where }, 'api');
-    }, e => { baseErr = e; return off ? prep(off, 'file') : null; });
+      return prep({ monthly: w.monthly, weather: w.weather, meta: { recent: w.recent }, where });
+    }, e => { baseErr = e; return null; });
     return baseP;
   }
-  function prep(D, src) {
-    if (src === 'file') SRC = 'file';
+  function prep(D) {
     const R0 = D.meta.recent[0], R1 = D.meta.recent[1];
     // 2026-12-21 최글라라: 고른 기간 안의 달만 씀 (계절 단위·최소 1년으로 늘리지 않음 → 9월만 고르면 9월만)
     const P = PK || (window.JejuPeriod && (JejuPeriod.range || JejuPeriod.DEFAULT)) || { start: '2023-03', end: '2026-02' };
@@ -110,7 +103,7 @@ window.SK = (function () {
     const winY = s => { const ys = YEARS.filter(y => has(y, s)); return ys.length ? ys[ys.length - 1] : null; };
     const shareW = s => { if (!SS.every(k => winY(k) != null)) return null; const t = SS.reduce((a, k) => a + G(winY(k), k).v, 0); return 100 * G(winY(s), s).v / t; };
     const fgnW = s => { if (!SS.every(k => winY(k) != null)) return null; const t = SS.reduce((a, k) => a + G(winY(k), k).f, 0); return 100 * G(winY(s), s).f / t; };
-    return { D, W: D.where, src, R0, R1, RL: `${R0}~${R1}`, VY, MON, G, full, lastFull, share, avgPd, inP, inYm, has, part, winY, shareW, fgnW, P };
+    return { D, W: D.where, R0, R1, RL: `${R0}~${R1}`, VY, MON, G, full, lastFull, share, avgPd, inP, inYm, has, part, winY, shareW, fgnW, P };
   }
 
   /* ── 분석 기간 (상단 기간 달력 period.js → /api/season/when 의 recent = [첫 계절연도, 끝 계절연도]) ──
@@ -340,11 +333,6 @@ window.SK = (function () {
   const T = (col, row, html, cls = '') => ({ col, row, cls, html: () => html });
   const K = (icon, label, value, sub, cls = '') => ({ col: 3, row: '1', cls: 'kpi sk-k ' + cls, html: () => `<div class="lb">${use(icon)}${label}</div><div class="v">${value}</div><div class="s">${sub}</div>` });
   const so = (...ys) => ((...xs) => `<div class="sk-so"><b class="t">그래서</b>${xs.length > 1 ? `<ul>${xs.map(x => `<li>${x}</li>`).join('')}</ul>` : `<div>${xs[0]}</div>`}</div>`)(...ys.filter(Boolean));   // 빈 문장은 뺌
-  // AI 인사이트 자리 (표시만 · 실제 AI 호출 없음). items 가 있으면 그 자리에 숫자로 만든 자동 요약을 미리 보여 줌
-  const ai = (title, items) => `<div class="sk-ai" aria-label="AI 인사이트 자리 (준비 중)"><div class="sk-ai-h"><b>AI 인사이트</b><span class="sk-badge">준비 중</span></div>
-    ${items ? `<div class="sk-ai-lab">${title} · 지금은 숫자로 만든 자동 요약</div><ul>${items.map(x => `<li>${x}</li>`).join('')}</ul>` : ''}
-    <div class="sk-note">${items ? '' : '이 보기의 해설·주의할 점·제안 자리 · '}연결 예정</div></div>`;
-  const auto = (title, items) => ai(title, items);
   const note = s => `<div class="sk-note">${s}</div>`;
   // 안내 문구 (2026-12-22 강사 피드백): 서버 주소·파일 이름·오류 코드는 화면에 쓰지 않음
   const OFF_TX = '현재 서버가 켜져 있지 않습니다', LATER = '잠시 후 다시 이용해 주세요', LATER_HTML = `<span style="font-size:calc(12*var(--u));color:rgba(255,255,255,.8)">${LATER}</span>`;
@@ -360,8 +348,6 @@ window.SK = (function () {
       <span>자료가 월 단위라 고른 기간 안의 달만 계산해요. ${S}(${{ 봄: '3~5', 여름: '6~8', 가을: '9~11', 겨울: '12~2' }[S]}월)이 들어가게 기간을 넓히거나, 기간 안에 있는 계절을 보세요.</span>
       <div>${ok.map(s => `<button type="button" data-skgo="${EN[s]}">${s} 보기</button>`).join('')}</div></div>`;
   };
-  // 오른쪽 세로 칸 (그래서 · 자동 요약)
-  const rail = html => T(3, '2 / 4', html.includes('sk-ai') ? html : html + ai(), 'sk-rail');
 
   /* ── 관광 × 날씨 함께 보기 (2026-12-22 최글라라) ──
      pts = [{ ym, s(계절), v(입도객·검색 비중), w(날씨 값), on(고른 계절이면 진하게) }] · 달마다 한 점 (월별 자료)
@@ -601,9 +587,7 @@ window.SK = (function () {
     setTimeout(() => {
       const foot = document.querySelector('.sub-foot');
       if (foot) foot.hidden = false;   // 공통 코드(sub.js)가 숨겨도, 검색 수 주의와 자료 출처는 보여 줌
-      if (foot) foot.textContent = SRC === 'api'
-        ? '검색 수는 실제 방문객 수가 아님'
-        : `${OFF_TX}. 저장해 둔 2026-12-16 자료를 보여 줍니다`
+      if (foot) foot.textContent = '검색 수는 실제 방문객 수가 아님';
       if (foot && def && def.foot) foot.textContent += ' · ' + def.foot;
       if (def && def.after) def.after();
     }, 0);
@@ -713,13 +697,6 @@ window.SK = (function () {
   @media (prefers-reduced-motion:reduce){#tiles.sk-in .tile{animation:none}}
   .kpi.sk-k.on .lb{color:var(--accent);font-weight:700}
   .kpi.sk-k.on .v{text-shadow:0 0 calc(16*var(--u)) rgba(255,255,255,.35)}
-  .sk-ai{margin-top:auto;border:1px dashed rgba(255,255,255,.5);border-radius:calc(12*var(--u));padding:calc(8*var(--u)) calc(10*var(--u));background:rgba(255,255,255,.06);font-size:calc(12*var(--u));line-height:1.45;color:rgba(255,255,255,.9)}
-  .sk-ai-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:calc(3*var(--u))}
-  .sk-ai-h b{font-size:calc(12.5*var(--u))}
-  .sk-badge{font-size:calc(10*var(--u));padding:0 calc(7*var(--u));border-radius:calc(8*var(--u));border:1px solid rgba(255,255,255,.5);line-height:1.6}
-  .sk-ai-lab{font-size:calc(11*var(--u));color:rgba(255,255,255,.7)}
-  .sk-ai ul{margin:calc(3*var(--u)) 0;padding-left:calc(15*var(--u))}
-  .sk-ai li{margin:calc(2*var(--u)) 0}
   .sk-seg{display:flex;gap:calc(3*var(--u));padding:calc(4*var(--u));border-radius:calc(20*var(--u));background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.28);backdrop-filter:blur(calc(14*var(--u))) saturate(1.4);-webkit-backdrop-filter:blur(calc(14*var(--u))) saturate(1.4)}
   .sk-seg button,.sk-chk{border:0;background:none;color:#fff;font:inherit;font-size:calc(13*var(--u));font-weight:600;padding:calc(6*var(--u)) calc(13*var(--u));border-radius:calc(16*var(--u));cursor:pointer;white-space:nowrap}
   .sk-seg button:hover,.sk-chk:hover{background:rgba(255,255,255,.14)}
@@ -813,9 +790,6 @@ window.SK = (function () {
   .sk-in{display:flex;align-items:center;gap:calc(10*var(--u))}
   .sk-in b{display:block;font-weight:600}
   .sk-in small{display:block;font-size:calc(11*var(--u));color:rgba(255,255,255,.7)}
-  .sk-ai ul{list-style:none;padding-left:0}
-  .sk-ai li{padding:calc(6*var(--u)) 0;margin:0;border-top:1px solid rgba(255,255,255,.12)}
-  .sk-ai li:first-child{border-top:0}
   .sk-rings .ar{font-size:calc(20*var(--u));color:rgba(255,255,255,.6)}
 
   .tile svg.ch text{fill:${TX};font-size:12.5px;font-family:inherit}
@@ -827,7 +801,6 @@ window.SK = (function () {
   .kpi.sk-k .v small{font-size:calc(16*var(--u));margin-left:calc(4*var(--u));letter-spacing:0}
   .kpi.sk-k .s{font-size:calc(11.5*var(--u));line-height:1.35;white-space:normal}
   .kpi.sk-k.up .v{color:#ffd0c2}.kpi.sk-k.down .v{color:#cde9ff}
-  .sk-rail{overflow:auto;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.35) transparent;gap:calc(9*var(--u))}
   .sk-none{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(10*var(--u));text-align:center;padding:calc(24*var(--u))}
   .sk-none b{font-size:calc(22*var(--u));color:#fff}
   .sk-none span{font-size:calc(13*var(--u));line-height:1.6;color:rgba(255,255,255,.78);max-width:calc(520*var(--u))}
@@ -895,7 +868,6 @@ window.SK = (function () {
     .sk-row{flex-wrap:wrap;height:auto}
     .sk-meta{white-space:normal}
     .tile svg.ch{min-height:calc(190*var(--u))}
-    .sk-rail{overflow:visible}
     .sk-cols{grid-template-columns:repeat(2,1fr)}
     .tiles.long .tile.more svg.ch{min-height:0}
     .sk-ages{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -1248,7 +1220,7 @@ window.SK = (function () {
     fmt, pct, sgn, pp, esc, seasonOf, use, st, vtl, qget, Q, qkey, withPK,
     tabCell, info, fitW, lines, stack, groups, gbars, dbars, mlines, svg, tx, gl, hrank, rchip, donut, ring, bump, kp, cell, covidOn, big, band, itable,
     aiPart, soAi, pops, popShut, kpop, ptable, eq, basis,
-    H, T, K, so, auto, ai, note, none, fail, safe, rail, layout, page, aiDrop,
+    H, T, K, so, note, none, fail, safe, layout, page, aiDrop,
     corr, wxCorr, rWord, rTxt, wxRead, wxCombo, wxScatter, wxSeg, WXK, WXC,
     redraw: () => Promise.resolve()
   };
