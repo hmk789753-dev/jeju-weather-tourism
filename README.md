@@ -62,7 +62,7 @@
 ```mermaid
 flowchart LR
   A["원본 데이터<br/>기상청 · 제주관광빅데이터플랫폼<br/>한국관광 데이터랩 · VISIT JEJU"] -->|"Python 정제<br/>(weather/ region/ spending/ etl/)"| B[("PostgreSQL 18<br/>jeju_db · 테이블 72개")]
-  B -->|"SQLAlchemy ORM (층 구조)<br/>+ psycopg SQL (전환 전 라우터)"| C["FastAPI<br/>backend/ · API 72개"]
+  B -->|"SQLAlchemy ORM (층 구조)<br/>+ psycopg SQL (분석 3곳)"| C["FastAPI<br/>backend/ · API 72개"]
   C -->|"집계값만<br/>X-Team-Token"| D["교육용 AI 서버<br/>/ai/generate"]
   D -->|"요약 · 위험 · 제안 JSON"| C
   C -->|JSON| E["대시보드<br/>frontend/jeju-dashboard/<br/>HTML · CSS · JS"]
@@ -72,14 +72,12 @@ flowchart LR
 
 ### 백엔드 층 구조와 ORM
 
-`routers`(주소 · 요청 검사) → `services`(계산) → `repositories`(DB 읽기) → `models`(표 = 클래스) 순서로 나눕니다. 방법과 전환 계획은 [09 층 구조 · ORM](docs/09_백엔드_층구조_ORM.md)에 있습니다.
+`routers`(주소 · 요청 검사) → `services`(계산) → `repositories`(DB 읽기) → `models`(표 = 클래스) 순서로 나눕니다. 라우터 11개 모두 SQL을 직접 실행하지 않습니다. 방법과 진행 현황은 [09 층 구조 · ORM](docs/09_백엔드_층구조_ORM.md)에 있습니다.
 
 | 상태 (2026-12-23 `main` 기준) | 라우터 |
 |---|---|
-| ORM으로 바꿈 | `forecast`(본보기), `briefing`, `insights`, `season_trend`, `visitors` |
-| 대부분 바꿈 | `season` (크루즈 부분 SQL 5곳이 남음) |
-| 층만 나눔 | `analysis` (같은 달 평균과의 비교 · 상관계수 SQL을 `repositories`로 옮김) |
-| 아직 SQL | `spending` 10곳, `region` 7곳, `weather` 6곳, `analysis_spending` 2곳 |
+| ORM으로 바꿈 | `forecast`(본보기), `briefing`, `insights`, `season`, `season_trend`, `visitors`, `weather`, `region`, `spending`, `analysis_spending` |
+| 층만 나눔 | `analysis` (같은 달 평균과의 비교 · 상관계수를 DB가 계산하는 SQL 3곳은 `repositories/analysis_repository.py`에 그대로 둠) |
 
 화면에 중요한 기능부터 바꿨습니다. 한 번에 라우터 하나씩, `backend/tools/api_snapshot.py`로 바꾸기 전과 후의 응답이 같은지 비교하며 옮깁니다.
 

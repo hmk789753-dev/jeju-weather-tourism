@@ -84,7 +84,7 @@ return list(db.scalars(stmt))
 | `AVG(x) OVER (PARTITION BY month)` | `func.avg(T.x).over(partition_by=T.month)` |
 | `JOIN w USING (ym)` | `.join(W, W.ym == T.ym)` |
 | `WITH cte AS (...)` | `cte = select(...).cte("cte")` |
-| `ROUND(x::numeric, 1)` | 서비스에서 `round(x, 1)` (계산은 서비스로) |
+| `ROUND(x::numeric, 1)` | 서비스에서 `visitor_service.rounded(x, 1)`. 파이썬 `round()`는 0.25 → 0.2, DB는 0.3이라 값이 달라질 수 있음 |
 
 - 집계(SUM·AVG·GROUP BY)는 DB에서 하는 게 빠르므로 **리포지토리에 그대로** 둡니다. 다만 비율·편차·예측처럼 "읽은 뒤의 계산"은 서비스로 옮깁니다.
 - 결과 행: 모델 전체를 읽으면 `db.scalars(stmt)`(객체 목록), 고른 열만 읽으면 `db.execute(stmt).mappings().all()`(dict 목록).
@@ -93,24 +93,28 @@ return list(db.scalars(stmt))
 
 - **DB 구조는 ORM으로 바꾸지 않습니다.** `Base.metadata.create_all()`은 쓰지 않습니다. 테이블 추가·변경은 지금처럼 [`db/`](../db/README.md) Alembic 마이그레이션으로 합니다.
 - Alembic의 `target_metadata`는 아직 `None`입니다. 모델이 72개 테이블(main 기준, 0001~0007)을 다 갖추기 전에 연결하면 `--autogenerate`가 "모델에 없는 테이블 = 지울 테이블"로 봅니다.
-- 기존 `app/db.py`(psycopg)는 모든 라우터를 옮길 때까지 그대로 둡니다. 두 방식이 한동안 같이 돕니다.
+- 기존 `app/db.py`(psycopg)는 분석 SQL 3곳(`analysis_repository`, `analysis` · `insights`가 씀)과 `/api/health` 때문에 남아 있습니다.
 - 접속 정보는 둘 다 레포 루트 `.env`의 `PG*` 값입니다. 코드에 비밀번호를 쓰지 않습니다.
 - **DB 오류는 라우터에서 잡지 않습니다** (2026-12-22 강사 피드백). [`app/logging_setup.py`](../backend/app/logging_setup.py)가 한 곳에서 ORM 연결 실패 → 503, 그 밖의 DB 오류 → 500으로 바꾸고, 응답에는 짧은 문구만 넣습니다 (DB 주소·포트·SQL 원문은 로그에만). 라우터에 `try / except OperationalError`를 쓰지 마세요.
 - **503은 'DB 꺼짐'에만 씁니다** (2026-12-23). 화면(`api.js`)은 'DB 꺼짐' 문구가 온 503을 받으면 30초 동안 모든 메뉴를 예시값으로 바꿉니다. 그래서 **자료가 없으면 404, 계산할 자료가 모자라면 422**로 돌려줍니다 (예: `/api/forecast/visitors`의 `NotEnoughData` → 422, PR #56).
 
 ## 7. 진행 현황
 
-2026-12-22 기준 (라우터 안 `conn.execute` 수는 그때 센 값)
+2026-12-23 PR #82까지 기준 (라우터 안 `execute(` 수). **라우터 11개 모두 0**입니다. SQL을 전부 없앤 것은 아니고, 분석용 SQL 3곳이 `repositories/analysis_repository.py`에 남아 있습니다.
 
 | 라우터 | 담당 | ORM · 층 구조 | 남은 SQL |
 |---|---|---|---|
 | `forecast.py` | 홍미경 | ✅ 전환 (2026-12-21, 팀 본보기) | 0 |
 | `insights.py` | 최글라라 | ✅ 전환 (리포지토리 `insight_repository`, 서비스 `insight_service`). 다른 라우터 함수를 부르지 않음 | 0 |
-| `season.py` | 김경철 | 🔶 방문객 부분(`/api/visitors/season/*`) 전환, 소비 ORM 전환은 PR #34(12-23 병합) | 5 (12-23 main) |
+| `season.py` | 김경철 | ✅ 전환: 방문객(12-21) · 소비(PR #34) · 크루즈(12-23, PR #80). 리포지토리 `visitor_season_repository` · `spending_season_repository` · `cruise_repository`, 서비스 `visitor_season_service` · `spending_season_service` · `cruise_service`, `schemas/season` · `schemas/cruise` | 0 |
 | `season_trend.py` | 최글라라 | ✅ 전환 (2026-12-22): 얇은 라우터 + 서비스 6개(`season_period` · `season_when` · `season_where` · `season_place` · `season_weather` · `season_insight`) + `season_trend_repository` + `schemas/season_trend`. 12-23에 새 기능을 같은 구조로 더함: 서비스 `season_view`(AI 창의 핵심 숫자) · `season_part`('그래서' 인사이트) · `correlation`(날씨 × 입도객) · `spot`(관광지 창), 리포지토리 `correlation_repository` · `spot_repository` | 0 |
 | `analysis.py` | 최글라라 | 🔶 층만 나눔: SQL은 `analysis_repository`, 해석 문장은 `analysis_service`. 창 함수·`corr()`이라 SQL 문장은 그대로 | 0 (리포지토리에 3) |
 | `visitors.py` | 최글라라 | ✅ 전환 (2026-12-23): 리포지토리 `visitor_repository`, 서비스 `visitor_service`, `schemas/visitors` | 0 |
-| `spending.py` · `region.py` · `weather.py` · `analysis_spending.py` | 김경철 · 최글라라 | ⬜ | 25 |
+| `briefing.py` | 홍미경 | ✅ 처음부터 층 구조로 만듦 (PR #42): 리포지토리 `briefing_repository`, 서비스 `briefing_service` · `briefing_extra`, `schemas/briefing` | 0 |
+| `weather.py` | 최글라라 | ✅ 전환 (2026-12-23, PR #75): 리포지토리 `weather_repository`, 서비스 `weather_service`(제주 평균 반올림), `schemas/weather` | 0 |
+| `region.py` | 최글라라 | ✅ 전환 (2026-12-23, PR #76): 리포지토리 `region_repository`, `schemas/region`, 모델 `marine`. 계산이 없어 서비스는 만들지 않음 | 0 |
+| `analysis_spending.py` | 김경철 | ✅ 전환 (2026-12-23, PR #78): 리포지토리 `analysis_spending_repository`, 서비스 `analysis_spending_service`, `schemas/analysis_spending` | 0 |
+| `spending.py` | 김경철 | ✅ 전환 (2026-12-23, PR #82): 리포지토리 `spending_repository`, `schemas/spending`, 모델 `spending_yearly`. 계산이 거의 없어 서비스는 만들지 않음 | 0 |
 
 ## 8. 남은 전환 계획
 
@@ -119,7 +123,8 @@ return list(db.scalars(stmt))
 | 순서 | 할 일 | 왜 이 순서인가 |
 |---|---|---|
 | 1 | `season.py`의 AI 해설 코드(근거 번호 붙이기 · 프롬프트 · `basis` 읽기)를 지우고 `services/insight_service.py`의 `numbered_prompt` · `answer_with_evidence`를 쓰기 (`season_trend.py`는 2026-12-22에 바꿈) | 두 벌이라 한쪽만 고치면 답 형식이 달라짐 (이슈 T6과 같은 종류) |
-| 2 | AI 해설에서 숫자 모으기(DB)와 AI 부르기를 나눠, DB 연결을 먼저 돌려주기. `insights.py` · `season_trend.py`는 AI를 부르기 직전에 연결을 닫게 함(2026-12-22), **`season.py`가 남음** | AI를 기다리는 최대 60초 동안 DB 연결을 잡고 있음 |
+| 2 | ~~AI 해설에서 숫자 모으기(DB)와 AI 부르기를 나눠, DB 연결을 먼저 돌려주기~~ ✅ `insights.py` · `season_trend.py` 2026-12-22, `season.py`도 AI를 부르기 직전에 연결을 닫음 | AI를 기다리는 최대 60초 동안 DB 연결을 잡고 있음 |
 | 3 | ~~`insights.py`가 부르는 `analysis.visitors_monthly`·`correlation`을 `repositories/analysis_repository.py`로 옮기기~~ ✅ 2026-12-22 | 라우터가 다른 라우터 함수를 부르면 URL 파라미터 변경이 AI 해설까지 깨뜨림 |
-| 4 | 남은 라우터 5개를 하나씩 전환 (`api_snapshot.py`로 전후 비교) | SQL이 적은 파일부터: `analysis_spending` 2곳 → `season` 5 → `weather` 6 → `region` 7 → `spending` 10 (2026-12-23 강사 피드백) |
+| 4 | ~~남은 라우터를 하나씩 전환 (`api_snapshot.py`로 전후 비교)~~ ✅ 2026-12-23: `weather` · `region` · `analysis_spending` · `season` 크루즈 · `spending` | 강사 피드백 ⑤. SQL이 적은 파일부터 라우터 하나에 PR 하나로 옮김 |
+| 5 | `analysis_repository.py`의 SQL 3곳은 **그대로 둠** | 같은 달 평균과의 비교(창 함수)와 상관계수(`corr()`)를 DB가 계산해서 SQL이 더 읽기 쉬움. 바꾸게 되면 §5 표 방법으로 |
 

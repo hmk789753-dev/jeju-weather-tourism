@@ -26,16 +26,17 @@ backend/
 ├─ app/
 │  ├─ main.py          # 서버 시작, 라우터 등록, CORS, /health
 │  ├─ database.py      # ORM(SQLAlchemy) 연결: get_db — 새 코드는 이것을 씀
-│  ├─ db.py            # psycopg 연결: get_conn — 아직 SQL인 라우터만 씀
+│  ├─ db.py            # psycopg 연결: get_conn — 분석 SQL 3곳(analysis · insights)과 /api/health 만 씀
 │  ├─ common.py        # 공통 파라미터 규칙 (year_month, region_name, 기본 기간)
 │  ├─ data_range.py    # 팀 자료 범위 2020-01 ~ 2026-10 검사
 │  ├─ logging_setup.py # 공통: 요청 로그, 오류 처리 (422·500·503)
 │  ├─ ai_client.py     # 교육용 AI 서버 호출, 응답 JSON 정리
 │  ├─ models/        # DB 표 하나 = 클래스 하나 (ORM)
 │  ├─ repositories/  # DB 읽기만
-│  ├─ services/      # 계산만 (DB를 모름)
+│  ├─ services/      # 계산만 (SQL을 쓰지 않음)
 │  ├─ schemas/       # 응답 모양
 │  └─ routers/       # 주소 · 요청 검사만 (층 규칙: docs/09)
+│     ├─ briefing.py      # 기관 브리핑 (홍미경)
 │     ├─ forecast.py      # 다음 3개월 입도객 예측 (홍미경, 층 구조 본보기)
 │     ├─ season_trend.py  # 언제 왐서 · 어디 감나 (최글라라)
 │     ├─ season.py        # 누게 오맨 · 뭐에 쓰젠 (김경철)
@@ -81,7 +82,7 @@ python -m pytest tests -q
 본보기는 `forecast`입니다. 자세한 방법은 [09 층 구조 · ORM](../docs/09_백엔드_층구조_ORM.md)에 있습니다.
 1. `app/models/`: 쓸 표의 모델이 없으면 만들고 `models/__init__.py`에 추가 (충돌하면 양쪽 모델을 모두 남김)
 2. `app/repositories/`: DB 읽기 함수 (`select(...)`)
-3. `app/services/`: 계산 함수 (DB를 모르게)
+3. `app/services/`: 계산 함수 (SQL 없이. 계산할 것이 없으면 만들지 않음)
 4. `app/schemas/`: 응답 모양
 5. `app/routers/<기능>.py`: `router = APIRouter(prefix="/api/<기능>", tags=["<기능>"])`. 주소와 요청 검사만 하고 `Depends(get_db)`로 연결을 받음
 6. `app/main.py`에 `app.include_router(<기능>.router)` 한 줄 추가
