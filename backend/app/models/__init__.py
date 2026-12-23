@@ -9,6 +9,7 @@ from app.models.spending import (
     DatalabForeignSpendingCountryShareMonthly,
     DatalabIndustryGenderAgeSpendingShare,
     DatalabRegionGenderAgeSpendingShare,
+    DatalabTourSpendingIndustryDaily,
     DatalabTourSpendingIndustryMonthly,
     IjtoDiningPriceMonthly,
     IjtoForeignSpendingCountryMonthly,
@@ -28,7 +29,7 @@ from app.models.weather import WeatherColdwaveDaily, WeatherMonsoon, WeatherStat
 __all__ = [
     "BccardIndustrySpendingMonthly", "CardRegionIndustrySales", "DatalabDemandIndexMonthly", "DatalabDemandIndicatorMonthly",
     "DatalabForeignSpendingCountryShareMonthly", "DatalabIndustryGenderAgeSpendingShare", "DatalabRegionGenderAgeSpendingShare",
-    "DatalabTourSpendingIndustryMonthly", "DimMonth",
+    "DatalabTourSpendingIndustryDaily", "DatalabTourSpendingIndustryMonthly", "DimMonth",
     "DomesticVisitorPurposeMonthly", "DomesticVisitorTypeMonthly", "ForeignVisitorCountryMonthly",
     "IjtoDiningPriceMonthly", "IjtoForeignSpendingCountryMonthly", "MarineRegionCoastalType", "RegionWeatherStation",
     "VisitorGenderAgeMonthly", "VisitorIslandMonthly", "VisitorOriginSigunguMonthly",
