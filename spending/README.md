@@ -42,7 +42,7 @@ data/                                  데이터 (GitHub 제외, 각자 PC)
 | # | 규칙 | 이 폴더 코드에서 |
 |---|---|---|
 | 1 | 테이블 구조(생성·삭제·열·기본키·외래키·설명)는 **Alembic 마이그레이션으로만**: 디스코드 알림 → `db/` 마이그레이션 PR → 다른 사람이 Merge → DB 관리자가 `alembic upgrade head` | 적재 코드는 `CREATE`/`DROP` 안 함. DB에 없는 테이블이면 멈추고 `data/migration_drafts/`에 `op.create_table` 초안을 만듦 |
-| 2 | 적재는 **임시표 → UPSERT** ([`etl/upsert.py`](../etl/upsert.py)), `DROP`/`TRUNCATE` 금지 | `etl/upsert.py`를 그대로 씀. 다시 실행해도 안전 |
+| 2 | 적재는 **임시표 → UPSERT** ([`etl/upsert.py`](../etl/upsert.py)), `DROP`/`TRUNCATE` 금지 | `etl/upsert.py`를 그대로 씀. 다시 실행해도 안전. 단, 기본키가 자동 번호(`id`)뿐인 표 3개는 이미 자료가 있으면 쓰기 전에 멈춤 (아래 '다시 실행할 때 주의') |
 | 3 | 모든 테이블에 기본키, `year_month` → `dim_month`, `region_name`/`adm_cd` → `dim_region` 외래키 | 초안에 자동으로 넣음. 기본키 없는 테이블엔 적재 안 함 |
 | 4 | 분석 기간 **2020-01 ~ 2026-10, 월별** | 기간 밖·일별 행이 있으면 멈춤 (팀 합의 때만 `--allow-outside-period`) |
 | 5 | 테이블 설명의 기간 = 실제 데이터 기간 | 적재 후 실제 기간 출력, 다르면 ⚠️ |
@@ -61,6 +61,8 @@ python spending/load_cleaned_xxx.py --dry-run           # 2. 검증 + 기간 점
 python spending/load_cleaned_xxx.py --migration         # 3. 새 테이블이면 초안 → db/migrations PR
 python spending/load_cleaned_xxx.py --by kkc --note "무엇을 왜"   # 4. (Merge·upgrade 후) 적재
 ```
+
+**다시 실행할 때 주의:** `card_region_industry_sales`, `datalab_night_poi_rank`, `datalab_night_poi_category_rank`는 기본키가 자동 번호(`id`)뿐이라 같은 자료를 다시 넣으면 행이 두 배가 됩니다. 그래서 `load_to_postgres.py`는 이 표에 자료가 있으면 DB에 아무것도 쓰지 않고 멈춥니다. 이 표를 빼고 나머지 표만 올리려면 `--skip-existing`을 붙입니다.
 
 | 데이터 | 정제 | 적재 |
 |---|---|---|

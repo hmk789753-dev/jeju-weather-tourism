@@ -205,6 +205,16 @@ def test_who_insight_matches_screen():
     assert "① 어디서 오나" in d["prompt"] and "처음 계절 → 마지막 계절" in d["prompt"]
 
 
+def test_spending_country_share():
+    """나라별 비중 (데이터랩, 연 단위): 겹치는 해마다 하나, 처음 보여 줄 해 = 고른 기간 안에 다 들어가는 마지막 해."""
+    d = client.get("/api/spending/season/country-share", params={"start": "2023-03", "end": "2026-02"}).json()
+    assert [y["year"] for y in d["years"]] == [2023, 2024, 2025, 2026] and d["default_year"] == 2025
+    for y in d["years"]:
+        assert abs(sum(i["share_pct"] for i in y["items"]) - 100) < 1 and len(y["items"]) > 20   # 비중 합 = 100
+        assert y["items"][-1]["country"] == "그 외 나라"
+    assert client.get("/api/spending/season/country-share", params={"start": "2018-03", "end": "2019-02"}).status_code == 422
+
+
 def test_spending_country():
     r = client.get("/api/spending/season/country", params={"start": "2025-03", "end": "2026-02"})
     assert r.status_code == 200
@@ -330,7 +340,7 @@ def test_ai_evidence_for_screen():
     assert [e["opt"] for e in wf] == [{"trView": "year"}] * 3 and "추세(" in wf[0]["text"] and wf[0]["bars"] is None
     wf = wf[1:]   # 소비 분해 (내국인·외국인)
     assert wf[0]["unit"] == "chg" and [b["name"] for b in wf[0]["bars"]][:3] == ["입도객", "1인당", "결제액"]
-    assert any(e["chart"] == "cty" and e["bars"] for e in w) and any(e["opt"] == {"vt": "fo"} for e in w)
+    assert any("나라별 국기 카드" in e["label"] and e["opt"] == {"vt": "fo"} and e["bars"] for e in w) and any(e["opt"] == {"vt": "fo"} for e in w)
     assert _basis('{"basis": [2, 5,7], "summary": "x"') == [2, 5, 7] and _basis('{"summary": "x"}') == []
 
 

@@ -2,7 +2,7 @@
 from collections import defaultdict
 
 from app.schemas.season import (
-    AgeSpendItem, AgeSpendResponse, ConsumerItem, ConsumerResponse, CountrySpendItem, CountrySpendResponse, DecomposeItem, DecomposeResponse,
+    AgeSpendItem, AgeSpendResponse, ConsumerItem, ConsumerResponse, CountryShareItem, CountryShareResponse, CountryShareYear, CountrySpendItem, CountrySpendResponse, DecomposeItem, DecomposeResponse,
     FlowItem, FlowPoint, FlowResponse, FlowWord,
     IndustryAgeItem, IndustryAgeRegion, IndustryAgeResponse, IndustrySeasonItem, IndustrySeasonResponse, PerVisitorPoint, PerVisitorResponse, PerVisitorSeason, SeasonValues,
 )
@@ -148,6 +148,41 @@ def country(start: str, end: str, rows: list[dict], months: dict[str, int], days
         ))
     items.sort(key=lambda i: -sum(getattr(i.spending_krw, s) or 0 for s in SEASONS))
     return CountrySpendResponse(start=start, end=end, industries=inds, months_per_season=months, items=items)
+
+
+def country_share(start: str, end: str, rows: list[dict]) -> CountryShareResponse:
+    """rows: {a 시작, b 끝, c 나라, v %} (연 단위) → 해마다 큰 순서, '기타'는 '그 외 나라'로 맨 뒤.
+    default_year = 집계 기간이 고른 기간 안에 다 들어가는 마지막 해 (없으면 겹치는 마지막 해)."""
+    by: dict[tuple[str, str], list[dict]] = defaultdict(list)
+    for r in rows:
+        by[(r["a"], r["b"])].append(r)
+    years = [
+        CountryShareYear(year=int(a[:4]), start=a, end=b, items=[
+            CountryShareItem(country="그 외 나라" if r["c"] == "기타" else r["c"], share_pct=r["v"])
+            for r in sorted(xs, key=lambda r: (r["c"] == "기타", -r["v"], r["c"]))
+        ])
+        for (a, b), xs in sorted(by.items())
+    ]
+    full = [y for y in years if y.start >= start and y.end <= end]
+    return CountryShareResponse(start=start, end=end, default_year=(full or years)[-1].year, years=years)
+
+
+def country_standouts(d: CountrySpendResponse, season: str) -> list[dict]:
+    """나라마다 외국인 평균보다 가장 두드러지게 많이 쓰는 업종 {country, industry, times 배}. 화면 나라 창과 같은 기준: 3%p 이상이면서 1.15배 이상."""
+    xs = [(i, getattr(i.spending_krw, season)) for i in d.items]
+    xs = [(i, v) for i, v in xs if v]
+    tot = sum(v for _, v in xs)
+    if not tot:
+        return []
+    part = lambda i, k: getattr(i.industry_share_pct[k], season) or 0  # noqa: E731
+    avg = {k: sum(part(i, k) * v for i, v in xs) / tot for k in d.industries}
+    out = []
+    for i, _ in xs:
+        c = [(part(i, k) / avg[k], k) for k in d.industries if avg[k] and part(i, k) - avg[k] >= 3 and part(i, k) / avg[k] >= 1.15]
+        if c and i.country != "그 외 나라":
+            m, k = max(c)
+            out.append({"country": i.country, "industry": k, "times": round(m, 1)})
+    return out
 
 
 def per_visitor(start: str, end: str, rows: list[dict]) -> PerVisitorResponse:

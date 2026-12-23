@@ -5,6 +5,7 @@ from app.models.month import DimMonth
 from app.models.region import DimRegion, MarineRegionCoastalType, NavigationArrivalRegionMonthly, RegionWeatherStation, WeatherRegionMonthly
 from app.models.spending import (
     BccardIndustrySpendingMonthly,
+    DatalabForeignSpendingCountryShare,
     DatalabIndustryGenderAgeSpendingShare,
     DatalabRegionGenderAgeSpendingShare,
     DatalabTourSpendingIndustryMonthly,
@@ -24,7 +25,7 @@ from app.models.weather import WeatherColdwaveDaily, WeatherMonsoon, WeatherStat
 
 __all__ = [
     "BccardIndustrySpendingMonthly", "CardRegionIndustrySales", "DatalabDemandIndexMonthly", "DatalabDemandIndicatorMonthly",
-    "DatalabIndustryGenderAgeSpendingShare", "DatalabRegionGenderAgeSpendingShare",
+    "DatalabForeignSpendingCountryShare", "DatalabIndustryGenderAgeSpendingShare", "DatalabRegionGenderAgeSpendingShare",
     "DatalabTourSpendingIndustryMonthly", "DimMonth",
     "DomesticVisitorPurposeMonthly", "DomesticVisitorTypeMonthly", "ForeignVisitorCountryMonthly",
     "IjtoDiningPriceMonthly", "IjtoForeignSpendingCountryMonthly", "MarineRegionCoastalType", "RegionWeatherStation",
