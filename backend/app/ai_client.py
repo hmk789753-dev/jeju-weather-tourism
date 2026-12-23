@@ -3,12 +3,14 @@
 - 주소: .env 의 AI_BASE_URL. 코드·문서에는 주소를 적지 않습니다 (공개 저장소, 2026-12-22 강사 피드백). 강의실 내부망에서만 닿습니다.
 - 인증: .env 의 AI_TEAM_TOKEN 을 X-Team-Token 헤더로 보냅니다. 토큰은 브라우저 코드에 넣지 않습니다.
 - 부르는 순서: 같은 질문의 답이 있으면 그것 → 서버가 살아 있는지 확인(3초) → 켜져 있을 때만 질문(최대 AI_TIMEOUT_SEC 초).
+- 답이 중간에 잘렸으면 한 번만 다시 물음 (#13).
 - 오류가 나면 화면에는 AI_OFF 문구만, 자세한 이유(주소·토큰·상태 코드)는 로그에만 남깁니다.
 - 팀 프롬프트 규칙: 첫 줄에 역할, 원본 행 대신 집계값만, JSON 한 개로만 답하게, JSON이 아니면 parsed=false.
 """
 import json
 import os
 import re
+import time
 
 import httpx
 from fastapi import HTTPException
@@ -26,6 +28,11 @@ OUTPUT_RULE = (
     '{"summary": "핵심 해설 2~3문장(200자 이내)", "risks": ["주의할 점 (최대 3개, 각 60자 이내)"], "actions": ["할 일 제안 (최대 3개, 각 60자 이내)"]}'
 )
 
+# 2026-12-23 실제 서버로 확인(#13): 답이 100~380자에서도 끊김. 한 번에 쓸 수 있는 양을 생각하는 데 먼저 쓰는 것으로 보임
+#   → 모든 질문 끝에 붙임. 붙이기 전 8번 중 4번 잘림, 붙인 뒤 14번 중 1번 잘림
+SHORT_RULE = "\n\n아주 중요: 계산 과정 없이 바로 JSON만. summary는 2문장, 120자 이내."
+RETRY_WITHIN_SEC = 25   # 첫 답이 이보다 오래 걸렸으면 다시 묻지 않음 (화면이 90초까지만 기다림)
+
 
 # 같은 프롬프트(= 같은 화면·계절·기간·질문·근거 숫자)의 온전한 답을 기억해 둠. 백엔드를 끄면 지워짐 (2026-12-22 강사 피드백 5장)
 #   → 시연 때 다시 기다리지 않고, AI 서버가 멈춰도 이미 받은 답은 보여 줌. 잘리거나 모양이 틀린 답은 기억하지 않음
@@ -33,12 +40,17 @@ ANSWERS: dict[str, str] = {}
 MAX_ANSWERS = 200
 
 
-def _remember(prompt: str, text: str) -> None:
+def _state(text: str) -> str:
+    """답의 상태: 온전 / 잘림 / 이상 (JSON 이 아니거나 해설이 빈 답)"""
     try:
         r = parse_ai_result(text)
-    except HTTPException:   # 해설이 빈 답
-        return
-    if r["parsed"] and not r["truncated"]:
+    except HTTPException:
+        return "이상"
+    return "잘림" if r["truncated"] else "온전" if r["parsed"] else "이상"
+
+
+def _remember(prompt: str, text: str) -> None:
+    if _state(text) == "온전":
         if len(ANSWERS) >= MAX_ANSWERS:
             ANSWERS.pop(next(iter(ANSWERS)))   # 가장 먼저 넣은 것부터 버림
         ANSWERS[prompt] = text
@@ -48,6 +60,22 @@ def generate(prompt: str) -> str:
     """프롬프트를 보내고 AI가 만든 문장을 돌려줍니다. 꺼져 있거나 토큰·주소가 없으면 503, 답이 잘못되면 502."""
     if prompt in ANSWERS:
         return ANSWERS[prompt]
+    t0 = time.monotonic()
+    text = _ask(prompt + SHORT_RULE)
+    if _state(text) == "잘림" and time.monotonic() - t0 < RETRY_WITHIN_SEC:
+        logger.warning("AI 답이 잘려(%d자) 한 번 더 물음", len(text))
+        try:
+            again = _ask(prompt + SHORT_RULE)
+            if _state(again) == "온전":
+                text = again
+        except HTTPException:   # 두 번째가 실패하면 첫 답의 끝난 문장이라도 보여 줌
+            pass
+    _remember(prompt, text)
+    return text
+
+
+def _ask(prompt: str) -> str:
+    """AI 서버에 한 번 묻기"""
     token = os.getenv("AI_TEAM_TOKEN", "").strip()
     if not token:
         logger.error("AI 토큰 없음: .env 의 AI_TEAM_TOKEN 이 비어 있습니다")
@@ -81,7 +109,6 @@ def generate(prompt: str) -> str:
     if not text.strip():   # 답이 비었는데 로딩만 끝나 빈 칸이 되는 것 방지
         logger.error("AI 서버가 빈 답을 돌려줌: %s", res.text[:300])
         raise HTTPException(status_code=502, detail=AI_OFF)
-    _remember(prompt, text)
     return text
 
 

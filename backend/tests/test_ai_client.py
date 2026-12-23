@@ -62,7 +62,21 @@ def test_generate_sends_token(monkeypatch):
     assert ai_client.generate("hello") == "[MOCK] hello"
     assert sent["url"].endswith("/ai/generate")
     assert sent["headers"] == {"X-Team-Token": "team9"}
-    assert sent["json"] == {"prompt": "hello"}
+    assert sent["json"] == {"prompt": "hello" + ai_client.SHORT_RULE}
+
+
+@pytest.mark.parametrize("second, want", [
+    (FakeResponse(200, {"result": '{"summary": "두 번째는 온전해요.", "actions": []}'}), "두 번째는 온전해요."),
+    (FakeResponse(500, {"detail": "x"}), "첫 문장이에요."),   # 다시 물은 게 실패하면 첫 답의 끝난 문장
+])
+def test_generate_asks_once_more_when_cut(monkeypatch, second, want):
+    # #13: 잘린 답이면 한 번만 다시 물음
+    answers = [FakeResponse(200, {"result": '{"summary": "첫 문장이에요. 두 번째는 중간에'}), second]
+    monkeypatch.setattr(ai_client, "ANSWERS", {})
+    monkeypatch.setattr(ai_client, "health", lambda: True)
+    monkeypatch.setenv("AI_TEAM_TOKEN", "x")
+    monkeypatch.setattr(ai_client.httpx, "post", lambda *a, **k: answers.pop(0))
+    assert ai_client.parse_ai_result(ai_client.generate("q"))["summary"] == want and answers == []
 
 
 def test_generate_errors(monkeypatch):
@@ -131,10 +145,10 @@ def test_same_question_reuses_full_answer(monkeypatch):
     full, cut = '{"summary": "겨울에 줄었어요.", "actions": []}', '{"summary": "첫 문장이에요. 두 번째는'
     monkeypatch.setenv("AI_TEAM_TOKEN", "team9")
     monkeypatch.setattr(ai_client, "health", lambda: True)
-    monkeypatch.setattr(ai_client.httpx, "post", lambda url, headers, json, timeout: calls.append(1) or FakeResponse(200, {"result": cut if json["prompt"] == "cut" else full}))
+    monkeypatch.setattr(ai_client.httpx, "post", lambda url, headers, json, timeout: calls.append(1) or FakeResponse(200, {"result": cut if json["prompt"].startswith("cut") else full}))
     assert ai_client.generate("a") == full and ai_client.generate("cut") == cut
     monkeypatch.setattr(ai_client, "health", lambda: False)   # 그 뒤 AI 서버가 멈춤
-    assert ai_client.generate("a") == full and len(calls) == 2   # 받아 둔 답
+    assert ai_client.generate("a") == full and len(calls) == 3   # a 한 번 + 잘린 답이라 두 번, 그 뒤는 받아 둔 답
     with pytest.raises(HTTPException):
         ai_client.generate("cut")                                 # 잘린 답은 기억하지 않음
 
