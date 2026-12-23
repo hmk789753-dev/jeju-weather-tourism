@@ -7,6 +7,7 @@
    · 같은 주소는 한 번만 부르고 결과를 기억함(계절 버튼을 다시 눌러도 바로 그려짐)
    · 서버가 꺼져 있거나 8초 안에 답이 없거나 5xx 오류면 → api_example.js(저장해 둔 API 응답)에서 같은 주소의 값을 대신 돌려줌
      (2026-12-22 팀 결정: 오류가 나면 모든 페이지에 예시값). 이때 <html class="api-demo"> 가 붙어 아래 출처 줄은 숨김 (base.css)
+     DB가 꺼졌다는 답(503)을 한 번 받으면 나머지 요청은 기다리지 않고 바로 저장본을 씀 → 3초씩 여러 번 쌓이지 않음 (2026-12-23)
      저장본에 없는 주소면 실패(catch) → 페이지는 data.js 예시값으로 그림. 저장본 다시 만들기: frontend/tools/make_api_example.py
      저장본은 기본 기간(최근 3년) 값뿐 → 달력에서 다른 기간을 골랐으면 기간을 빼고 기본 기간으로 다시 열고,
      기간 버튼 아래에 '저장된 예시값 (기간)'을 표시 (12-23 리뷰: 고른 기간 글자와 숫자가 어긋나지 않게)
@@ -18,6 +19,15 @@ window.JejuAPI = (function () {
   var BASE = ALLOW.indexOf(asked) >= 0 ? asked : ALLOW[0];
   var TIMEOUT_MS = 8000;
   var cache = {};
+  var AI_PATH = /\/insights?(\/|$)/;   // AI 해설 주소. AI가 안 될 때도 503 이라 'DB 꺼짐'으로 보지 않음
+  var DOWN_MS = 30000;                 // DB가 꺼졌다고 보고 바로 저장본을 쓰는 시간. 지나면 다시 물어봄 (DB가 켜지면 실제 값으로 돌아오게)
+  var DOWN_KEY = 'jeju-db-down';       // 메뉴를 옮기거나 화면이 다시 열려도 같은 탭이면 이어서 앎 (새로고침하면 바로 다시 물어봄)
+  var downUntil = 0, downErr = null;
+  try {
+    var nav = performance.getEntriesByType('navigation')[0], keep = JSON.parse(sessionStorage.getItem(DOWN_KEY) || 'null');
+    if (keep && keep.base === BASE && !(nav && nav.type === 'reload')) { downUntil = keep.until; downErr = new Error('503'); downErr.status = 503; }
+  } catch (e) { /* 저장소를 못 쓰면 화면마다 새로 확인 */ }
+  var waiting = {};                    // 답을 기다리는 DB 요청 (주소 → AbortController)
   var demo = false;   // 예시값(api_example.js)을 한 번이라도 썼는지
   var DEMO_PERIOD = '2023.03–2026.02';   // 저장본의 기간 = period.js 기본 기간 (make_api_example.py 가 기본 기간으로 저장)
   var PERIOD_KEYS = ['from', 'to', 'd1', 'd2', 'm1', 'm2'];   // period.js 가 주소에 남기는 기간
@@ -103,6 +113,15 @@ window.JejuAPI = (function () {
     });
   }
 
+  // DB가 꺼짐: 아직 기다리는 DB 요청을 멈추고(→ 저장본), 잠시 동안 새로 묻지 않음
+  function dbDown(u, err) {
+    downErr = err;
+    downUntil = Date.now() + DOWN_MS;
+    try { sessionStorage.setItem(DOWN_KEY, JSON.stringify({ base: BASE, until: downUntil })); } catch (e) { /* 없어도 됨 */ }
+    delete waiting[u];
+    Object.keys(waiting).forEach(function (k) { waiting[k].abort(); });
+  }
+
   /* 상단 기간 달력(period.js)에서 기간을 골랐으면, 기간을 받는 API에 자동으로 붙임
      · 이미 start·end 를 직접 준 호출(예: 2019 비교용)은 그대로 둠
      · 아래 목록에 없는 API(크루즈·물가 분해·AI 해설 등)는 기간과 상관없이 기본값
@@ -131,20 +150,24 @@ window.JejuAPI = (function () {
   // opt.timeout: 기다릴 시간(ms). AI 해설처럼 오래 걸리는 요청만 늘려서 씀
   function get(path, params, opt) {
     var u = url(path, params);
+    if (!cache[u] && Date.now() < downUntil) return useExample(u, downErr);
     if (!cache[u]) {
-      var ctrl = new AbortController();
+      var ctrl = new AbortController(), isAi = AI_PATH.test(path);
+      if (!isAi) waiting[u] = ctrl;
       var timer = setTimeout(function () { ctrl.abort(); }, (opt && opt.timeout) || TIMEOUT_MS);
       cache[u] = fetch(u, { signal: ctrl.signal })
         .then(function (res) {
           if (!res.ok) {
             // 서버가 준 이유(detail)를 오류에 담아 둠 (예: AI 토큰이 비어 있음)
             return res.json().catch(function () { return {}; }).then(function (b) {
-              var e = new Error(res.status + ' ' + u); e.status = res.status; e.detail = b && b.detail; throw e;
+              var e = new Error(res.status + ' ' + u); e.status = res.status; e.detail = b && b.detail;
+              if (e.status === 503 && !isAi) dbDown(u, e);
+              throw e;
             });
           }
           return res.json();
         })
-        .finally(function () { clearTimeout(timer); })
+        .finally(function () { clearTimeout(timer); delete waiting[u]; })
         .catch(function (err) {
           delete cache[u]; // 실패한 요청은 기억하지 않음 → 다음에 다시 시도
           return useExample(u, err);
