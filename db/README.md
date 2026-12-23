@@ -22,7 +22,7 @@
 
 - **Alembic**: Python에서 가장 많이 쓰는 마이그레이션 도구. 내부적으로 SQLAlchemy를 씁니다.
 - **ORM 모델은 백엔드 `backend/app/models/`에 라우터를 옮기는 대로 하나씩 생깁니다** (2026-12-21~, [09_백엔드_층구조_ORM](../docs/09_백엔드_층구조_ORM.md)).
-  - 아직 테이블 71개를 다 갖추지 않아서 `alembic revision --autogenerate`(모델과 DB를 비교해서 파일 자동 생성)는 쓰지 않습니다. 모델에 없는 테이블을 "지울 테이블"로 보기 때문입니다.
+  - 아직 테이블 72개를 다 갖추지 않아서 `alembic revision --autogenerate`(모델과 DB를 비교해서 파일 자동 생성)는 쓰지 않습니다. 모델에 없는 테이블을 "지울 테이블"로 보기 때문입니다.
   - 마이그레이션은 `op.add_column` 같은 명령이나 SQL(`op.execute`)로 직접 씁니다.
 
 ## 지금 들어 있는 것
@@ -69,7 +69,7 @@ cd ..\db
 
 > ⚠️ **팀 DB(choi PC)에는 `alembic upgrade head`를 바로 실행하지 마세요.** 테이블이 이미 있어서 "already exists" 오류가 납니다.
 > 처음 한 번은 `alembic stamp 0001_baseline`으로 표시만 합니다.
-> **팀 DB는 2026-12-21에 stamp 완료 → 지금은 `0006_weather_coldwave`까지 적용됨** (2026-12-23 확인, 테이블 71개 · 외래키 75개). 이제 새 마이그레이션은 `alembic upgrade head`로 적용합니다.
+> **팀 DB는 2026-12-21에 stamp 완료 → 지금은 `0007_foreign_country_monthly`까지 적용됨** (2026-12-23 확인, 테이블 72개 · 외래키 76개). 이제 새 마이그레이션은 `alembic upgrade head`로 적용합니다.
 
 ## 구조를 바꿀 때 (예: 열 하나 추가)
 
