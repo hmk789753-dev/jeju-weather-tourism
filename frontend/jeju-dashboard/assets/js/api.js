@@ -5,7 +5,11 @@
      (2026-12-22 강사 피드백 4-6: 링크 하나로 다른 서버의 값을 화면에 넣지 못하게. 팀원 PC로 시연하면 그 주소를 ALLOW에 추가)
    · 사용법:  JejuAPI.get('/api/season/when', { season: JejuAPI.ko('spring') }).then(function (data) { ... })
    · 같은 주소는 한 번만 부르고 결과를 기억함(계절 버튼을 다시 눌러도 바로 그려짐)
-   · 서버가 꺼져 있거나 8초 안에 답이 없으면 실패(catch) → 페이지는 data.js 예시값으로 그림
+   · 서버가 꺼져 있거나 8초 안에 답이 없거나 5xx 오류면 → api_example.js(저장해 둔 API 응답)에서 같은 주소의 값을 대신 돌려줌
+     (2026-12-22 팀 결정: 오류가 나면 모든 페이지에 예시값). 이때 <html class="api-demo"> 가 붙어 아래 출처 줄은 숨김 (base.css)
+     저장본에 없는 주소면 실패(catch) → 페이지는 data.js 예시값으로 그림. 저장본 다시 만들기: frontend/tools/make_api_example.py
+     저장본은 기본 기간(최근 3년) 값뿐 → 달력에서 다른 기간을 골랐으면 기간을 빼고 기본 기간으로 다시 열고,
+     기간 버튼 아래에 '저장된 예시값 (기간)'을 표시 (12-23 리뷰: 고른 기간 글자와 숫자가 어긋나지 않게)
    ───────────────────────────────────────────────────────────── */
 window.JejuAPI = (function () {
   var ALLOW = ['http://127.0.0.1:8000', 'http://localhost:8000',
@@ -14,6 +18,90 @@ window.JejuAPI = (function () {
   var BASE = ALLOW.indexOf(asked) >= 0 ? asked : ALLOW[0];
   var TIMEOUT_MS = 8000;
   var cache = {};
+  var demo = false;   // 예시값(api_example.js)을 한 번이라도 썼는지
+  var DEMO_PERIOD = '2023.03–2026.02';   // 저장본의 기간 = period.js 기본 기간 (make_api_example.py 가 기본 기간으로 저장)
+  var PERIOD_KEYS = ['from', 'to', 'd1', 'd2', 'm1', 'm2'];   // period.js 가 주소에 남기는 기간
+
+  /* 예시값 파일은 처음 실패했을 때 한 번만 불러옴 (서버가 정상이면 내려받지 않음) */
+  var exampleP = null;
+  function example() {
+    if (!exampleP) {
+      exampleP = new Promise(function (ok) {
+        if (window.JEJU_API_EXAMPLE) return ok(window.JEJU_API_EXAMPLE);
+        var me = document.querySelector('script[src*="assets/js/api.js"]');
+        var s = document.createElement('script');
+        s.src = (me ? me.src.replace(/api\.js.*$/, '') : 'assets/js/') + 'api_example.js?v=20261222a';
+        s.onload = s.onerror = function () { ok(window.JEJU_API_EXAMPLE || {}); };
+        document.head.appendChild(s);
+      });
+    }
+    return exampleP;
+  }
+  // 기간(start·end·start_year·end_year)을 뺀 주소 — 기간만 다른 저장본이 있는지 찾으려고
+  function noPeriod(k) {
+    var i = k.indexOf('?');
+    if (i < 0) return k;
+    var q = new URLSearchParams(k.slice(i + 1));
+    ['start', 'end', 'start_year', 'end_year'].forEach(function (p) { q.delete(p); });
+    var s = q.toString();
+    return k.slice(0, i) + (s ? '?' + s : '');
+  }
+  // 달력에서 기본이 아닌 기간을 골랐는지 (주소에 from·to 등이 있으면 고른 것)
+  function pickedPeriod() {
+    var p = new URLSearchParams(location.search);
+    return PERIOD_KEYS.some(function (k) { return p.has(k); });
+  }
+  // 기간을 빼고 기본 기간으로 다시 열기 (계절 · ?api= 등 다른 값은 그대로)
+  function resetPeriod() {
+    var p = new URLSearchParams(location.search);
+    PERIOD_KEYS.forEach(function (k) { p.delete(k); });
+    var s = p.toString();
+    location.replace(location.pathname + (s ? '?' + s : '') + location.hash);
+  }
+  // 예시값 표시: 출처 줄 숨김(base.css) + 기간 버튼 아래 '저장된 예시값 (기간)'
+  function markDemo() {
+    document.documentElement.classList.add('api-demo');
+    var host = document.getElementById('period');
+    if (!host) {
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', markDemo);
+      return;
+    }
+    function addTag() {
+      if (host.querySelector('.api-demo-tag')) return;
+      var tag = document.createElement('span');
+      tag.className = 'api-demo-tag';
+      tag.textContent = '저장된 예시값 (' + DEMO_PERIOD + ')';
+      host.appendChild(tag);
+    }
+    if (host.dataset.demoTag) return;
+    host.dataset.demoTag = '1';
+    addTag();
+    // 기간 달력(period.js)이 나중에 그려지면 안쪽을 새로 채우므로, 그때 다시 붙임 (메인은 첫 애니메이션 뒤에 그려짐)
+    new MutationObserver(addTag).observe(host, { childList: true });
+  }
+  function useExample(u, err) {
+    // 404 처럼 '자료 없음'을 뜻하는 4xx 는 그대로 실패 (예시값으로 덮지 않음)
+    if (err && err.status && err.status < 500) throw err;
+    return example().then(function (ex) {
+      var k = u.slice(BASE.length), v = ex[k];
+      if (v === undefined) {   // 같은 주소가 없으면 기간만 다른 저장본
+        var want = noPeriod(k);
+        for (var key in ex) { if (noPeriod(key) === want) { v = ex[key]; break; } }
+        // 다른 기간을 골랐으면 그 기간 글자와 기본 기간 숫자가 섞이지 않게 기본 기간으로 다시 열기
+        // (기본 기간 주소에는 from·to 가 없어서 다시 열어도 또 돌아오지 않음)
+        if (v !== undefined && pickedPeriod()) {
+          console.warn('[api] 서버 오류 → 저장된 예시값은 기본 기간뿐이라 기본 기간으로 다시 엽니다');
+          resetPeriod();
+          return new Promise(function () {});   // 다시 열리는 동안 화면을 그리지 않음
+        }
+      }
+      if (v === undefined) throw err;
+      demo = true;
+      markDemo();
+      console.warn('[api] 서버 오류 → 예시값(api_example.js) 사용:', u);
+      return v;
+    });
+  }
 
   /* 상단 기간 달력(period.js)에서 기간을 골랐으면, 기간을 받는 API에 자동으로 붙임
      · 이미 start·end 를 직접 준 호출(예: 2019 비교용)은 그대로 둠
@@ -59,7 +147,7 @@ window.JejuAPI = (function () {
         .finally(function () { clearTimeout(timer); })
         .catch(function (err) {
           delete cache[u]; // 실패한 요청은 기억하지 않음 → 다음에 다시 시도
-          throw err;
+          return useExample(u, err);
         });
     }
     return cache[u];
@@ -68,6 +156,7 @@ window.JejuAPI = (function () {
   return {
     base: BASE,
     get: get,
+    isDemo: function () { return demo; },   // 예시값으로 그리는 중인지 (예측 상자의 '예시값' 표시 등)
     // 대시보드 계절 키 → API 계절 이름 (spring → 봄)
     ko: function (key) { return JEJU.seasons[key].ko; }
   };
