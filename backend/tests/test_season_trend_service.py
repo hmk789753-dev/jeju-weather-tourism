@@ -166,3 +166,13 @@ def test_part_answer_is_at_most_1000_chars():
     assert part_svc._cap("짧은 글이에요.") == "짧은 글이에요."
     long = part_svc._cap("바람이 강한 달에는 입도객이 적었어요. " * 80)
     assert 900 < len(long) <= 1000 and long.endswith("적었어요.")
+
+
+def test_wkind_without_correlation():
+    # 고른 유형의 검색이 하나도 없으면 상관을 낼 수 없음 → 오류 대신 해석을 만들지 않음
+    months = [f"2024-{m:02d}" for m in range(1, 13)]
+    rows = [{"ym": ym, "age": "전체", "name": "함덕해수욕장", "n": 10} for ym in months]
+    wx = {ym: {"temp": i, "rain": 10 * i, "gust_avg": 20 + i % 5} for i, ym in enumerate(months)}
+    facts, rels = part_svc.wkind_facts("오름·산", rows, wx, ("2024-01", "2024-12"))
+    assert "계산 불가" in facts[1] and rels == [("오름·산", {})]
+    assert part_svc.plain("wkind", "봄", False, {}, rels) is None

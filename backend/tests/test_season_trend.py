@@ -445,3 +445,15 @@ def test_correlation_reads_each_table_once():
         event.remove(engine, "before_cursor_execute", log)
     assert sum("FROM weather_station_monthly" in q for q in seen) == 1 and sum("FROM visitor_island_monthly" in q for q in seen) == 1
     assert [f["key"] for f in d["factors"]][:3] == ["avg_temp_c", "rain_mm", "rain_days"] and any(f["key"] == "monsoon_days" for f in d["factors"])
+
+
+def test_ranking_rows_are_sorted():
+    # 값이 같은 곳의 순위가 부를 때마다 바뀌지 않게, 순위용 조회는 정렬해서 읽음 (2026-12-23)
+    from app.database import SessionLocal
+    from app.repositories import season_trend_repository as repo
+    p = ("2024-01", "2025-12")
+    with SessionLocal() as db:
+        search, center, card = repo.search_rows(db, p, "전체"), repo.center_rows(db, p), repo.card_rows(db, "내국인 관광객", p)
+    for rows, key in ((search, lambda r: (r["ym"], -r["n"])), (center, lambda r: r["ym"]), (card, lambda r: r["ym"])):
+        keys = [key(r) for r in rows]
+        assert keys and keys == sorted(keys)

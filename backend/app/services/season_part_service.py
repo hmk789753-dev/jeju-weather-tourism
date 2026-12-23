@@ -300,7 +300,7 @@ def wkind_facts(kind: str | None, search: list[dict], wx: dict[str, dict], p: Pe
     hi, lo = max(sh), min(sh)
     f.append(f"{k} 검색 비중은 {sh.index(hi) + 1}월에 가장 많고({hi}%) {sh.index(lo) + 1}월에 가장 적음({lo}%), 코로나 뒤 {res[0]['n_months']}달")
     f += [f"{k} 검색 비중 × {d['label']} 상관 r: 1~12월 흐름끼리 {_r(x['r_season'])}, 같은 달끼리 비교 {_r(x['r_dev'])} (같은 달끼리 값이 0에 가까우면 날씨보다 휴가철·꽃철 영향일 수 있음)" for d, x in zip(res, one)]
-    rel = {d["label"]: (x["r_season"], round(1.96 / sqrt(12), 2), x["r_dev"], round(1.96 / sqrt(d["n_months"]), 2)) for d, x in zip(res, one)}
+    rel = {d["label"]: (x["r_season"], round(1.96 / sqrt(12), 2), x["r_dev"], round(1.96 / sqrt(d["n_months"]), 2)) for d, x in zip(res, one) if x["r_season"] is not None}
     return f, [(k, rel)]
 
 
