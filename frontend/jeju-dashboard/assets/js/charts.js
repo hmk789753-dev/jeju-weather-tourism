@@ -415,7 +415,7 @@ window.JejuCharts = (function () {
     redraw('ai');
   });
   // 근거 카드의 '그래프 보기' → 그 그래프 타일로 스크롤 + 잠깐 빛남 (분류·전체/내국인/외국인 버튼도 근거에 맞게 바꿈)
-  var EV_FIND = { nat: '전국과 비교한 제주', map: '어디서 제주로 오나', monthly: '달마다', dim: '이 계절엔 누가 오나', ind: '어디에 쓰나', cty: '어느 나라 관광객', wf: '늘고 있나', sum: '한눈에', who: '어느 연령대가 쓰나' };
+  var EV_FIND = { nat: '전국과 비교한 제주', map: '어디서 제주로 오나', monthly: '달마다', dim: '이 계절엔 누가 오나', ind: '어디에 쓰나', wf: '늘고 있나', sum: '한눈에', who: '어느 연령대가 쓰나' };
   document.addEventListener('click', function (e) {
     var b = e.target.closest('[data-evgo]'); if (!b) return;
     var k = b.dataset.evgo, opt = {}; try { opt = JSON.parse(b.dataset.opt || '{}'); } catch (x) {}

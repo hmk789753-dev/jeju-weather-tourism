@@ -41,6 +41,18 @@ class IjtoForeignSpendingCountryMonthly(Base):
     spending_krw: Mapped[int] = mapped_column(BigInteger, comment="소비 금액 (원)")
 
 
+class DatalabForeignSpendingCountryShare(Base):
+    """외국인 관광소비 국가별 비율 (연 단위, 데이터랩, %). 2026년은 01~10월. 업종·계절 구분 없음, 원본에 없는 나라는 행 없음.
+    DB에는 기본키가 없어 (집계 시작, 끝, 나라)를 ORM 키로만 씀. 열 정의는 db/migrations/versions/0004_existing_tables.py."""
+
+    __tablename__ = "datalab_foreign_spending_country_share"
+
+    year_month_start: Mapped[str] = mapped_column(CHAR(7), primary_key=True, comment="집계 시작 연월")
+    year_month_end: Mapped[str] = mapped_column(CHAR(7), primary_key=True, comment="집계 종료 연월")
+    country: Mapped[str] = mapped_column(Text, primary_key=True, comment="국가 ('기타' 포함)")
+    spending_share_pct: Mapped[float | None] = mapped_column(Numeric(5, 1), comment="외국인 관광소비 중 비율 (%)")
+
+
 class IjtoDiningPriceMonthly(Base):
     """제주 외식 물가 메뉴별 (월, 제주관광공사). 소비 변화 분해에서 물가 근사치로 씀."""
 
