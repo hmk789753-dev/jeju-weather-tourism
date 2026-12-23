@@ -889,25 +889,59 @@ window.SK = (function () {
   }`;
   document.head.appendChild(css);
 
-  /* ── AI 인사이트 드롭다운 (언제 왐서·어디 감나) — 2026-12-22 최글라라
+  /* ── AI 인사이트 드롭다운 (언제 왐서·어디 감나) — 2026-12-22 최글라라, 2026-12-23 뭐에 쓰젠과 같은 틀로 바꿈
      · 상단 검색창(search.js 의 드롭다운 모드)에 등록: JejuSearch.use(SK.aiDrop('when', 예시질문들))
-     · 누게 오맨·뭐에 쓰젠과 같은 모양(핵심 | 근거 데이터 | 지자체·관광공사 제안)을 내 파일 안에서 따로 그림 (팀원 파일은 고치지 않음)
-     · API /api/season/insight (season_trend.py) · 고른 달 그대로 (withPK) · 토큰은 백엔드 .env 에만, 브라우저는 질문 글자만 보냄
-     · 실패하면(토큰 없음·서버 꺼짐) 이유 + preview 로 받은 근거 숫자만 보여 줌 */
-  const AIS = {};   // '탭|계절|질문' → { loading } | { r } | { err, facts }
-  let aiLast = '';
-  const aiKey = (tab, ko, q) => tab + '|' + ko + '|' + (q || '');
-  const AI_WHAT = {
-    when: '기간 평균·처음→끝 변화, 4계절 중 몫·순위, 비수기 깊이, 달별 월평균, 날씨가 나쁜 달',
-    where: '지역 관심 변화·쏠림, 이 계절에만 뜨는 곳·검색 순위, 실제 동선 중심·돈 쓴 지역, 날씨별 찾는 유형'
+     · 창을 열면 AI 없이 계산한 '데이터로 바로 본 핵심'이 먼저 나옴 (preview=true 응답의 data.view, 백엔드 season_view_service.py)
+       주제 탭을 누르면 그 주제의 막대. AI는 'AI 해설 받기'를 누르거나 질문했을 때만 부름 (팀 토큰)
+     · 모양은 누게 오맨·뭐에 쓰젠(charts.js)과 같게, 내 파일 안에서 따로 그림 (팀원 파일은 고치지 않음)
+     · API /api/season/insight (season_trend.py) · 고른 달 그대로 (withPK) · 토큰은 백엔드 .env 에만, 브라우저는 질문 글자만 보냄 */
+  const AI_TOPIC = {
+    when: { change: '해마다 변화', offpeak: '한산한 때', weather: '날씨와 관계' },
+    where: { region: '지역 관심', spot: '홍보 소재', flow: '동선·소비', wkind: '날씨별 유형' }
   };
+  const AIS = {};   // '탭|계절|주제|질문' → { loading } | { r } | { err }
+  const AIV = {};   // '탭|계절' → { loading } | { d } | { err } : AI 없이 계산한 값
+  const aiNow = { mode: 'summary', q: null };   // 고른 주제 탭 · 지금 질문 { k: '탭|계절', q }
+  const aiKey = (tab, ko, q) => [tab, ko, q ? '' : aiNow.mode, q].join('|');
+  const aiQ = (tab, ko) => (aiNow.q && aiNow.q.k === tab + '|' + ko ? aiNow.q.q : '');
+  const aiWhy = err => (err && typeof err.detail === 'string' ? err.detail : isOff(err) ? `${OFF_TX}. ${LATER}.` : `자료를 불러오지 못했습니다. ${LATER}.`);
+  const aiView = v => (v && v.d && v.d.data && v.d.data.view && v.d.data.view.headlines.length ? v.d.data.view : null);
+
+  function aiLoad(tab, ko) {   // 창을 그릴 때 한 번만 받음 (실패하면 다음에 열 때 다시)
+    const k = tab + '|' + ko; if (AIV[k] && !AIV[k].err) return;
+    if (AIV[k] && Date.now() - AIV[k].at < 3000) return;
+    AIV[k] = { loading: true };
+    JejuAPI.get('/api/season/insight', withPK('/api/season/insight', { tab, season: ko, preview: true }))
+      .then(d => { AIV[k] = { d }; }, err => { AIV[k] = { err: aiWhy(err), at: Date.now() }; }).then(aiRefresh);
+  }
+  // 막대 묶음 하나. signed = 0 을 가운데 두고 왼쪽(−)·오른쪽(+)
+  function aiBars(b) {
+    const mx = Math.max(...b.rows.map(r => Math.abs(r.v))) || 1, pick = b.rows.some(r => r.on);
+    const bar = r => { const w = Math.abs(r.v) / mx * (b.signed ? 50 : 100); return `<b class="${r.dim || (pick && !r.on) || (b.signed && r.v < 0) ? 'dim' : ''}" style="left:${b.signed ? (r.v < 0 ? 50 - w : 50) : 0}%;width:${w}%"></b>`; };
+    return `<div class="bk"><div class="bt">${esc(b.title)}</div>` +
+      b.rows.map(r => `<div class="br${b.signed ? ' sg' : ''}"><span title="${esc(r.name)}">${esc(r.name)}</span><i>${bar(r)}</i><em>${esc(r.text)}</em></div>`).join('') +
+      (b.note ? `<p class="nt">${esc(b.note)}</p>` : '') + `<button type="button" class="eg" data-skai-ev="${esc(b.chart)}">그래프 보기 →</button></div>`;
+  }
+  function aiData(tab, ko, mode) {   // 위쪽 상자: AI 없이 계산한 것
+    const v = AIV[tab + '|' + ko], view = aiView(v), names = AI_TOPIC[tab];
+    if (!v || v.loading) return '<div class="msg"><span class="sk-spin"></span>데이터를 계산하는 중…</div>';
+    if (v.err) return `<div class="msg">${esc(v.err)}</div>`;
+    if (!view) return `<div class="msg"><b>자료 없음</b> · 고른 기간에 ${ko} 자료가 없습니다. 다른 계절을 고르거나 기간을 넓혀 보세요.</div>`;
+    const ex = JejuAPI.isDemo && JejuAPI.isDemo() ? ' <small>저장된 예시값</small>' : '';
+    if (mode === 'summary') return `<h4>데이터로 바로 본 핵심${ex}</h4><ul class="hl">${view.headlines.map(h => `<li><button type="button" data-skai-mode="${esc(h.kind)}">${esc(names[h.kind] || h.kind)}</button><span>${esc(h.text)}</span></li>`).join('')}</ul>`;
+    const head = view.headlines.find(h => h.kind === mode), bs = view.topics[mode] || [];
+    if (!head) return `<h4>${names[mode]}${ex}</h4><p>자료 없음 · 이 주제를 계산하기에 고른 기간이 짧습니다. 기간을 넓혀 보세요.</p>`;
+    return `<h4>${names[mode]}${ex}</h4><p>${esc(head.text)}</p>${bs.length ? `<div class="bks">${bs.map(aiBars).join('')}</div>` : ''}`;
+  }
   function aiHtml(tab, ko, examples) {
-    const cur = aiLast.startsWith(tab + '|' + ko + '|') ? AIS[aiLast] : null, q = cur ? aiLast.split('|').slice(2).join('|') : '';
+    aiLoad(tab, ko);
+    if (!AI_TOPIC[tab][aiNow.mode]) aiNow.mode = 'summary';
+    const q = aiQ(tab, ko), mode = aiNow.mode, cur = AIS[aiKey(tab, ko, q)], view = aiView(AIV[tab + '|' + ko]);
+    const can = view && (mode === 'summary' || view.headlines.some(h => h.kind === mode));   // 자료가 없으면 AI를 부르지 않음
     const li = a => a && a.length ? `<ul>${a.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '<p>--</p>';
-    let body = `<div class="msg">예시 질문을 누르거나 검색창에 질문을 쓰세요. 비워 두고 '인사이트 생성'을 누르면 이 화면의 ${ko} 집계값(${AI_WHAT[tab]})을 AI가 읽고 관광 기관이 할 일을 정리합니다. 원본 데이터는 보내지 않습니다.</div>`;
-    if (cur && cur.loading) body = `<div class="msg"><span class="sk-spin"></span>AI가 ${ko} 데이터를 읽는 중… (최대 1분)</div>`;
-    else if (cur && cur.err) body = `<div class="msg"><b>AI 해설을 받지 못했습니다.</b> ${esc(cur.err)}</div>` +
-      (cur.facts ? `<details><summary>이 화면의 근거 숫자 ${cur.facts.length}줄 (AI에게 보낼 내용)</summary><pre>${cur.facts.map(f => '· ' + esc(f)).join('\n')}</pre></details>` : '');
+    let body = '';
+    if (cur && cur.loading) body = `<div class="msg"><span class="sk-spin"></span>AI가 ${ko} 데이터를 읽고 ${q ? '답' : '해설'}을 쓰는 중… (최대 1분)</div>`;
+    else if (cur && cur.err) body = `<div class="msg"><b>AI 해설을 받지 못했습니다.</b> ${esc(cur.err)}${q || !can ? '' : ' 위 숫자는 AI 없이 계산한 것이라 그대로 볼 수 있습니다.'}</div>`;
     else if (cur && cur.r) {
       const d = cur.r, res = d.result || {}, basis = res.basis || [], evs = d.evidence || [], P = d.period, cmp = P && P.compare;
       const used = evs.filter(e => basis.includes(e.n)), rest = evs.filter(e => !basis.includes(e.n));
@@ -916,24 +950,28 @@ window.SK = (function () {
       const ev = head + (evs.length ? '<div class="evw">' +
         (used.length ? `<div class="evs">AI가 이 해설에 쓴 근거 ${used.length}개</div>${used.map(e => card(e, true)).join('')}` : '') +
         (rest.length ? (used.length ? `<details class="evr"><summary>나머지 근거 ${rest.length}개</summary>` : `<div class="evs">AI에게 보낸 근거 ${rest.length}개</div>`) + rest.map(e => card(e, false)).join('') + (used.length ? '</details>' : '') : '') + '</div>' : '<p>--</p>');
-      body = `<div class="res"><div><h4>핵심${q ? ' · Q. ' + esc(q) : ''}${d.is_mock ? ' · MOCK 응답' : ''}</h4><p>${esc(res.summary || '지금은 AI 해설을 받을 수 없습니다. ' + LATER + '.')}</p>` +
+      body = `<div class="res"><div><h4>${q ? 'Q. ' + esc(q) : 'AI 해석 · ' + (AI_TOPIC[tab][mode] || '요약')}${d.is_mock ? ' · MOCK 응답' : ''}</h4><p>${esc(res.summary || '지금은 AI 해설을 받을 수 없습니다. ' + LATER + '.')}</p>` +
         (res.truncated ? '<p class="cut">AI 답이 중간에 끊겨 끝난 문장까지만 보여 줍니다. 다시 누르면 새로 받습니다.</p>' : '') +
         ((res.unverified || []).length ? `<p class="cut">확인 필요 · 근거 데이터에서 찾지 못한 숫자: ${esc(res.unverified.join(', '))}</p>` : '') + '</div>' +
         `<div><h4>근거 데이터</h4>${ev}</div><div><h4>지자체·관광공사 제안</h4>${li(res.actions)}</div></div>`;
-    }
-    return `<div class="sk-aip" data-skai-tab="${tab}" data-skai-season="${ko}"><div class="top"><h3><i>✦</i>AI 인사이트 <small>${ko} · 관광 기관 판단용</small></h3>` +
-      `<button type="button" class="go" data-skai-go${cur && cur.loading ? ' disabled' : ''}>인사이트 생성</button></div>` +
-      `<div class="chips">${examples(ko).map(x => `<button type="button" data-skai-q="${esc(x)}">${esc(x)}</button>`).join('')}</div>${body}</div>`;
+    } else if (!q && can) body = `<div class="msg">'AI 해설 받기'를 누르면 AI가 이 숫자를 풀어 씁니다. 집계값만 보내고 원본 데이터는 보내지 않습니다.</div>`;
+    const chip = (m, name) => `<button type="button" class="${!q && m === mode ? 'on' : ''}" aria-pressed="${!q && m === mode}" data-skai-mode="${m}">${name}</button>`;
+    return `<div class="sk-aip" data-skai-tab="${tab}" data-skai-season="${ko}"><div class="top"><h3><i>✦</i>AI 인사이트 <small>${ko}</small></h3>` +
+      `<button type="button" class="go" data-skai-go${(cur && cur.loading) || (!q && !can) ? ' disabled' : ''}>${cur && (cur.r || cur.err) ? '다시 받기' : 'AI 해설 받기'}</button></div>` +
+      `<div class="chips modes">${chip('summary', '요약')}${Object.entries(AI_TOPIC[tab]).map(([m, n]) => chip(m, n)).join('')}</div>` +
+      `<div class="chips"><span class="lab">질문 예시</span>${examples(ko).map(x => `<button type="button" data-skai-q="${esc(x)}">${esc(x)}</button>`).join('')}</div>` +
+      (q ? '' : `<div class="dbox">${aiData(tab, ko, mode)}</div>`) + body + '</div>';
   }
   const aiRefresh = () => { if (window.JejuSearch && JejuSearch.refresh) JejuSearch.refresh(); };
-  function aiAsk(tab, ko, q) {
-    const k = aiKey(tab, ko, q); aiLast = k; AIS[k] = { loading: true }; aiRefresh();
-    const prm = withPK('/api/season/insight', { tab, season: ko, question: q || null });
-    JejuAPI.get('/api/season/insight', prm, { timeout: 90000 }).then(d => { AIS[k] = { r: d }; aiRefresh(); }, err => {
-      const msg = err && typeof err.detail === 'string' ? err.detail : isOff(err) ? `${OFF_TX}. ${LATER}.` : `지금은 AI 해설을 받을 수 없습니다. ${LATER}.`;
-      JejuAPI.get('/api/season/insight', Object.assign({}, prm, { preview: true })).then(pv => { AIS[k] = { err: msg, facts: pv.facts }; aiRefresh(); },
-        () => { AIS[k] = { err: msg }; aiRefresh(); });
-    });
+  function aiAsk(tab, ko, q) {   // 질문이 있으면 그 질문, 없으면 지금 고른 주제 탭의 해설
+    aiNow.q = q ? { k: tab + '|' + ko, q } : null;
+    const k = aiKey(tab, ko, q), old = AIS[k];
+    if (old && old.loading) { aiRefresh(); return; }   // 이미 묻는 중
+    if (!q && AIV[tab + '|' + ko] && AIV[tab + '|' + ko].d && !aiView(AIV[tab + '|' + ko])) { aiRefresh(); return; }   // 자료 없는 계절
+    AIS[k] = { loading: true }; aiRefresh();
+    const prm = withPK('/api/season/insight', { tab, season: ko, question: q || null, topic: q || aiNow.mode === 'summary' ? null : aiNow.mode });
+    if (old && old.r) prm.again = Date.now();   // '다시 받기': 브라우저가 기억한 답 대신 새로 받음
+    JejuAPI.get('/api/season/insight', prm, { timeout: 90000 }).then(d => { AIS[k] = { r: d }; }, err => { AIS[k] = { err: aiWhy(err) }; }).then(aiRefresh);
   }
   /* ── '그래서' 자리의 AI 인사이트 (2026-12-23 최글라라)
      처음 설명(실제 숫자로 만든 글)은 늘 그대로 두고, AI 답은 그 아래에 더함. 칩을 눌렀을 때만 AI를 부름 (팀 토큰). API /api/season/insight/part
@@ -1074,6 +1112,8 @@ window.SK = (function () {
   const aiDrop = (tab, examples) => ({ dropdown: ko => aiHtml(tab, ko, examples), ask: (q, ko) => aiAsk(tab, ko, q) });
   document.addEventListener('click', e => {
     const go = e.target.closest('[data-skgo]'); if (go) { document.querySelector(`.seg [data-season=${go.dataset.skgo}]`).click(); return; }   // '봄 보기' → 상단 계절 버튼
+    const m = e.target.closest('[data-skai-mode]');   // AI 창의 주제 탭 (핵심 줄의 버튼도 같은 일)
+    if (m) { aiNow.mode = m.dataset.skaiMode; aiNow.q = null; const inp = window.JejuSearch && JejuSearch.input && JejuSearch.input(); if (inp) inp.value = ''; aiRefresh(); return; }
     const b = e.target.closest('[data-skai-q],[data-skai-go]');
     if (b) {
       const box = b.closest('.sk-aip'), inp = window.JejuSearch && JejuSearch.input ? JejuSearch.input() : null;
@@ -1141,6 +1181,26 @@ window.SK = (function () {
   .sk-aip .chips{display:flex;flex-wrap:wrap;gap:calc(6*var(--u));margin:calc(8*var(--u)) 0}
   .sk-aip .chips button{height:calc(28*var(--u));padding:0 calc(12*var(--u));border:0;border-radius:calc(14*var(--u));font:inherit;font-size:calc(12.5*var(--u));font-weight:500;color:#fff;cursor:pointer;background:rgba(255,255,255,.12);transition:background .25s}
   .sk-aip .chips button:hover{background:rgba(255,255,255,.22)}
+  .sk-aip .chips button.on{background:rgba(255,255,255,.92);color:#0a2233;font-weight:600}
+  .sk-aip .chips .lab{align-self:center;font-size:calc(11.5*var(--u));color:rgba(255,255,255,.65)}
+  .sk-aip .dbox{margin-bottom:calc(12*var(--u));padding:calc(12*var(--u)) calc(14*var(--u));border-radius:calc(12*var(--u));background:rgba(255,255,255,.07)}
+  .sk-aip .dbox h4{margin:0 0 calc(8*var(--u));font-size:calc(12.5*var(--u));font-weight:600;color:var(--accent)}
+  .sk-aip .dbox h4 small{font-weight:400;font-size:calc(11*var(--u));color:rgba(255,255,255,.65)}
+  .sk-aip .dbox p{margin:0;font-size:calc(13*var(--u));line-height:1.55}
+  .sk-aip .hl{list-style:none;margin:0;padding:0;display:grid;gap:calc(8*var(--u))}
+  .sk-aip .hl li{display:grid;grid-template-columns:calc(96*var(--u)) 1fr;gap:calc(10*var(--u));align-items:start;font-size:calc(13*var(--u));line-height:1.55}
+  .sk-aip .hl button{padding:calc(3*var(--u)) 0;border:1px solid rgba(255,255,255,.3);border-radius:calc(10*var(--u));background:none;color:#fff;font:inherit;font-size:calc(11*var(--u));cursor:pointer}
+  .sk-aip .hl button:hover{background:rgba(255,255,255,.14)}
+  .sk-aip .bks{display:grid;grid-template-columns:repeat(auto-fit,minmax(calc(300*var(--u)),1fr));gap:calc(14*var(--u)) calc(32*var(--u));margin-top:calc(12*var(--u))}
+  .sk-aip .bt{margin-bottom:calc(5*var(--u));font-size:calc(12.5*var(--u));font-weight:600}
+  .sk-aip .br{display:grid;grid-template-columns:calc(112*var(--u)) 1fr calc(84*var(--u));align-items:center;gap:calc(8*var(--u));padding:calc(2.5*var(--u)) 0;font-size:calc(12*var(--u))}
+  .sk-aip .br span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:rgba(255,255,255,.85)}
+  .sk-aip .br i{position:relative;height:calc(8*var(--u));border-radius:calc(4*var(--u));background:rgba(255,255,255,.12)}
+  .sk-aip .br b{position:absolute;top:0;bottom:0;border-radius:calc(4*var(--u));background:var(--accent)}
+  .sk-aip .br b.dim{background:rgba(255,255,255,.5)}
+  .sk-aip .br.sg i::after{content:'';position:absolute;left:50%;top:calc(-2*var(--u));bottom:calc(-2*var(--u));width:1px;background:rgba(255,255,255,.5)}
+  .sk-aip .br em{font-style:normal;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .sk-aip .dbox p.nt{margin-top:calc(5*var(--u));font-size:calc(11*var(--u));color:rgba(255,255,255,.65)}
   .sk-aip .msg{font-size:calc(12.5*var(--u));color:rgba(255,255,255,.8)}
   .sk-aip .res{display:grid;grid-template-columns:1.2fr 1.4fr 1fr;gap:calc(22*var(--u))}
   .sk-aip .res h4{margin:0 0 calc(4*var(--u));font-size:calc(12*var(--u));font-weight:600;color:var(--accent)}

@@ -31,7 +31,7 @@
   (function next(i) {
     if (i === files.length) return start();
     const s = document.createElement('script');
-    s.src = dir + files[i] + '?v=20261223r9'; s.onload = s.onerror = () => next(i + 1);
+    s.src = dir + files[i] + '?v=20261223r10'; s.onload = s.onerror = () => next(i + 1);
     document.head.appendChild(s);
   })(0);
 
