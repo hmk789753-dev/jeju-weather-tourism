@@ -595,6 +595,7 @@ _EV_RULES = {
         ("관광지·맛집 찾는 정도", "sum", "한눈에 · 요약", None, None),
         ("연령대별 소비 흐름", "who", "연령대 지도 · 칸을 누르면 나오는 창", None, None),
         ("관광객 소비가 차지하는 정도", "sum", "한눈에 · 요약", None, None),
+        ("국가별 비중의 계절 차이", "ind", "어디에 쓰나 · 나라별 국기 카드", {"vt": "fo"}, None),
         ("국가별 비중", "ind", "어디에 쓰나 · 나라별 국기 카드", {"vt": "fo"}, ("country", "country")),
         ("나라마다 더 쓰는 업종", "ind", "어디에 쓰나 · 국기를 누르면 나오는 창", {"vt": "fo"}, None),
         ("③", "wf", "늘고 있나 줄고 있나 · 막대", None, None),
@@ -879,6 +880,11 @@ def _what_facts(db: Session, s: str, start: str = DEFAULT_START, end: str = DEFA
     if top:
         facts.append(f"② 외국인 소비 국가별 비중({_plab(start, end)} {s}): " + ", ".join(f"{c} {v}%" for c, v in top))
         data["country"] = [{"country": c, "share": v} for c, v in top]
+    gaps = spend_svc.country_season_gaps(cs, s) if cs else []
+    if gaps:
+        n = "네 계절" if gaps[0]["seasons"] == 4 else f"{gaps[0]['seasons']}개 계절"
+        facts.append(f"② 외국인 소비 국가별 비중의 계절 차이({_plab(start, end)} {s}, 금액이 아닌 비중, {n} 평균과 3%p 이상 다른 나라): "
+                     + ", ".join(f"{x['country']} {x['share']}%({n} 평균 {x['avg']}%보다 {x['diff']:+.1f}%p)" for x in gaps))
     # ② 나라마다 외국인 평균보다 비중이 큰 업종 (제주관광공사 카드 자료 안에서만 비교, 화면 나라 창과 같은 값)
     try:
         so = spend_svc.country_standouts(spending_season_country(db, start, end), s)

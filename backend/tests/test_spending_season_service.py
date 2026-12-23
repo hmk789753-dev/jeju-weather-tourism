@@ -75,6 +75,15 @@ def test_country_share_weighted_by_spending():
     assert out.months_per_season == {"봄": 2, "여름": 1, "가을": 0, "겨울": 0}
 
 
+def test_country_season_gaps():
+    row = lambda ym, s, c, p: {"year_month": ym, "season": s, "c": c, "p": p, "w": 1.0}  # noqa: E731
+    rows = [row("2024-09", "가을", "대만", 10.0), row("2024-09", "가을", "미국", 20.0), row("2024-09", "가을", "일본", 30.0), row("2024-09", "가을", "기타", 40.0),
+            row("2024-12", "겨울", "대만", 24.0), row("2024-12", "겨울", "미국", 10.0), row("2024-12", "겨울", "일본", 32.0), row("2024-12", "겨울", "기타", 34.0)]
+    out = svc.country_season_gaps(svc.country_share("2024-09", "2024-12", rows), "겨울")
+    assert [(x["country"], x["avg"], x["diff"]) for x in out] == [("대만", 17.0, 7.0), ("미국", 15.0, -5.0)]   # 3%p 안쪽 일본·'그 외 나라'는 뺌
+    assert svc.country_season_gaps(svc.country_share("2024-12", "2024-12", rows[4:]), "겨울") == []   # 한 계절뿐이면 비교 없음
+
+
 def test_country_standouts_compare_with_foreign_average():
     rows = [
         {"c": "대만", "ind": "소매업", "season": "봄", "v": 80.0, "n": 1.0}, {"c": "대만", "ind": "숙박업", "season": "봄", "v": 20.0, "n": 1.0},

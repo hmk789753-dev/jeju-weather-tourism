@@ -168,6 +168,24 @@ def country_share(start: str, end: str, rows: list[dict]) -> CountryShareRespons
     )
 
 
+def country_season_gaps(d: CountryShareResponse, season: str, gap: float = 3.0, top: int = 2) -> list[dict]:
+    """이 계절 비중이 자료 있는 계절 평균과 gap %p 이상 다른 나라 {country, share, avg, diff, seasons 계절 수}: 커진 나라 → 작아진 나라, 차이 큰 순으로 top개씩.
+    자료 있는 계절이 하나뿐이면 비교할 수 없어 빈 목록."""
+    seasons = [s for s in SEASONS if d.months_per_season.get(s)]
+    if len(seasons) < 2 or season not in seasons:
+        return []
+    out = []
+    for i in d.items:
+        if i.country == "그 외 나라":
+            continue
+        v = getattr(i.share_pct, season) or 0.0
+        avg = sum(getattr(i.share_pct, s) or 0.0 for s in seasons) / len(seasons)
+        if abs(v - avg) >= gap:
+            out.append({"country": i.country, "share": v, "avg": r1(avg), "diff": r1(v - avg), "seasons": len(seasons)})
+    up = sorted((x for x in out if x["diff"] > 0), key=lambda x: -x["diff"])[:top]
+    return up + sorted((x for x in out if x["diff"] < 0), key=lambda x: x["diff"])[:top]
+
+
 def country_standouts(d: CountrySpendResponse, season: str) -> list[dict]:
     """나라마다 외국인 평균보다 가장 두드러지게 많이 쓰는 업종 {country, industry, times 배}. 화면 나라 창과 같은 기준: 3%p 이상이면서 1.15배 이상."""
     xs = [(i, getattr(i.spending_krw, season)) for i in d.items]
