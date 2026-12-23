@@ -146,11 +146,11 @@
     }).join('');
   }
 
-  /* ── 계절이 바뀔 때마다 그리는 부분 ── */
-  function drawSeason(key, B, spots) {
+  /* ── 계절이 바뀔 때마다 그리는 부분 ──
+     빨리 보이게 순서대로 (2026-12-23): ① 월별 입도객 추이(drawChart) → ② 제주 계절 평균(drawSeason) → ③ 인기 장소(drawSpots)
+     ②는 ③(인기 장소 API)을 기다리지 않고 먼저 그림. 소개 글의 '검색 1위'는 ③이 오면 채움 */
+  function blurb(key, B, spots) {
     var s = D.seasons[key], x = B.seasons[key];
-    var vs = (x.vsAvg > 0 ? '+' : '') + f1(x.vsAvg) + '%';
-
     if (B.live) {
       var kind = x.vsAvg >= 5 ? ' 많은 성수기' : x.vsAvg <= -5 ? ' 적은 비수기' : (x.vsAvg >= 0 ? ' 많은' : ' 적은') + ' 편';
       $('blurb').innerHTML = (JejuPeriod.range ? JejuPeriod.text() + ' ' : '최근 3년 ') + '월평균 입도객 <b>' + f1(x.visitors) + '만 명</b>, 연평균보다 ' + f1(Math.abs(x.vsAvg)) + '%' + kind + '입니다. ' +
@@ -158,6 +158,12 @@
     } else {
       $('blurb').innerHTML = s.blurb;
     }
+  }
+
+  function drawSeason(key, B) {
+    var s = D.seasons[key], x = B.seasons[key];
+    var vs = (x.vsAvg > 0 ? '+' : '') + f1(x.vsAvg) + '%';
+    blurb(key, B, null);
 
     $('kLabel').textContent = '제주 · ' + s.ko + ' 평균';
     $('kTrend').textContent = vs;
@@ -165,6 +171,18 @@
     $('kFor').textContent = f1(x.foreign) + '%'; $('kForN').textContent = '외국인 월 ' + f1(x.foreignN) + '만';
     $('kCoast').textContent = fmt(x.coastal) + '만'; $('kIn').textContent = fmt(x.inland) + '만';
 
+    $('bands').innerHTML = bandsFor(s.months);
+    $('dots').innerHTML = s.months.map(function (m, k) {
+      return '<div class="dot" style="left:' + ((m - .5) / 12 * 100) + '%;top:' + (MY[m - 1] / 230 * 100) + '%;--k:' + k + '"><span>' + f1(B.MV[m - 1]) + '</span></div>';
+    }).join('');
+    document.querySelectorAll('#days span').forEach(function (el) {
+      el.classList.toggle('on', s.months.indexOf(+el.dataset.m) > -1);
+    });
+  }
+
+  function drawSpots(key, B, spots) {
+    var s = D.seasons[key];
+    if (spots) blurb(key, B, spots);
     document.querySelectorAll('.card.row').forEach(function (card, i) {
       var name, sub, icon, val, em;
       if (spots) {
@@ -184,14 +202,6 @@
       // 카드를 누르면 자세한 내용(detail.js)이 이 장소 이름으로 자료를 불러옴 (예시값이면 비워 둠)
       card.dataset.name = spots ? t.name : ''; card.dataset.kind = spots ? t.kind : '';
     });
-
-    $('bands').innerHTML = bandsFor(s.months);
-    $('dots').innerHTML = s.months.map(function (m, k) {
-      return '<div class="dot" style="left:' + ((m - .5) / 12 * 100) + '%;top:' + (MY[m - 1] / 230 * 100) + '%;--k:' + k + '"><span>' + f1(B.MV[m - 1]) + '</span></div>';
-    }).join('');
-    document.querySelectorAll('#days span').forEach(function (el) {
-      el.classList.toggle('on', s.months.indexOf(+el.dataset.m) > -1);
-    });
   }
 
   /* ── 시작: API 를 먼저 불러보고, 실패하면 예시값 ── */
@@ -206,12 +216,16 @@
     // 계절 제목은 바로 바꿈 (숫자는 데이터가 오면)
     $('chip').textContent = s.ko + ' · ' + s.range + ' 관광 날씨';
     $('h1a').textContent = s.h1[0]; $('h1b').textContent = s.h1[1];
+    // 인기 장소는 기본 자료(입도객·날씨)를 기다리지 않고 바로 요청 (동시에 받음)
+    var spotsP = JejuAPI.get('/api/season/spots', { season: s.ko, limit: 3 })
+      .then(function (r) { return r.seasons[s.ko].top; }, function () { return null; });
     ready.then(function (B) {
-      if (!B.live) return null;
-      return JejuAPI.get('/api/season/spots', { season: s.ko, limit: 3 })
-        .then(function (r) { return r.seasons[s.ko].top; }, function () { return null; });
-    }).then(function (spots) {
-      if (my === seq) drawSeason(key, base, spots);
+      if (my !== seq) return;
+      drawSeason(key, B);                                   // ② 계절 평균 먼저
+      if (!B.live) { drawSpots(key, B, null); return; }     // 서버 꺼짐 → data.js 예시값
+      return spotsP.then(function (spots) {                 // ③ 인기 장소는 오는 대로
+        if (my === seq) drawSpots(key, B, spots);
+      });
     });
   });
 
