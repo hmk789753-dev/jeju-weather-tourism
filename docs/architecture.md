@@ -55,7 +55,7 @@ flowchart LR
 | Client | 화면 5개. 계절과 기간을 고르면 API를 불러 그래프를 그림 | `frontend/jeju-dashboard/` |
 | FastAPI 백엔드 | 요청 값 검사, 계산, 오류 처리 | `backend/app/` |
 | Database | 원본을 정제한 표 72개. 연월과 읍면동으로 연결 | 팀 DB `jeju_db` |
-| 수집 · 적재 | 자료별 Python 코드. 입도객과 날씨는 매달 자동 갱신 | `weather/` `region/` `spending/` `etl/` |
+| 수집 · 적재 | 자료별 Python 코드. 입도객 · 국가별 외국인 · 날씨는 매달 자동 갱신 | `weather/` `region/` `spending/` `etl/` |
 | LLM 연동 | AI 서버 확인, 질문, 답 정리, 숫자 대조 | `backend/app/ai_client.py` |
 
 ## 3. 요청 흐름
