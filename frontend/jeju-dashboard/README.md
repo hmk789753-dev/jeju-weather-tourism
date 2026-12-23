@@ -34,7 +34,7 @@ jeju-dashboard/
 │  │  ├─ api.js     ← 팀 백엔드(FastAPI) 부르기 (서버 주소·캐시·시간 초과·기간 자동으로 붙이기)
 │  │  ├─ main.js    ← 메인 페이지 그리기 (API 연결됨)
 │  │  ├─ sub.js     ← 메뉴 4개 페이지 공통 (타일 부품·배치·계절 전환)
-│  │  ├─ charts.js  ← 차트 모음 JejuCharts (막대·점·폭포·AI 인사이트 칸)
+│  │  ├─ charts.js  ← 차트 모음 JejuCharts (막대·점·AI 인사이트 칸)
 │  │  └─ pages/     ← ★ 페이지별 내용 (담당자가 자기 파일만 수정)
 │  │     ├─ season_kit.js ← 언제 왐서·어디 감나 공통 (계산·차트·보기 탭, 최글라라)
 │  │     ├─ when.js   ← 언제 왐서 (API 연결됨)
@@ -55,7 +55,7 @@ jeju-dashboard/
 ## 실제 데이터(API) 보기
 
 1. 백엔드 서버 켜기 (저장소의 `backend/` 폴더에서): `uvicorn app.main:app --reload` → http://127.0.0.1:8000/docs 에서 API 확인
-2. Live Server로 `when.html` 열기 → 화면 아래에 **"실제 데이터 · 팀 DB"**라고 나오면 연결된 것
+2. Live Server로 `when.html` 열기 → 아래에 "서버에 연결되지 않아 …" 안내가 없으면 연결된 것
 3. 서버가 꺼져 있으면 `data.js` 예시값으로 그리고, 아래에 "서버에 연결되지 않아 예시값을 보여 줍니다"라고 나옴
 4. 서버 주소가 다르면 페이지 주소 뒤에 `?api=http://주소:포트`를 붙임
 
@@ -89,7 +89,8 @@ JejuSub.page('who', { load: load, tiles: tiles });
 
 - API가 연결되지 않은 페이지의 수치는 **와이어프레임 예시값**임 (`assets/js/data.js`). 서버가 꺼졌을 때도 이 값을 씀.
 - 월별 기온(`monthlyTemp`)은 서버가 꺼졌을 때만 쓰는 예시값 (연결되면 `/api/weather/jeju/monthly` 최근 3년 평균).
-- 점선 타일(“데이터 연결 예정”)은 `assets/js/pages/페이지.js`의 `P.empty('제목', '/api/주소')` 부분을 실제 차트로 바꾸면 됨.
+- 점선 타일은 `assets/js/pages/페이지.js`의 `P.empty('안내 문구')` 부분을 실제 차트로 바꾸면 됨.
+- 화면에 HTML을 넣을 때는 `JejuDom.set(요소, 글자)`만 사용 (`assets/js/dom.js`, `innerHTML` 쓰지 않기).
 
 ## 계절 동작
 

@@ -17,3 +17,10 @@ def check_month_range(start: str, end: str) -> None:
     check_range(start, end)
     if start < DATA_START or end > DATA_END:
         raise HTTPException(status_code=422, detail=f"자료 없음: 기간은 {DATA_START} ~ {DATA_END} 안에서 골라 주세요.")
+
+
+def check_two_years(start: str, end: str) -> None:
+    """같은 월끼리 비교하려면 24개월 이상이어야 함. 아니면 422."""
+    (y1, m1), (y2, m2) = (map(int, x.split("-")) for x in (start, end))
+    if (y2 - y1) * 12 + (m2 - m1) + 1 < 24:
+        raise HTTPException(status_code=422, detail="같은 월끼리 비교하려면 기간이 24개월 이상이어야 합니다.")

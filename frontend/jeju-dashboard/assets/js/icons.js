@@ -27,6 +27,6 @@
     '<symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></symbol>'
   ].join('');
   var d=document.createElement('div');
-  d.innerHTML='<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>'+S+'</defs></svg>';
+  JejuDom.set(d, '<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>'+S+'</defs></svg>');
   document.body.insertBefore(d.firstChild, document.body.firstChild);
 })();

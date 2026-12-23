@@ -55,7 +55,7 @@ def test_answer_preview_does_not_call_ai(monkeypatch):
 
 
 # ── 2. 리포지토리 ──
-def test_repository_reads():
+def test_repository_reads(team_db):   # team_db: DB가 없으면 건너뜀 (tests/conftest.py)
     from app.database import SessionLocal
     from app.repositories import insight_repository as repo
 

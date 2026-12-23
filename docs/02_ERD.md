@@ -6,7 +6,7 @@
 > **2026-12-16 추가:** 데이터랩 일별 관광 소비 테이블 6개(2018~2023 김경철 3개, 2024~2026 최글라라 3개) 반영 → 테이블 36개 모두 기본키 있음, **외래키 총 33개**.
 > **2026-12-16 오후 추가:** 제주관광빅데이터플랫폼 자료 21개 테이블(`ijto_*` 20개, `skt_floating_population_monthly`) 신설. 모두 `dim_month`, 읍면동이 있는 3개는 `dim_region`에도 연결 → **테이블 57개 모두 기본키 있음, 외래키 총 57개**.
 > 같은 날 11:14 홍미경이 인기관광지 테이블 2개(`popular_spot`, `popular_spot_monthly`)를 올림 (`dim_month`·`dim_region`·`popular_spot` 외래키 6개) → **현재 테이블 59개, 외래키 63개** (2026-12-16 DB에서 확인). 이 2개의 관계도·분류는 홍미경이 추가 예정.
-> **2026-12-17 추가 (최글라라):** 한국관광 데이터랩 인기관광지 테이블 2개(`datalab_popular_spot_monthly` 32,100행 2018-01~2026-11, `datalab_paid_attraction_monthly` 7,527행 2018-01~2025-12) 적재. 둘 다 `dim_month` 외래키 1개씩 → **테이블 61개 모두 기본키 있음, 외래키 총 65개** (2026-12-17 DB에서 확인).
+> **2026-12-17 추가 (최글라라):** 한국관광 데이터랩 인기관광지 테이블 2개(`datalab_popular_spot_monthly` 32,100행 2018-01~2026-11, `datalab_paid_attraction_monthly` 7,527행 2018-01~2025-12 → **2026-12-21 삭제**) 적재. 둘 다 `dim_month` 외래키 1개씩 → **테이블 61개 모두 기본키 있음, 외래키 총 65개** (2026-12-17 DB에서 확인).
 > **2026-12-21 삭제 (홍미경, 최글라라 동의):** 렌터카 표 `rentcar_operation_monthly`를 쓰지 않기로 해서 마이그레이션 `0002_drop_rentcar`로 지움 → **테이블 60개, 외래키 64개**. 아래 본문의 렌터카 언급은 당시 기록입니다.
 > 적용 전 백업: DB 관리자 PC `C:\Users\ICT01\jeju_db_backup\jeju_db_before_fk_20261215.dump` (pg_dump). 이력은 `data_update_log`에 기록.
 
@@ -67,7 +67,6 @@ erDiagram
     dim_month ||--o{ datalab_night_visitor_monthly : "year_month"
     dim_month ||--o{ datalab_night_spending_ratio_monthly : "year_month"
     dim_month ||--o{ datalab_popular_spot_monthly : "year_month"
-    dim_month ||--o{ datalab_paid_attraction_monthly : "year_month"
     dim_month ||--o{ marine_visitor_monthly : "year_month"
 
     dim_region ||--o{ weather_region_monthly : "adm_cd"
@@ -210,11 +209,6 @@ erDiagram
         text visitor_type PK
         text poi_id PK
     }
-    datalab_paid_attraction_monthly {
-        char7 year_month PK
-        text visitor_type PK
-        text attraction_name PK
-    }
     marine_visitor_monthly {
         char7 year_month PK
         text visitor_group PK
@@ -293,7 +287,6 @@ erDiagram
 | | `datalab_night_visitor_monthly` | 한 달·방문자 구분 야간 방문자 | `year_month, visitor_type` | 김경철 |
 | | `datalab_night_spending_ratio_monthly` | 한 달·방문자 구분 야간 소비 비율 | `year_month, visitor_type` | 김경철 |
 | | `datalab_popular_spot_monthly` | 한 달·구분(전체·현지인·외지인)·장소 인기관광지 검색 수 Top 100 | `year_month, visitor_type, poi_id` | 최글라라 |
-| | `datalab_paid_attraction_monthly` | 한 달·구분(전체·내국인·외국인)·관광지점 유료관광지 입장객 | `year_month, visitor_type, attraction_name` | 최글라라 |
 | | `marine_visitor_monthly` | 한 달·연안 구분 방문자 | `year_month, visitor_group` | 홍미경 |
 | | `datalab_tour_spending_industry_share_monthly` | 한 달·방문자 구분·업종(대·중분류) 지출 비율(%) (2018-01 ~ 2023-12) | `year_month, visitor_type, industry_large, industry_mid` | 김경철 (확인 필요) |
 | | `datalab_tour_spending_sigungu_share_monthly` | 한 달·방문자 구분 제주시/서귀포시 지출 비율(%) (2018-01 ~ 2023-12) | `year_month, visitor_type, sigungu_name` | 김경철 (확인 필요) |

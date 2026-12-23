@@ -1,7 +1,17 @@
 """ORM 모델 — DB 테이블 하나 = 클래스 하나. 테이블 구조의 원본은 db/migrations (Alembic)."""
 from app.models.card import CardRegionIndustrySales
+from app.models.demand import DatalabDemandIndexMonthly, DatalabDemandIndicatorMonthly
 from app.models.month import DimMonth
-from app.models.region import MarineRegionCoastalType, RegionWeatherStation
+from app.models.region import DimRegion, MarineRegionCoastalType, NavigationArrivalRegionMonthly, RegionWeatherStation, WeatherRegionMonthly
+from app.models.spending import (
+    BccardIndustrySpendingMonthly,
+    DatalabIndustryGenderAgeSpendingShare,
+    DatalabRegionGenderAgeSpendingShare,
+    DatalabTourSpendingIndustryMonthly,
+    IjtoDiningPriceMonthly,
+    IjtoForeignSpendingCountryMonthly,
+)
+from app.models.spot import DatalabCenterSpotMonthly, PopularSpot, PopularSpotMonthly, VisitjejuPlace
 from app.models.visitor import VisitorIslandMonthly
 from app.models.visitor_segment import (
     DomesticVisitorPurposeMonthly,
@@ -10,9 +20,18 @@ from app.models.visitor_segment import (
     VisitorGenderAgeMonthly,
     VisitorOriginSigunguMonthly,
 )
+from app.models.weather import WeatherColdwaveDaily, WeatherMonsoon, WeatherStationDaily, WeatherStationMonthly
 
 __all__ = [
-    "CardRegionIndustrySales", "DimMonth", "DomesticVisitorPurposeMonthly", "DomesticVisitorTypeMonthly",
-    "ForeignVisitorCountryMonthly", "MarineRegionCoastalType", "RegionWeatherStation", "VisitorGenderAgeMonthly",
-    "VisitorIslandMonthly", "VisitorOriginSigunguMonthly",
+    "BccardIndustrySpendingMonthly", "CardRegionIndustrySales", "DatalabDemandIndexMonthly", "DatalabDemandIndicatorMonthly",
+    "DatalabIndustryGenderAgeSpendingShare", "DatalabRegionGenderAgeSpendingShare",
+    "DatalabTourSpendingIndustryMonthly", "DimMonth",
+    "DomesticVisitorPurposeMonthly", "DomesticVisitorTypeMonthly", "ForeignVisitorCountryMonthly",
+    "IjtoDiningPriceMonthly", "IjtoForeignSpendingCountryMonthly", "MarineRegionCoastalType", "RegionWeatherStation",
+    "VisitorGenderAgeMonthly", "VisitorIslandMonthly", "VisitorOriginSigunguMonthly",
+    # 2026-12-22 최글라라: 관광지 창 · 지역 창 보강
+    "DatalabCenterSpotMonthly", "DimRegion", "NavigationArrivalRegionMonthly", "PopularSpot", "PopularSpotMonthly",
+    "VisitjejuPlace", "WeatherRegionMonthly",
+    # 2026-12-22 최글라라: 날씨 × 입도객 상관분석
+    "WeatherColdwaveDaily", "WeatherMonsoon", "WeatherStationDaily", "WeatherStationMonthly",
 ]

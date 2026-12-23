@@ -2,6 +2,7 @@
 from sqlalchemy import Float, Text, case, cast, distinct, func, literal, select, union_all
 from sqlalchemy.orm import Session
 
+from app.models import DatalabDemandIndexMonthly as Demand
 from app.models import DimMonth
 from app.models import DomesticVisitorPurposeMonthly as Purpose
 from app.models import DomesticVisitorTypeMonthly as TravelType
@@ -9,7 +10,7 @@ from app.models import ForeignVisitorCountryMonthly as Country
 from app.models import VisitorGenderAgeMonthly as GenderAge
 from app.models import VisitorIslandMonthly as Island
 from app.models import VisitorOriginSigunguMonthly as Origin
-from app.services.season_calc import DATA_END, DATA_START
+from app.data_range import DATA_END, DATA_START   # 자료 범위 (강사 피드백 4-5: 리포지토리는 위층 services 에서 가져오지 않음)
 
 # 시도 이름이 바뀌어도(전라북도→전북특별자치도 2024, 광주+전남→전남광주통합특별시 2026-07) 흔들리지 않게 6개 권역으로 묶음
 ORIGIN_REGIONS = [
@@ -87,6 +88,20 @@ def island_monthly(db: Session) -> list[dict]:
         .join(DimMonth, DimMonth.year_month == Island.year_month)
         .where(Island.year_month.between(DATA_START, DATA_END))
         .order_by(Island.year_month)
+    )
+    return [dict(r) for r in db.execute(stmt).mappings()]
+
+
+def demand_index_rows(db: Session, categories: list[str], start: str, end: str) -> list[dict]:
+    """월별 관광수요 지수 대분류의 제주 값(jeju)과 전국평균(national) {k, year_month, year, month, days_in_month}."""
+    stmt = (
+        select(
+            Demand.category_large.label("k"), Demand.year_month, DimMonth.year, DimMonth.month, DimMonth.days_in_month,
+            cast(Demand.index_value, Float).label("jeju"), cast(Demand.national_avg, Float).label("national"),
+        )
+        .join(DimMonth, DimMonth.year_month == Demand.year_month)
+        .where(Demand.category_large.in_(categories), Demand.year_month.between(start, end), Demand.national_avg.is_not(None))
+        .order_by(Demand.year_month)
     )
     return [dict(r) for r in db.execute(stmt).mappings()]
 

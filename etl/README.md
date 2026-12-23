@@ -47,6 +47,7 @@ cd weather; python etl_weather.py --src data/raw --upload --note "메모"
 | `weather_station_monthly` | 관측소 × 월 | 2016-01 ~ 2026-10 | 520 |
 | `weather_station_daily` | 관측소 × 일 + 보건 지표 | 2016-01-01 ~ 2026-10-31 | 15,828 |
 | `weather_monsoon` | 연도 × 관측소 장마 | 2016 ~ 2026 | 44 |
+| `weather_coldwave_daily` | 제주(184) × 겨울 하루 체감온도·한파특보·영향예보 (`weather/etl_coldwave.py`, 표는 마이그레이션 0006) | 2020-12 ~ 2026-02 (12·1·2월) | 541 |
 | `weather_station`, `region_weather_station` | 관측소 4곳 좌표, 읍면동 43곳 ↔ 가장 가까운 관측소 | - | 4, 43 |
 
 ### 2. 관광 — 제주관광빅데이터플랫폼 (`etl/load_ijto.py`, 21개)
@@ -136,6 +137,6 @@ python etl/load_datalab_center.py --by choi --note "데이터랩 중심 관광�
 - `dim_month`(연월), `dim_region`(제주 읍면동 43곳, 행정동 코드 `adm_cd`): 팀 공통 키를 맞추려고 만든 표.
 
 ### 다른 팀원 테이블
-- 입도객·지역·해수욕장·장소(홍미경), 카드·업종 소비(김경철), 렌터카(강경식, 12-21 삭제) 테이블의 출처는 각자 폴더 README(`region/`, `spending/`, `rentcar/`)에 있습니다
+- 입도객·지역·해수욕장·장소(홍미경), 카드·데이터랩 소비·외래객·읍면동 성연령(김경철, 수집·정제·적재 코드 [`spending/`](../spending/README.md)), 렌터카(강경식, 12-21 삭제) 테이블의 출처는 각자 폴더 README(`region/`, `spending/`, `rentcar/`)에 있습니다
 
 > 행 수·기간은 2026-12-17 DB 기준입니다.

@@ -8,15 +8,13 @@ from collections.abc import Iterator
 from pathlib import Path
 
 from dotenv import load_dotenv
-from fastapi import HTTPException
 from sqlalchemy import create_engine
-from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 load_dotenv(Path(__file__).resolve().parents[2] / ".env")
 
 # 주소에 접속 정보를 넣지 않으면 psycopg 가 PG* 환경 변수를 그대로 사용 (db/migrations/env.py 와 같은 방식)
-engine = create_engine("postgresql+psycopg://", pool_pre_ping=True, connect_args={"connect_timeout": 5})
+engine = create_engine("postgresql+psycopg://", pool_pre_ping=True, connect_args={"connect_timeout": 3})
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 
 
@@ -33,6 +31,4 @@ def get_db() -> Iterator[Session]:
         db.close()
 
 
-def db_unavailable(e: OperationalError) -> HTTPException:
-    """DB 서버(choi PC)가 꺼져 있거나 .env 가 비어 있을 때 → 기존 get_conn 과 같은 503."""
-    return HTTPException(status_code=503, detail=f"DB 연결 실패: {e.orig}")
+# DB 연결 실패·조회 오류는 app/logging_setup.py 가 한 곳에서 503/500 으로 바꿉니다 (라우터에서 try / except 하지 않음).
