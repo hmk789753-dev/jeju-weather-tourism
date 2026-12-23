@@ -26,7 +26,7 @@ backend/
 ├─ app/
 │  ├─ main.py          # 서버 시작, 라우터 등록, CORS, /health
 │  ├─ database.py      # ORM(SQLAlchemy) 연결: get_db — 새 코드는 이것을 씀
-│  ├─ db.py            # psycopg 연결: get_conn — 아직 SQL인 라우터만 씀
+│  ├─ db.py            # psycopg 연결: get_conn — 분석 SQL 3곳(analysis · insights)과 /api/health 만 씀
 │  ├─ common.py        # 공통 파라미터 규칙 (year_month, region_name, 기본 기간)
 │  ├─ data_range.py    # 팀 자료 범위 2020-01 ~ 2026-10 검사
 │  ├─ logging_setup.py # 공통: 요청 로그, 오류 처리 (422·500·503)
