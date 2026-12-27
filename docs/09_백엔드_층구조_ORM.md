@@ -93,7 +93,7 @@ return list(db.scalars(stmt))
 
 - **DB 구조는 ORM으로 바꾸지 않습니다.** `Base.metadata.create_all()`은 쓰지 않습니다. 테이블 추가·변경은 지금처럼 [`db/`](../db/README.md) Alembic 마이그레이션으로 합니다.
 - Alembic의 `target_metadata`는 아직 `None`입니다. 모델이 72개 테이블(main 기준, 0001~0007)을 다 갖추기 전에 연결하면 `--autogenerate`가 "모델에 없는 테이블 = 지울 테이블"로 봅니다.
-- 기존 `app/db.py`(psycopg)는 분석 SQL 3곳(`analysis_repository`, `analysis` · `insights`가 씀)과 `/api/health` 때문에 남아 있습니다.
+- 기존 `app/db.py`(psycopg)는 분석 SQL 3곳(`analysis_repository`, `analysis` · `insights`가 씀)과 `/health` 때문에 남아 있습니다.
 - 접속 정보는 둘 다 레포 루트 `.env`의 `PG*` 값입니다. 코드에 비밀번호를 쓰지 않습니다.
 - **DB 오류는 라우터에서 잡지 않습니다** (2026-12-22 강사 피드백). [`app/logging_setup.py`](../backend/app/logging_setup.py)가 한 곳에서 ORM 연결 실패 → 503, 그 밖의 DB 오류 → 500으로 바꾸고, 응답에는 짧은 문구만 넣습니다 (DB 주소·포트·SQL 원문은 로그에만). 라우터에 `try / except OperationalError`를 쓰지 마세요.
 - **503은 'DB 꺼짐'에만 씁니다** (2026-12-23). 화면(`api.js`)은 'DB 꺼짐' 문구가 온 503을 받으면 30초 동안 모든 메뉴를 예시값으로 바꿉니다. 그래서 **자료가 없으면 404, 계산할 자료가 모자라면 422**로 돌려줍니다 (예: `/api/forecast/visitors`의 `NotEnoughData` → 422, PR #56).
