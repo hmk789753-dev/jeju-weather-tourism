@@ -21,7 +21,6 @@ from app.common import DEFAULT_END, DEFAULT_START, EndMonth, RegionName, StartMo
 from app.data_range import check_month_range, check_two_years
 from app.db import get_conn
 from app.repositories import analysis_repository as repo
-from app.repositories.analysis_repository import pct  # noqa: F401  (analysis_spending.py 가 여기서 가져감)
 from app.services.analysis_service import describe
 
 router = APIRouter(prefix="/api/analysis", tags=["분석 (날씨 × 관광)"])
@@ -163,12 +162,3 @@ def correlation(
 
 # 2026-12-21 최글라라: 일 단위 API(날씨 조건별 일 입도객 · 일별 소비 · 조건별 일 소비)는 뺌.
 # 팀 규칙 "월별 자료만" (월 자료를 날로 쪼개거나 일별 자료를 섞지 않음). 날씨 조건 효과는 /api/season/weather-impact (월 단위).
-
-# 날씨 조건 목록 — 김경철 analysis_spending.py(일 소비 × 날씨)가 가져다 써서 상수만 남김
-CONDITIONS = {
-    # 이름: (설명, SQL 조건) — 고정 목록이라 SQL에 넣어도 안전
-    "rain": ("비 온 날 (강수 1mm 이상)", "w.rain_mm >= 1"),
-    "heavy_rain": ("많은 비 (강수 30mm 이상)", "w.rain_mm >= 30"),
-    "strong_wind": ("강풍 (최대 순간풍속 20m/s 이상)", "w.max_gust_ms >= 20"),
-    "heat": ("폭염 (최고기온 33℃ 이상)", "w.max_temp_c >= 33"),
-}
