@@ -1,175 +1,142 @@
 """날씨 × 관광 결합 조회 (2026-12-22 최글라라, routers/analysis.py 에서 옮김). routers/analysis.py 와 routers/insights.py 가 함께 씁니다.
 
-창 함수(OVER)와 상관계수(corr)를 DB에서 계산하는 조회라 아직 SQL 문장 그대로입니다 (psycopg conn). 넣는 열 이름은 라우터가 Literal 로 검사한 고정 목록뿐입니다.
+2026-12-23 ORM 전환: SQL 문장 대신 select()로 씁니다. 같은 달 평균(창 함수 OVER)과 상관계수(corr)는 전처럼 DB가 계산합니다.
 """
-# 제주 전체 날씨 = 관측소 4곳 평균 (/api/weather/jeju/monthly 와 같은 방식)
-JEJU_WEATHER_CTE = """
-jeju_weather AS (
-    SELECT year_month,
-           AVG(avg_temp_c)  AS avg_temp_c,
-           AVG(rain_mm)     AS rain_mm,
-           AVG(rain_days)   AS rain_days,
-           AVG(heatwave_days) AS heatwave_days,
-           AVG(tropical_night_days) AS tropical_night_days,
-           AVG(max_gust_ms) AS max_gust_ms,
-           AVG(discomfort_index) AS discomfort_index
-    FROM weather_station_monthly
-    WHERE year_month BETWEEN %(start)s AND %(end)s
-    GROUP BY year_month
-)"""
+from sqlalchemy import BigInteger, Float, Integer, Numeric, cast, func, select
+from sqlalchemy.orm import Session
+
+from app.models import BccardIndustrySpendingMonthly as Bccard
+from app.models import CardRegionIndustrySales as Card
+from app.models import DatalabTourSpendingMonthly as TourSpend
+from app.models import DimMonth
+from app.models import NightSpendingRatioMonthly as NightRatio
+from app.models import VisitorIslandMonthly as Visitor
+from app.models import WeatherRegionMonthly as RegionWx
+from app.models import WeatherStationMonthly as Wx
+
+WEATHER_KEYS = ["avg_temp_c", "rain_mm", "rain_days", "heatwave_days", "tropical_night_days", "max_gust_ms", "discomfort_index"]
 
 
-def r1(col: str) -> str:
-    return f"ROUND(({col})::numeric, 1)::float"
+def _r1(col):
+    return cast(func.round(cast(col, Numeric), 1), Float)
 
 
-def pct(col: str) -> str:
-    return f"ROUND((100 * ({col}))::numeric, 2)::float"
+def _pct(col):
+    return cast(func.round(cast(100 * col, Numeric), 2), Float)
 
 
-# 소비 지표 (제주 전체, 월별, 담당: 김경철) → 서브쿼리 t(year_month, y)
-# 금액은 달마다 날짜 수가 달라(2월 윤년 등) 하루 평균으로 바꿔 비교합니다. 비율은 그대로 씁니다.
-_PER_DAY = "/ EXTRACT(DAY FROM (to_date(year_month, 'YYYY-MM') + INTERVAL '1 month - 1 day'))"
-_BCCARD = (
-    "SELECT year_month, SUM(spending_krw)::numeric {per_day} AS y "
-    "FROM bccard_industry_spending_monthly WHERE consumer_type = '{consumer}' {industry} "
-    "GROUP BY year_month"
-)
-SPENDING_TARGET_SQL = {
-    "night_spending_ratio": (
-        "SELECT year_month, night_spending_ratio::numeric AS y "
-        "FROM datalab_night_spending_ratio_monthly WHERE visitor_type = '내국인'"
-    ),
-    "bccard_leisure": _BCCARD.format(per_day=_PER_DAY, consumer="내국인 관광객",
-                                     industry="AND industry_name = '예술스포츠여가업'"),
-    "bccard_lodging": _BCCARD.format(per_day=_PER_DAY, consumer="내국인 관광객",
-                                     industry="AND industry_name = '숙박업'"),
-    "bccard_food": _BCCARD.format(per_day=_PER_DAY, consumer="내국인 관광객",
-                                  industry="AND industry_name = '음식점업'"),
-    "bccard_resident": _BCCARD.format(per_day=_PER_DAY, consumer="도민", industry=""),
-    # 데이터랩 관광 총소비 (신용카드 기반, 하루 평균)
-    "tour_spending_domestic": (
-        f"SELECT year_month, spending_krw::numeric {_PER_DAY} AS y FROM datalab_tour_spending_monthly "
-        "WHERE visitor_type = '내국인' AND category = '관광총소비'"
-    ),
-    "tour_spending_foreign": (
-        f"SELECT year_month, spending_krw::numeric {_PER_DAY} AS y FROM datalab_tour_spending_monthly "
-        "WHERE visitor_type = '외국인' AND category = '관광총소비'"
-    ),
+def _jeju_weather(start: str, end: str):
+    """제주 전체 날씨 = 관측소 4곳 평균 (/api/weather/jeju/monthly 와 같은 방식)"""
+    return (
+        select(Wx.year_month, *[func.avg(getattr(Wx, k)).label(k) for k in WEATHER_KEYS])
+        .where(Wx.year_month.between(start, end)).group_by(Wx.year_month).cte("jeju_weather")
+    )
+
+
+def _card_sales(start: str, end: str, region_name: str | None, consumer_type: str | None = None):
+    """읍면동 × 달 카드 매출 (업종 합계). 합계는 Decimal 로 나와서 정수로 바꿈 (AI 해설이 소수와 함께 계산함)"""
+    q = (
+        select(Card.year_month, Card.region_name, cast(func.sum(Card.sales_krw), BigInteger).label("sales_krw"))
+        .where(Card.year_month.between(start, end))
+    )
+    if region_name is not None:
+        q = q.where(Card.region_name == region_name)
+    if consumer_type is not None:
+        q = q.where(Card.consumer_type == consumer_type)
+    return q.group_by(Card.year_month, Card.region_name).cte("s")
+
+
+def visitors_monthly(db: Session, start: str, end: str) -> list[dict]:
+    """달마다 입도객 · 제주 날씨 · 같은 월 평균과의 차이"""
+    w = _jeju_weather(start, end)
+    same_month = {"partition_by": Visitor.month}
+    stmt = (
+        select(
+            Visitor.year_month,
+            *[_r1(w.c[k]).label(k) for k in ("avg_temp_c", "rain_mm", "rain_days", "heatwave_days", "max_gust_ms")],
+            Visitor.total_visitors, Visitor.domestic_visitors, Visitor.foreign_visitors,
+            cast(Visitor.daily_avg_visitors, Float).label("daily_avg_visitors"),
+            _pct(Visitor.daily_avg_visitors / func.avg(Visitor.daily_avg_visitors).over(**same_month) - 1).label("visitors_vs_month_avg_pct"),
+            _r1(w.c.rain_mm - func.avg(w.c.rain_mm).over(**same_month)).label("rain_vs_month_avg_mm"),
+        )
+        .join(w, w.c.year_month == Visitor.year_month)
+        .order_by(Visitor.year_month)
+    )
+    return [dict(r) for r in db.execute(stmt).mappings()]
+
+
+def region_spending_monthly(db: Session, start: str, end: str, region_name: str | None, consumer_type: str | None) -> list[dict]:
+    """읍면동 × 달 카드 매출과 그 읍면동 날씨"""
+    s = _card_sales(start, end, region_name, consumer_type)
+    same_month_avg = func.avg(s.c.sales_krw).over(partition_by=[s.c.region_name, RegionWx.month])
+    stmt = (
+        select(
+            s.c.year_month, s.c.region_name, RegionWx.sigungu,
+            cast(RegionWx.avg_temp_c, Float).label("avg_temp_c"), cast(RegionWx.rain_mm, Float).label("rain_mm"),
+            RegionWx.rain_days, RegionWx.heatwave_days, s.c.sales_krw,
+            _pct(cast(s.c.sales_krw, Numeric) / same_month_avg - 1).label("sales_vs_month_avg_pct"),
+        )
+        .join(RegionWx, (RegionWx.year_month == s.c.year_month) & (RegionWx.region_name == s.c.region_name))
+        .order_by(s.c.year_month, RegionWx.sigungu, RegionWx.adm_cd)
+    )
+    return [dict(r) for r in db.execute(stmt).mappings()]
+
+
+# 제주 전체 지표 (월별). 금액과 사람 수는 달마다 날짜 수가 달라(2월 윤년 등) 하루 평균으로 바꿔 비교하고, 비율은 그대로 씁니다.
+def _bccard(consumer_type: str, industry_name: str | None = None):
+    q = (
+        select(Bccard.year_month, (cast(func.sum(Bccard.spending_krw), Numeric) / DimMonth.days_in_month).label("y"))
+        .join(DimMonth, DimMonth.year_month == Bccard.year_month).where(Bccard.consumer_type == consumer_type)
+    )
+    if industry_name is not None:
+        q = q.where(Bccard.industry_name == industry_name)
+    return q.group_by(Bccard.year_month, DimMonth.days_in_month)
+
+
+def _tour_spending(visitor_type: str):
+    """데이터랩 관광 총소비 (신용카드 기반, 하루 평균)"""
+    return (
+        select(TourSpend.year_month, (cast(TourSpend.spending_krw, Numeric) / DimMonth.days_in_month).label("y"))
+        .join(DimMonth, DimMonth.year_month == TourSpend.year_month)
+        .where(TourSpend.visitor_type == visitor_type, TourSpend.category == "관광총소비")
+    )
+
+
+TARGETS = {
+    "visitors": select(Visitor.year_month, Visitor.daily_avg_visitors.label("y")),
+    "domestic_visitors": select(Visitor.year_month, (cast(Visitor.domestic_visitors, Numeric) / Visitor.days_in_month).label("y")),
+    "foreign_visitors": select(Visitor.year_month, (cast(Visitor.foreign_visitors, Numeric) / Visitor.days_in_month).label("y")),
+    # 소비 지표 (담당: 김경철)
+    "night_spending_ratio": select(NightRatio.year_month, NightRatio.night_spending_ratio.label("y")).where(NightRatio.visitor_type == "내국인"),
+    "bccard_leisure": _bccard("내국인 관광객", "예술스포츠여가업"),
+    "bccard_lodging": _bccard("내국인 관광객", "숙박업"),
+    "bccard_food": _bccard("내국인 관광객", "음식점업"),
+    "bccard_resident": _bccard("도민"),
+    "tour_spending_domestic": _tour_spending("내국인"),
+    "tour_spending_foreign": _tour_spending("외국인"),
 }
 
 
-def visitors_monthly(conn, start: str, end: str) -> list[dict]:
-    """달마다 입도객 · 제주 날씨 · 같은 월 평균과의 차이"""
-    return conn.execute(
-        f"""
-        WITH {JEJU_WEATHER_CTE},
-        j AS (
-            SELECT v.year_month, v.month, v.total_visitors, v.domestic_visitors, v.foreign_visitors,
-                   v.daily_avg_visitors, w.avg_temp_c, w.rain_mm, w.rain_days, w.heatwave_days, w.max_gust_ms
-            FROM visitor_island_monthly v
-            JOIN jeju_weather w USING (year_month)
-        )
-        SELECT year_month,
-               {r1("avg_temp_c")} AS avg_temp_c, {r1("rain_mm")} AS rain_mm, {r1("rain_days")} AS rain_days,
-               {r1("heatwave_days")} AS heatwave_days, {r1("max_gust_ms")} AS max_gust_ms,
-               total_visitors, domestic_visitors, foreign_visitors, daily_avg_visitors::float AS daily_avg_visitors,
-               {pct("daily_avg_visitors / AVG(daily_avg_visitors) OVER m - 1")} AS visitors_vs_month_avg_pct,
-               {r1("rain_mm - AVG(rain_mm) OVER m")} AS rain_vs_month_avg_mm
-        FROM j
-        WINDOW m AS (PARTITION BY month)
-        ORDER BY year_month
-        """,
-        {"start": start, "end": end},
-    ).fetchall()
-
-
-def region_spending_monthly(conn, start: str, end: str, region_name: str | None, consumer_type: str | None) -> list[dict]:
-    """읍면동 × 달 카드 매출과 그 읍면동 날씨"""
-    return conn.execute(
-        f"""
-        WITH s AS (
-            SELECT year_month, region_name, SUM(sales_krw)::bigint AS sales_krw
-            FROM card_region_industry_sales
-            WHERE year_month BETWEEN %(start)s AND %(end)s
-              AND (%(region)s::text   IS NULL OR region_name   = %(region)s)
-              AND (%(consumer)s::text IS NULL OR consumer_type = %(consumer)s)
-            GROUP BY year_month, region_name
-        )
-        SELECT s.year_month, s.region_name, w.sigungu,
-               w.avg_temp_c::float AS avg_temp_c, w.rain_mm::float AS rain_mm,
-               w.rain_days, w.heatwave_days, s.sales_krw,
-               {pct("s.sales_krw::numeric / AVG(s.sales_krw) OVER (PARTITION BY s.region_name, w.month) - 1")}
-                   AS sales_vs_month_avg_pct
-        FROM s
-        JOIN weather_region_monthly w USING (year_month, region_name)
-        ORDER BY s.year_month, w.sigungu, w.adm_cd
-        """,
-        {"start": start, "end": end, "region": region_name, "consumer": consumer_type},
-    ).fetchall()
-
-
-def correlation(conn, weather: str, target: str, start: str, end: str, region_name: str | None) -> dict:
+def correlation(db: Session, weather: str, target: str, start: str, end: str, region_name: str | None) -> dict:
     """날씨 × 관광 지표 상관계수 {n, r_raw 그대로, r_seasonal_adjusted 같은 월 평균을 뺀 값}"""
-    params = {"start": start, "end": end, "region": region_name}
-    # weather·target 은 Literal 로 검사한 고정 목록이라 SQL에 넣어도 안전
-    if target == "card_sales":
-        sql = f"""
-        WITH s AS (
-            SELECT year_month, region_name, SUM(sales_krw)::numeric AS y
-            FROM card_region_industry_sales
-            WHERE year_month BETWEEN %(start)s AND %(end)s
-              AND (%(region)s::text IS NULL OR region_name = %(region)s)
-            GROUP BY year_month, region_name
-        ),
-        j AS (
-            SELECT s.y, w.{weather}::numeric AS x, w.month, s.region_name
-            FROM s JOIN weather_region_monthly w USING (year_month, region_name)
-        ),
-        a AS (
-            SELECT x, y,
-                   y / NULLIF(AVG(y) OVER g, 0) - 1 AS y_dev,
-                   x - AVG(x) OVER g AS x_dev
-            FROM j WINDOW g AS (PARTITION BY region_name, month)
+    if target == "card_sales":   # 읍면동 × 달
+        s = _card_sales(start, end, region_name)
+        j = (
+            select(cast(s.c.sales_krw, Numeric).label("y"), cast(getattr(RegionWx, weather), Numeric).label("x"), RegionWx.month, s.c.region_name)
+            .join(RegionWx, (RegionWx.year_month == s.c.year_month) & (RegionWx.region_name == s.c.region_name)).cte("j")
         )
-        SELECT COUNT(*)::int AS n, corr(x, y) AS r_raw, corr(x_dev, y_dev) AS r_adj FROM a
-        """
-    elif target in SPENDING_TARGET_SQL:
-        sql = f"""
-        WITH {JEJU_WEATHER_CTE},
-        t AS ({SPENDING_TARGET_SQL[target]}),
-        j AS (
-            SELECT t.y, w.{weather}::numeric AS x, right(t.year_month, 2) AS month
-            FROM t JOIN jeju_weather w USING (year_month)
-        ),
-        a AS (
-            SELECT x, y,
-                   y / NULLIF(AVG(y) OVER g, 0) - 1 AS y_dev,
-                   x - AVG(x) OVER g AS x_dev
-            FROM j WINDOW g AS (PARTITION BY month)
-        )
-        SELECT COUNT(*)::int AS n, corr(x, y) AS r_raw, corr(x_dev, y_dev) AS r_adj FROM a
-        """
-    else:
-        y_col = {
-            "visitors": "v.daily_avg_visitors",
-            "domestic_visitors": "v.domestic_visitors::numeric / v.days_in_month",
-            "foreign_visitors": "v.foreign_visitors::numeric / v.days_in_month",
-        }[target]
-        sql = f"""
-        WITH {JEJU_WEATHER_CTE},
-        j AS (
-            SELECT {y_col} AS y, w.{weather}::numeric AS x, v.month
-            FROM visitor_island_monthly v JOIN jeju_weather w USING (year_month)
-        ),
-        a AS (
-            SELECT x, y,
-                   y / NULLIF(AVG(y) OVER g, 0) - 1 AS y_dev,
-                   x - AVG(x) OVER g AS x_dev
-            FROM j WINDOW g AS (PARTITION BY month)
-        )
-        SELECT COUNT(*)::int AS n, corr(x, y) AS r_raw, corr(x_dev, y_dev) AS r_adj FROM a
-        """
-    row = conn.execute(sql, params).fetchone()
+        group = [j.c.region_name, j.c.month]
+    else:                        # 제주 전체 × 달
+        t, w = TARGETS[target].cte("t"), _jeju_weather(start, end)
+        j = select(t.c.y, w.c[weather].label("x"), func.right(t.c.year_month, 2).label("month")).join(w, w.c.year_month == t.c.year_month).cte("j")
+        group = [j.c.month]
+    a = select(
+        j.c.x, j.c.y,
+        (j.c.y / func.nullif(func.avg(j.c.y).over(partition_by=group), 0) - 1).label("y_dev"),
+        (j.c.x - func.avg(j.c.x).over(partition_by=group)).label("x_dev"),
+    ).cte("a")
+    n, r_raw, r_adj = db.execute(
+        select(cast(func.count(), Integer), func.corr(a.c.x, a.c.y), func.corr(a.c.x_dev, a.c.y_dev)).select_from(a)
+    ).one()
     r3 = lambda v: None if v is None else round(float(v), 3)  # noqa: E731
-    return {"n": row["n"], "r_raw": r3(row["r_raw"]), "r_seasonal_adjusted": r3(row["r_adj"])}
+    return {"n": n, "r_raw": r3(r_raw), "r_seasonal_adjusted": r3(r_adj)}
