@@ -596,7 +596,7 @@ window.SK = (function () {
   /* ── 팝업 (언제 왐서·어디 감나 공통, 2026-12-23 최글라라) ──
      data-skpop="이름:값" 을 누르면 SK.pops({ 이름: 값 => html }) 로 등록한 내용을 보여 줌
      숫자 카드를 누르면 = 계산식(eq) + 근거 표(ptable) + 산출 기준·쓴 자료(basis) */
-  let POPS = {}, popFrom = null; const KPOPS = {};   // KPOPS = 두 페이지가 같이 쓰는 팝업
+  let POPS = {}, popFrom = null, popCard = false; const KPOPS = {};   // KPOPS = 두 페이지가 같이 쓰는 팝업 · popCard = 숫자 카드에서 열었나 (같은 이름이 카드와 그래프 줄에 다 있을 수 있음)
   const pops = o => { POPS = o; };
   const pw = document.createElement('div'); pw.className = 'sk-pw'; pw.hidden = true;
   JejuDom.set(pw, '<div class="sk-pb" role="dialog" aria-modal="true" aria-label="자세히 보기" tabindex="-1"><button type="button" class="sk-px" aria-label="닫기">×</button><div class="sk-pin" style="display:contents"></div></div>');
@@ -604,12 +604,12 @@ window.SK = (function () {
   function popShut(quiet) {   // quiet = 계절이 바뀌어 저절로 닫힐 때 (누른 자리로 돌아가지 않음)
     if (pw.hidden) return;
     pw.hidden = true;
-    const b = quiet !== true && popFrom && document.querySelector(`#tiles [data-skpop="${popFrom}"]`); popFrom = null;
+    const b = quiet !== true && popFrom && document.querySelector(`#tiles [data-skpop="${popFrom}"]${popCard ? '.sk-kb' : ':not(.sk-kb)'}`); popFrom = null;
     if (b) b.focus({ preventScroll: true });
   }
   // 숫자 카드에서 연 팝업은 그 카드 바로 아래에 둠 (카드는 가리지도 어둡게 하지도 않음, 2026-12-23). 그래프에서 연 것은 가운데
   function place(first) {
-    const pb = pw.firstElementChild, b = popFrom && document.querySelector(`#tiles .sk-kb[data-skpop="${popFrom}"]`), c = b && b.closest('.kpi');
+    const pb = pw.firstElementChild, b = popFrom && popCard && document.querySelector(`#tiles .sk-kb[data-skpop="${popFrom}"]`), c = b && b.closest('.kpi');
     pb.classList.remove('two'); pb.style.cssText = ''; pw.classList.toggle('at', !!c); if (!c) return;
     const mob = innerWidth <= 860, gap = 8;
     if (mob && first) { const t = document.querySelector('.header'), h = t && /fixed|sticky/.test(getComputedStyle(t).position) ? t.getBoundingClientRect().bottom : 0; scrollBy({ top: c.getBoundingClientRect().top - h - 12, behavior: 'instant' }); }   // 휴대폰: 카드를 위로 올려 아래 자리를 넓힘
@@ -619,19 +619,19 @@ window.SK = (function () {
     if (!mob && pb.scrollHeight > pb.clientHeight + 1) pb.classList.add('two');   // 아래 자리보다 길면 2단으로 넓혀 스크롤을 없앰
     pb.style.left = Math.max(gap, Math.min(r.left - o.left, (mob ? o.right - gap : c.closest('.panel').getBoundingClientRect().right - 10) - o.left - pb.offsetWidth)) + 'px';
   }
-  function pop(id) {
+  function pop(id, el) {
     const [p, v] = id.split(':'), html = (POPS[p] || KPOPS[p] || (() => ''))(v); if (!html) return;
-    if (pw.hidden) popFrom = id;   // 닫으면 처음 누른 자리로 돌아감
+    if (pw.hidden) { popFrom = id; popCard = el.classList.contains('sk-kb'); }   // 닫으면 처음 누른 자리로 돌아감
     JejuDom.set(pw.querySelector('.sk-pin'), html); const first = pw.hidden; pw.hidden = false; place(first); pw.firstElementChild.scrollTop = 0; pw.querySelector('.sk-px').focus({ preventScroll: true });
   }
   ['resize', 'scroll'].forEach(t => addEventListener(t, () => { if (!pw.hidden && pw.classList.contains('at')) place(); }));
   document.addEventListener('click', e => {
     if (e.target === pw || (e.target.closest && e.target.closest('.sk-px'))) return popShut();
-    const b = e.target.closest && e.target.closest('[data-skpop]'); if (b) pop(b.dataset.skpop);
+    const b = e.target.closest && e.target.closest('[data-skpop]'); if (b) pop(b.dataset.skpop, b);
   });
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') return popShut();
-    const b = (e.key === 'Enter' || e.key === ' ') && e.target.closest && e.target.closest('g[data-skpop],rect[data-skpop]'); if (b) { e.preventDefault(); return pop(b.dataset.skpop); }
+    const b = (e.key === 'Enter' || e.key === ' ') && e.target.closest && e.target.closest('g[data-skpop],rect[data-skpop]'); if (b) { e.preventDefault(); return pop(b.dataset.skpop, b); }
     if (e.key === 'Tab' && !pw.hidden) { const f = [...pw.querySelectorAll('button')], a = f.indexOf(document.activeElement); if (e.shiftKey ? a <= 0 : a === f.length - 1) { e.preventDefault(); f[e.shiftKey ? f.length - 1 : 0].focus(); } }   // 팝업 안에서만 돌기
   });
   const ptable = (heads, rows) => `<table class="sk-cmp"><thead><tr>${heads.map(t => `<th scope="col">${t}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr><th scope="row">${r[0]}</th>${r.slice(1).map(t => `<td>${t}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
