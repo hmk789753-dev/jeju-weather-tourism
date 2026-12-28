@@ -33,6 +33,8 @@ SEASON_OUTPUT_RULE = (
     "basis 는 위 [근거 데이터]의 [번호] 중 해설과 제안에 실제로 쓴 것. actions 는 2개. "
     "문장 안에는 영어 단어·키 이름·코드·기호(JSON, summary 등)와 [번호]를 쓰지 말고 한국어로만 써."
 )
+WHY_TASK = (" '왜'를 묻는 질문이니 원인을 정하지 말고, 비교한 달들이 무엇이 달랐는지(몇 월인지, 어느 해인지) 먼저 말해. "
+            "그다음 짐작할 수 있는 이유는 '가능성'으로만 말하고, 이 자료로 확인할 수 없는 것도 한 번 밝혀.")
 SEASON_KEYS = {"spring": "봄", "summer": "여름", "autumn": "가을", "winter": "겨울", "all": "전체"}
 SEASON_ROLE_TASK = {
     "when": ("{s}에 날씨와 입도객이 함께 움직이는지 짚어 줘: ① 상관이 가장 큰 날씨와 방향 ② 같은 달끼리 비교해도 남는 관계인지, 우연일 수 있는 크기인지 "
@@ -269,7 +271,8 @@ def insight(tab: str, season: str, question: str | None, p: Period, pairs: Facts
     q = (question or "").strip()
     gap = tab == "where" and topic != "wkind" and where_svc.has_gap(p)   # wkind 는 코로나 뒤(2024~) 달만 씀
     facts = [period_line(p) + (f". {where_svc.GAP_NOTE}" if gap else "")] + [t for t, _ in pairs]
-    task = (f"담당자 질문: \"{q}\" — 아래 숫자로만 이 질문에 답하고, 관광 기관이 할 일 2개를 제안해." if q
+    task = (f"담당자 질문: \"{q}\" — 아래 숫자로만 이 질문에 답하고, 관광 기관이 할 일 2개를 제안해."
+            + (WHY_TASK if tab == "when" and "왜" in q else "") if q
             else (TOPIC_TASK[topic] if topic else SEASON_ROLE_TASK[tab]).format(s=season if season != "전체" else "4계절"))
     prompt = insight_service.numbered_prompt(SEASON_ROLE, task, facts, SEASON_CAUTION + (WHERE_CAUTION if tab == "where" else ""), SEASON_OUTPUT_RULE)
     before_ai()
