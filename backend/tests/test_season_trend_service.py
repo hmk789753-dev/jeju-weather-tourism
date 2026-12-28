@@ -231,3 +231,37 @@ def test_months_in_keeps_only_that_season_in_period():
     assert months_in("겨울", ("2024-01", "2025-01")) == ["2024-01", "2024-02", "2024-12", "2025-01"]
     assert months_in("봄", ("2024-09", "2024-11")) == []
     assert sorted(months_in("전체", ("2020-01", "2020-04"))) == ["2020-01", "2020-02", "2020-03", "2020-04"]
+
+
+# ---------- 질문에 날씨 이름이 있을 때 더하는 근거 (2026-12-24) ----------
+def summer_correlation():
+    """팀 DB 2023-03 ~ 2026-02 의 여름 9달"""
+    months = [f"{y}-{m}" for y in (2023, 2024, 2025) for m in ("06", "07", "08")]
+    v = [1156180, 1136079, 1178442, 1188378, 1216963, 1299920, 1200051, 1312159, 1329111]
+    hot = [0, 2.25, 4, 0, 5.25, 11.25, 0.25, 5.25, 9]
+    by = {"여름": correlate(dict(zip(months, v)), dict(zip(months, hot)), "여름")}
+    return {"months": months, "visitors": v, "factors": [{"key": "heatwave_days", "label": "폭염일", "unit": "일", "values": hot, "by_season": by}]}
+
+
+def test_question_facts_show_which_months():
+    f = part_svc.question_facts("여름", summer_correlation(), "폭염이 많았던 달에 왜 입도객이 더 많았을까?")
+    assert "작은 4달 평균 1,170,172명 → 큰 4달 평균 1,289,538명 (+10.2%)" in f[0]
+    assert all(m in f[1] for m in ("2024년 7월", "2024년 8월", "2025년 7월", "2025년 8월")) and "6월" not in f[1]
+    assert all(m in f[2] for m in ("2023년 6월", "2023년 7월", "2024년 6월", "2025년 6월"))
+    assert "2024년 8월 → 2025년 8월 폭염일 11.2일 → 9.0일, 입도객 +2.2%" in f[3] and "2023" not in f[3]
+    assert "2024년 7월 → 2025년 7월 폭염일 5.2일 → 5.2일, 입도객 +7.8%" in f[3]   # 폭염일이 같아도 입도객은 늘었음
+    assert "가능성" in f[-1]
+
+
+def test_question_facts_only_when_weather_is_asked():
+    wc = summer_correlation()
+    assert part_svc.question_facts("여름", wc, "언제 한산해?") == [] == part_svc.question_facts("여름", wc, None)
+    assert part_svc.question_facts("여름", {**wc, "factors": [{**wc["factors"][0], "key": "rain_days"}]}, "여름 비수기에 무엇을 준비해?") == []   # '비'가 들어간 다른 말
+    assert part_svc.question_facts("겨울", wc, "폭염이 많으면?") == []                                        # 그 계절에 없는 날씨
+    assert part_svc.question_facts("여름", {"months": [], "visitors": [], "factors": []}, "폭염?") == []      # 자료 없음
+
+
+def test_why_question_does_not_fix_the_cause():
+    ask = lambda tab, q: insight_svc.insight(tab, "여름", q, P, [("근거", "kpi" if tab == "when" else "top")], {}, True, before_ai=lambda: None)["prompt"]  # noqa: E731
+    assert insight_svc.WHY_TASK in ask("when", "왜 많았을까?")
+    assert insight_svc.WHY_TASK not in ask("when", "언제 한산해?") and insight_svc.WHY_TASK not in ask("where", "왜 많았을까?")

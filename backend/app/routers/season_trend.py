@@ -236,8 +236,12 @@ def season_insight(db: Session, tab: str, season: str, question: str | None, sta
     p = period(start, end)
     if tab == "when":
         rows = repo.visitors_monthly(db, p)
-        pairs, data = (insight_svc.when_all_facts(p, rows) if s == "전체" else
-                       insight_svc.when_facts(s, p, rows, repo.weather_monthly(db, p), correlation_service.weather_correlation(db, p)["factors"]))
+        if s == "전체":
+            pairs, data = insight_svc.when_all_facts(p, rows)
+        else:
+            wc = correlation_service.weather_correlation(db, p)
+            pairs, data = insight_svc.when_facts(s, p, rows, repo.weather_monthly(db, p), wc["factors"])
+            pairs = [(t, "wxcorr") for t in part_svc.question_facts(s, wc, question)] + pairs   # 질문에 날씨 이름이 있을 때만
     else:
         search = repo.search_rows(db, p)
         sr = where_svc.group_search(search, repo.spot_regions(db), p)

@@ -961,7 +961,8 @@ window.SK = (function () {
     if (old && old.r) prm.again = Date.now();   // '다시 받기': 브라우저와 서버가 기억한 답 대신 새로 받음
     JejuAPI.get('/api/season/insight', prm, { timeout: 90000 }).then(d => { AIS[k] = { r: d }; }, err => { AIS[k] = old && old.r ? { r: old.r, kept: true } : { err: aiWhy(err) }; }).then(aiRefresh);   // 새로 받지 못하면 보던 답을 그대로 둠
   }
-  /* ── '그래서' 자리의 AI 인사이트 (2026-12-23 최글라라)
+  /* ── '그래서' 자리의 인사이트 (2026-12-23 최글라라)
+     언제 왐서·어디 감나의 모든 칸 = AI를 부르지 않고 서버가 계산한 '숫자 해석'만 (apCalc). 아래 AI 설명은 apCalc 에서 뺀 칸에만 해당 (지금은 없음)
      처음 설명(실제 숫자로 만든 글)은 늘 그대로 두고, AI 답은 그 아래에 더함. 칩을 눌렀을 때만 AI를 부름 (팀 토큰). API /api/season/insight/part
      상태마다 보여 주는 것 (수업 자료 Ch.26 'AI 서비스 UI 패턴'을 따름)
      · 시작: 무엇을 읽어 주는지 한 줄              · 기다림: 뼈대 두 줄 + 하는 일 + 그만두기
@@ -976,11 +977,12 @@ window.SK = (function () {
   const AP = {}, APB = {}, SLOW_MS = 3000;   // 칸마다 상태 { loading, slow, pv, old } | { r, show, menu, doubt, prev, note } | { few } | { err, stopped, pv } · 칸 정보. pv = AI 없이 받은 근거와 숫자 해석
   const AP_WHAT = { mon: '입도객이 많고 적었던 달과 날씨', wx: '입도객과 날씨', plan: '붐비는 달·한산한 달과 날씨', spots: '많이 찾는 관광지와 날씨', age: '연령대별 관심과 날씨',
     card: '동네별 관심·소비와 날씨', kind: '찾는 관광지 유형과 날씨', wkind: '이 유형의 인기와 날씨' };
+  const apCalc = part => /^(mon|wx|plan|spots|age|card|kind|wkind)$/.test(part);   // AI 없이 서버가 계산한 '숫자 해석'만 보여 주는 칸 (언제 왐서 3 + 어디 감나 5)
   const aiPart = (part, S, o, orig) => { const k = [part, S, o.cmp ? 1 : 0, o.kind || ''].join('|'); APB[k] = { part, S, o, orig: orig + (o.after || '') }; setTimeout(apFitAll); return `<div class="sk-ap" data-skap="${esc(k)}">${apIn(k)}</div>`; };
   const apBtn = (act, t) => `<button type="button" class="sk-more" data-skapdo="${act}">${t}</button>`;
   function apIn(k) {
-    const { o, orig } = APB[k], a = AP[k] || {}, on = !!(a.r && a.show), [body, foot] = apOut(k, a, on);
-    const btn = `<button type="button" class="sk-apb${on ? ' on' : ''}" data-skapdo="go" aria-label="AI 인사이트" aria-pressed="${on}"${a.loading ? ' disabled' : ''}>${a.loading ? '<span class="sk-spin"></span>읽는 중' : SPARK + '인사이트'}</button>`;
+    const { o, orig } = APB[k], a = AP[k] || {}, calc = apCalc(APB[k].part), on = !!((a.r || a.calc) && a.show), [body, foot] = apOut(k, a, on);
+    const btn = `<button type="button" class="sk-apb${on ? ' on' : ''}" data-skapdo="go" aria-label="${calc ? '인사이트' : 'AI 인사이트'}" aria-pressed="${on}"${a.loading ? ' disabled' : ''}>${a.loading ? '<span class="sk-spin"></span>읽는 중' : (calc ? '' : SPARK) + '인사이트'}</button>`;
     return (o.hd ? o.hd(btn) : `<div class="sk-aph"><b class="t">그래서</b>${btn}</div>`) + `<div class="sk-aps"${body.includes('sk-apr') ? ' tabindex="0" role="region" aria-label="설명과 인사이트"' : ''}>${orig}${body ? `<div class="sk-apa" role="status">${body}</div>` : ''}</div><div class="sk-apx" role="status">${foot}</div>`;
   }
   // [처음 설명 아래에 붙는 글, 맨 아래 고정 줄]
@@ -988,6 +990,11 @@ window.SK = (function () {
     const { part, S, o } = APB[k], pop = t => `<button type="button" class="sk-more" data-skpop="ai:${esc(k)}">${t}</button>`;
     const who = part === 'wkind' ? '코로나 뒤' : o.cmp && /^(mon|wx|plan)$/.test(part) ? '기간 전체' : S, line = (t, b = '', c = '') => `<div class="sk-apf${c}"><span>${t}</span>${b ? `<span class="b">${b}</span>` : ''}</div>`;
     const read = (tag, t) => `<div class="sk-apr${tag === 'AI' && a.loading ? ' wait' : ''}">${tag === 'AI' ? `<span class="sk-api">${SPARK}</span>` : ''}<p><b class="sk-apt">${tag}</b>${esc(t)}</p></div>`, wait = `<span class="sk-api on">${SPARK}</span>`, plain = a.pv && a.pv.data && a.pv.data.plain;
+    if (apCalc(part)) {   // 숫자 해석만 쓰는 칸
+      if (a.loading) return ['', line(`${who} 숫자를 읽고 있어요`, apBtn('stop', '그만두기'))];
+      if (a.few == null && !a.err) return on ? [read('숫자 해석', plain), line('실제 숫자를 계산해 정해진 문장으로 풀었어요', pop('근거 숫자'))]
+        : ['', line(`버튼을 누르면 ${AP_WHAT[part]}의 관계를 쉬운 문장으로 풀어 드려요`)];
+    }
     if (a.loading && a.slow && a.old) return [read('AI', a.old.r.result.summary), line('새로 쓰는 중이라 이전 답을 보여 드려요', apBtn('stop', '그만두기'))];
     if (a.loading && a.slow && plain) return [read('숫자 해석', plain), line(wait + 'AI 답이 늦어 계산으로 만든 해석을 먼저 보여 드려요', apBtn('stop', '그만 기다리기'))];
     if (a.loading) return [`<div class="sk-apw" aria-hidden="true">${wait}<div><i></i><i></i></div></div>`, line(a.slow ? '조금 더 걸리고 있어요. 위 설명을 먼저 보셔도 돼요' : `${who} 숫자를 읽고 있어요`, apBtn('stop', '그만두기'))];
@@ -1047,7 +1054,17 @@ window.SK = (function () {
     apType(k, b); if (AP[k]) AP[k].back = mine;   // 기다리는 동안은 칩이 잠겨 초점이 풀리므로 기억해 둠
     if (mine) { const st = AP[k] || {}; b.querySelector(st.loading ? '[data-skapdo="stop"]' : st.menu ? '[data-skapdo="easy"]' : '.sk-apb').focus({ preventScroll: true }); }
   };
+  function apCalcAsk(k) {   // AI를 부르지 않음 (preview)
+    const { part, S, o } = APB[k], U = '/api/season/insight/part', me = { loading: true, back: AP[k] && AP[k].back };
+    const put = v => { if (AP[k] === me) { AP[k] = { ...v, back: me.back }; apDraw(k); } };
+    AP[k] = me; apDraw(k);
+    JejuAPI.get(U, withPK(U, { part, season: S, compare: !!o.cmp, kind: o.kind || null, preview: true })).then(pv => {
+      const d = pv.data || {};
+      put(d.plain ? { calc: true, show: true, pv } : d.months < d.min_months ? { few: d.months } : { err: true });
+    }, () => put({ err: true }));
+  }
   function apAsk(k, tone) {
+    if (apCalc(APB[k].part)) { apCalcAsk(k); return; }
     const { part, S, o } = APB[k], U = '/api/season/insight/part', old = AP[k] && AP[k].r ? AP[k] : null;
     const prm = withPK(U, { part, season: S, compare: !!o.cmp, kind: o.kind || null, tone: tone || null }), me = { loading: true, old, back: AP[k] && AP[k].back };
     const put = v => { v.back = me.back; AP[k] = v; apDraw(k); }, live = () => AP[k] === me;
@@ -1067,7 +1084,7 @@ window.SK = (function () {
     }, () => { clearTimeout(t); fail(); });
   }
   const apDo = {
-    go: (k, a) => { if (a && a.r) { AP[k] = { ...a, show: a.doubt || !a.show, menu: false, doubt: false }; apDraw(k); } else if (!a || !a.loading) apAsk(k); },
+    go: (k, a) => { if (a && a.calc) { AP[k] = { ...a, show: !a.show }; apDraw(k); } else if (a && a.r) { AP[k] = { ...a, show: a.doubt || !a.show, menu: false, doubt: false }; apDraw(k); } else if (!a || !a.loading) apAsk(k); },
     stop: (k, a) => { AP[k] = a.old ? { ...a.old, menu: false, back: a.back } : a.slow && a.pv ? { err: true, stopped: true, pv: a.pv, back: a.back } : { back: a.back }; apDraw(k); },
     menu: (k, a) => { a.menu = !a.menu; a.note = ''; apDraw(k); },
     easy: k => apAsk(k, 'easy'), todo: k => apAsk(k, 'todo'), numbers: k => apAsk(k, 'numbers'),
@@ -1080,7 +1097,7 @@ window.SK = (function () {
     const a = AP[k]; if (!a || !(a.r || a.pv)) return '';
     const li = xs => `<ul class="sk-apl">${xs.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`, facts = (a.r || a.pv).facts || [], nums = facts.slice(1);
     if (!a.r) return H('숫자 해석 자세히') + (a.pv.data.plain ? `<p class="sk-apq">${esc(a.pv.data.plain)}</p>` : '') + `<div class="sk-sub">쓴 숫자</div>${li(nums)}`
-      + basis([['분석 기간', esc(a.pv.period.label)], ['만든 방법', 'AI가 쓴 글이 아니라, 상관계수가 우연 수준을 넘은 날씨를 골라 정해진 문장으로 바꿨어요'], ['주의', '함께 움직인 정도일 뿐 원인이라는 뜻은 아니에요']]);
+      + basis([['분석 기간', esc(a.pv.period.label)], ['만든 방법', 'AI가 쓴 글이 아니라, 상관계수가 우연 수준을 넘은 날씨를 골라 정해진 문장으로 바꿨어요'], ['주의', `함께 움직인 정도일 뿐 원인이라는 뜻은 아니에요${/^(mon|wx|plan)$/.test(APB[k].part) ? '' : '. 검색 수는 관심도이지 방문객 수가 아니에요'}`]]);
     const r = a.r.result, used = nums.filter((_, i) => (r.basis || []).includes(i + 1)), rest = nums.filter((_, i) => !(r.basis || []).includes(i + 1));
     return H(SPARK + '인사이트 자세히') + `<p class="sk-apq">${esc(r.summary)}</p>` + (r.truncated ? note('AI 답이 중간에 끊겨 끝난 문장까지만 보여 줘요') : '')
       + ((r.unverified || []).length ? note(`확인 필요 · 근거 숫자에서 찾지 못했어요: ${esc(r.unverified.join(', '))}`) : '')

@@ -159,20 +159,49 @@ def _calendar(wc: dict, v: Series, total: float) -> Facts:
     return ["종합 비교, 1~12월 월평균 입도객이 기간 평균보다: " + ", ".join(f"{m}월 {100 * (mean(a) / total - 1):+.1f}%" for m, a in by.items() if a)]
 
 
-def _half_means(f: dict, wc: dict, s: str) -> tuple[float, float, int, int] | None:
-    """그 날씨가 약한 절반 달 / 강한 절반 달의 평균 입도객과 달 수 (가운데 값과 같은 달은 뺌). 화면(when.js half)과 같은 계산"""
-    w, v = _values(f, wc["months"]), dict(zip(wc["months"], wc["visitors"]))
+def _half_months(f: dict, wc: dict, s: str) -> tuple[list[str], list[str]] | None:
+    """그 날씨가 (약한 절반 달, 강한 절반 달). 가운데 값과 같은 달은 뺌"""
+    w = _values(f, wc["months"])
     ms = [m for m in _season_months(wc["months"], s) if m in w]
     if len(ms) < 4:
         return None
     mid = median(w[m] for m in ms)
-    lo, hi = [v[m] for m in ms if w[m] < mid], [v[m] for m in ms if w[m] > mid]
-    return None if len(lo) < 2 or len(hi) < 2 else (mean(lo), mean(hi), len(lo), len(hi))
+    lo, hi = [m for m in ms if w[m] < mid], [m for m in ms if w[m] > mid]
+    return None if len(lo) < 2 or len(hi) < 2 else (lo, hi)
+
+
+def _half_means(f: dict, wc: dict, s: str) -> tuple[float, float, int, int] | None:
+    """그 날씨가 약한 절반 달 / 강한 절반 달의 평균 입도객과 달 수 (가운데 값과 같은 달은 뺌). 화면(when.js half)과 같은 계산"""
+    if (h := _half_months(f, wc, s)) is None:
+        return None
+    v = dict(zip(wc["months"], wc["visitors"]))
+    lo, hi = [v[m] for m in h[0]], [v[m] for m in h[1]]
+    return mean(lo), mean(hi), len(lo), len(hi)
 
 
 def _halves(f: dict, wc: dict, s: str) -> str | None:
     h = _half_means(f, wc, s)
     return h and f"{f['label']} 값이 작은 {h[2]}달 평균 {_won(h[0])} → 큰 {h[3]}달 평균 {_won(h[1])} ({100 * (h[1] / h[0] - 1):+.1f}%)"
+
+
+ASK_WX = (("폭염", "heatwave_days"), ("열대야", "tropical_night_days"), ("장마", "monsoon_days"), ("비 온", "rain_days"), ("비 오", "rain_days"), ("강수", "rain_days"), ("바람", "max_gust_ms"), ("영하", "freezing_days"))   # 질문에 나온 말 → 날씨
+
+
+def question_facts(s: str, wc: dict, question: str | None) -> Facts:
+    """질문에 날씨 이름이 있으면 '그 날씨가 많았던 달 · 적었던 달이 어떤 달인지'. 함께 나타난 것만 말하고 원인은 정하지 않음"""
+    key = next((k for word, k in ASK_WX if word in (question or "")), None)
+    f = next((x for x in wc["factors"] if x["key"] == key and s in x["by_season"]), None)
+    h = f and _half_months(f, wc, s)
+    if not h:
+        return []
+    v, w = dict(zip(wc["months"], wc["visitors"])), _values(f, wc["months"])
+    show = lambda ms: ", ".join(f"{_month(m)}({f['label']} {w[m]:.1f}{f['unit']}, {_won(v[m])})" for m in ms)  # noqa: E731
+    out = [f"질문한 날씨 · {_halves(f, wc, s)}", f"질문한 날씨 · {f['label']} 많은 달: {show(h[1])}", f"질문한 날씨 · {f['label']} 적은 달: {show(h[0])}"]
+    clean = [m for m in _season_months(wc["months"], s) if m in w and not is_covid(m)]
+    pairs = [(a, b) for a in clean for b in clean if a[5:] == b[5:] and int(b[:4]) == int(a[:4]) + 1]
+    if pairs:
+        out.append("질문한 날씨 · 코로나 뒤 같은 달끼리: " + " / ".join(f"{_month(a)} → {_month(b)} {f['label']} {w[a]:.1f}{f['unit']} → {w[b]:.1f}{f['unit']}, 입도객 {100 * (v[b] / v[a] - 1):+.1f}%" for a, b in pairs))
+    return out + ["질문한 날씨 · 휴가철·방학·연휴·축제·항공편 자료는 이 근거에 없음. 이유로 말할 때는 '가능성'으로만"]
 
 
 def wx_facts(s: str, wc: dict, compare: bool) -> Facts:
